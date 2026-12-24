@@ -1,7 +1,12 @@
-ESPACE MÉDECIN EN 5 RUBRIQUES
+﻿RETINASCAN : DÉMARRAGE RAPIDE (Windows)
 
-1) Sauvegarder C:\pfa-retinopathie, puis extraire cette archive DEDANS (confirmer le remplacement).
-2) Arrêter l'API (Ctrl+C) et la relancer avec la même commande qu'avant : un nouveau point d'accès a été ajouté.
-3) Actualiser le navigateur (Ctrl+F5).
+1) Installer une seule fois (voir README.md) :
+     python -m venv .venv
+     .venv\Scripts\pip install -r requirements.txt
+     cd frontend ; npm install
+2) Obtenir les modèles : exécuter notebooks/kaggle_pipeline.ipynb, puis décompresser outputs.zip à la racine du projet.
+3) Lancer l'application :
+     powershell -ExecutionPolicy Bypass -File demarrer.ps1
 
-Comptes et patients existants sont conservés. patch_api.py n'est pas à relancer s'il l'a déjà été.
+Sans modèle entraîné, l'application s'ouvre mais l'analyse d'une image est refusée.
+Les comptes et patients sont enregistrés dans outputs/clinic.

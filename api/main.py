@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import threading
+from contextlib import asynccontextmanager
 
 import cv2
 import torch
@@ -19,7 +20,15 @@ from src.model import target_layer
 from src.quality import quality
 from src.utils import get_device, load_run
 
-app = FastAPI(title="Dépistage de la rétinopathie diabétique - prototype")
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    load_models()                # au démarrage du serveur
+    yield
+
+
+app = FastAPI(title="RetinaScan - dépistage de la rétinopathie diabétique (prototype)", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"], allow_headers=["*"])
 device = get_device()
 MODELS = {}
@@ -36,7 +45,6 @@ def _find_run(task):
     return None
 
 
-@app.on_event("startup")
 def load_models():
     for task in ("binary", "multiclass"):
         run = _find_run(task)

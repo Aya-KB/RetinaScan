@@ -1,4 +1,4 @@
-# Détection de la rétinopathie diabétique à partir d'images de fond d'œil (PFA)
+# RetinaScan : dépistage de la rétinopathie diabétique par IA explicable (PFA)
 
 Prototype complet : exploration des données, prétraitement, classification binaire (RD / normal) et par stades (0 à 4),
 évaluation médicale, analyse d'erreurs, explicabilité (Grad-CAM + Occlusion), test de robustesse, API FastAPI et interface React.
@@ -78,6 +78,7 @@ Chemins modifiables : `PFA_DATA_DIR`, `PFA_OUT_DIR`, `PFA_CACHE_DIR`.
 Le nom d'un run est `{task}_{arch}_{imbalance}_{preprocess}` (dossier `outputs/runs/`).
 
 ## Application
+Sous Windows, `.\demarrer.ps1` lance l'API et l'interface, puis ouvre le navigateur. À la main :
 ```bash
 # terminal 1 (racine du projet, venv activé)
 uvicorn api.main:app --port 8000

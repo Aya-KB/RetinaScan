@@ -13,7 +13,7 @@ export default function App() {
   return (
     <>
       <nav className="mainnav screen-only" aria-label="Navigation principale">
-        <span className="logo"><i />Rétinopathie diabétique<small>Aide au dépistage par IA</small></span>
+        <span className="logo"><i />RetinaScan<small>Dépistage de la rétinopathie diabétique</small></span>
         <button className={page === "patient" ? "active" : ""} onClick={() => go("patient")}>Espace patient</button>
         <button className={page === "doctor" ? "active" : ""} onClick={() => go("doctor")}>Espace médecin</button>
       </nav>
