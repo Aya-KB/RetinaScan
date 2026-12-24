@@ -1,0 +1,416 @@
+import { useEffect, useState } from "react";
+import { GRADES, pct, summarize, cautionsOf, api } from "./shared.js";
+import { LesionsImage, LesionsControls } from "./Lesions.jsx";
+import { FollowupCard } from "./Followup.jsx";
+import Workspace from "./Workspace.jsx";
+
+const EYES = ["Non précisé", "Œil droit", "Œil gauche"];
+const DIABETES = ["Non précisé", "Type 1", "Type 2", "Gestationnel", "Autre"];
+const STATUS = { pending: "À valider", validated: "Validé", corrected: "Corrigé" };
+const STATUS_COLOR = { pending: "#d9962b", validated: "#2e8b6a", corrected: "#1d6a85" };
+const EYE_COLOR = { "Œil droit": "#1d6a85", "Œil gauche": "#b3342a", "Non précisé": "#5b7079" };
+const today = () => new Date().toISOString().slice(0, 10);
+export const dFr = (iso) => (iso ? new Date(iso.length === 10 ? iso + "T00:00:00" : iso).toLocaleDateString("fr-FR") : "–");
+export const dtFr = (iso) => (iso ? new Date(iso).toLocaleString("fr-FR") : "–");
+
+// Résultat de référence d'un examen : celui du médecin s'il existe, sinon celui de l'IA (non validé)
+export function finalOf(e) {
+  const reviewed = e.status !== "pending";
+  return { reviewed, detected: reviewed ? e.final_detected : e.ai_detected, grade: reviewed ? e.final_grade : e.ai_grade };
+}
+export const gradeLabel = (g, discordant) => (g == null ? (discordant ? "incertain" : "n.d.") : `${g} · ${GRADES[g].name}`);
+
+// Évolution entre deux examens (a = le plus ancien, b = le plus récent)
+export function evolution(a, b) {
+  const x = finalOf(a), y = finalOf(b);
+  const note = x.reviewed && y.reviewed ? "" : " (inclut des résultats IA non validés)";
+  if (x.grade == null || y.grade == null) {
+    if (x.detected !== y.detected) return { text: (y.detected ? "Apparition de signes de rétinopathie" : "Disparition des signes détectés") + note, tone: y.detected ? "worse" : "better" };
+    return { text: "Évolution non évaluable : degré indisponible" + note, tone: "unknown" };
+  }
+  const d = y.grade - x.grade;
+  if (d > 0) return { text: `Aggravation de ${d} degré${d > 1 ? "s" : ""}${note}`, tone: "worse" };
+  if (d < 0) return { text: `Amélioration de ${-d} degré${d < -1 ? "s" : ""}${note}`, tone: "better" };
+  return { text: `Degré stable${note}`, tone: "same" };
+}
+
+export function Warnings({ list }) {
+  return list.length > 0 && <ul className="warnings">{list.map((w) => <li key={w}>{w}</li>)}</ul>;
+}
+
+export function StatusBadge({ status }) {
+  return <span className="st-badge" style={{ background: STATUS_COLOR[status] }}>{STATUS[status]}</span>;
+}
+
+// ------------------------------------------------------------------ connexion / création du premier compte
+export function AuthForm({ status, onDone }) {
+  const setup = !status.has_doctors;
+  const [f, setF] = useState({ username: "", name: "", password: "", confirm: "" });
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault(); setErr(null);
+    if (setup) {
+      if (f.username.length < 3 || !/^[A-Za-z0-9_.-]+$/.test(f.username)) return setErr("Identifiant : 3 caractères minimum, lettres, chiffres, point, tiret ou souligné.");
+      if (f.name.trim().length < 2) return setErr("Indiquez votre nom.");
+      if (f.password.length < 8) return setErr("Mot de passe : 8 caractères minimum.");
+      if (f.password !== f.confirm) return setErr("Les deux mots de passe ne correspondent pas.");
+    }
+    setBusy(true);
+    try {
+      await api(setup ? "/auth/setup" : "/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(setup ? { username: f.username, name: f.name.trim(), password: f.password } : { username: f.username, password: f.password }) });
+      onDone();
+    } catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  return (
+    <form className="auth" onSubmit={submit}>
+      <h2>{setup ? "Créer le compte médecin" : "Espace médecin"}</h2>
+      <p className="muted">{setup ? "Premier lancement : ce compte administrateur est créé une seule fois et protège l'accès aux dossiers." : "Accès réservé aux médecins autorisés."}</p>
+      <label>Identifiant<input value={f.username} onChange={set("username")} autoComplete="username" /></label>
+      {setup && <label>Nom affiché<input value={f.name} onChange={set("name")} placeholder="Dr Martin" /></label>}
+      <label>Mot de passe<input type="password" value={f.password} onChange={set("password")} autoComplete={setup ? "new-password" : "current-password"} /></label>
+      {setup && <label>Confirmer le mot de passe<input type="password" value={f.confirm} onChange={set("confirm")} autoComplete="new-password" /></label>}
+      {err && <p className="error" role="alert">{err}</p>}
+      <button className="primary" disabled={busy}>{busy ? "…" : setup ? "Créer le compte" : "Se connecter"}</button>
+      <p className="muted small">Les données des patients sont enregistrées sur cet ordinateur (dossier outputs/clinic). Prototype : n'exposez pas cette application sur un réseau.</p>
+    </form>
+  );
+}
+
+export function NewPatientForm({ onCreated, onCancel }) {
+  const [f, setF] = useState({ code: "", name: "", birth_year: "", diabetes: "Non précisé" });
+  const [err, setErr] = useState(null);
+  const submit = async (e) => {
+    e.preventDefault(); setErr(null);
+    if (!f.code.trim()) return setErr("L'identifiant est obligatoire.");
+    try {
+      const p = await api("/patients", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: f.code.trim(), name: f.name.trim() || null, birth_year: f.birth_year ? Number(f.birth_year) : null, diabetes: f.diabetes === "Non précisé" ? null : f.diabetes }) });
+      onCreated(p);
+    } catch (x) { setErr(x.message.includes("pattern") ? "Identifiant : lettres, chiffres, espace, point, tiret ou souligné." : x.message); }
+  };
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  return (
+    <form className="mini-form" onSubmit={submit}>
+      <h3>Nouveau patient</h3>
+      <label>Identifiant *<input value={f.code} onChange={set("code")} placeholder="ex. P-0042" /></label>
+      <label>Nom (facultatif)<input value={f.name} onChange={set("name")} /></label>
+      <div className="row2">
+        <label>Année de naissance<input type="number" min="1900" max="2100" value={f.birth_year} onChange={set("birth_year")} /></label>
+        <label>Diabète<select value={f.diabetes} onChange={set("diabetes")}>{DIABETES.map((d) => <option key={d}>{d}</option>)}</select></label>
+      </div>
+      {err && <p className="error">{err}</p>}
+      <div className="row2"><button className="primary">Créer</button><button type="button" className="secondary" onClick={onCancel}>Annuler</button></div>
+    </form>
+  );
+}
+
+// ------------------------------------------------------------------ nouvel examen
+export function NewExamForm({ patient, onCreated }) {
+  const [file, setFile] = useState(null);
+  const [eye, setEye] = useState("Non précisé");
+  const [date, setDate] = useState(today());
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const submit = async (e) => {
+    e.preventDefault(); setErr(null); setBusy(true);
+    try {
+      const body = new FormData();
+      body.append("file", file); body.append("eye", eye); body.append("exam_date", date);
+      const exam = await api(`/patients/${patient.id}/exams`, { method: "POST", body });
+      setFile(null); e.target.reset(); onCreated(exam);
+    } catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
+  return (
+    <details className="newexam" open>
+      <summary>Nouvel examen (analyse d'une image)</summary>
+      <form onSubmit={submit} className="newexam-form">
+        <label>Image de fond d'œil<input type="file" accept="image/*" onChange={(e) => setFile(e.target.files[0] || null)} /></label>
+        <label>Œil<select value={eye} onChange={(e) => setEye(e.target.value)}>{EYES.map((x) => <option key={x}>{x}</option>)}</select></label>
+        <label>Date de l'examen<input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label>
+        <button className="primary" disabled={!file || busy}>{busy ? "Analyse en cours…" : "Analyser et enregistrer"}</button>
+      </form>
+      {err && <p className="error" role="alert">{err}</p>}
+      <p className="muted small">Pour comparer des dates, indiquez la vraie date de chaque examen, y compris pour d'anciennes images.</p>
+    </details>
+  );
+}
+
+// ------------------------------------------------------------------ évolution et tableau des examens
+export function Evolution({ exams }) {
+  const pts = exams.map((e) => ({ e, t: new Date(e.exam_date + "T00:00:00").getTime(), g: finalOf(e).grade })).filter((p) => p.g != null);
+  if (!pts.length) return <p className="muted">Aucun degré disponible pour tracer l'évolution.</p>;
+  const W = 560, H = 200, L = 92, R = 16, T = 14, B = 34;
+  const t0 = Math.min(...pts.map((p) => p.t)), t1 = Math.max(...pts.map((p) => p.t));
+  const x = (t) => (t1 === t0 ? (L + W - R) / 2 : L + ((t - t0) / (t1 - t0)) * (W - L - R));
+  const y = (g) => T + ((4 - g) / 4) * (H - T - B);
+  const groups = {};
+  pts.forEach((p) => { (groups[p.e.eye] = groups[p.e.eye] || []).push(p); });
+  return (
+    <div className="evo">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Évolution du degré de rétinopathie dans le temps">
+        {GRADES.map((g, i) => (
+          <g key={g.name}>
+            <line x1={L} x2={W - R} y1={y(i)} y2={y(i)} stroke="#d2dadc" strokeDasharray="3 3" />
+            <text x={L - 8} y={y(i) + 4} textAnchor="end" fontSize="11" fill="#5b7079">{i} · {g.name.replace("Pas de rétinopathie", "Aucune")}</text>
+          </g>
+        ))}
+        {Object.entries(groups).map(([eye, list]) => (
+          <g key={eye}>
+            {list.length > 1 && <polyline fill="none" stroke={EYE_COLOR[eye]} strokeWidth="2" points={list.map((p) => `${x(p.t)},${y(p.g)}`).join(" ")} />}
+            {list.map((p) => (
+              <circle key={p.e.id} cx={x(p.t)} cy={y(p.g)} r="6" stroke={EYE_COLOR[eye]} strokeWidth="2.5" fill={finalOf(p.e).reviewed ? EYE_COLOR[eye] : "#fff"}>
+                <title>{`${dFr(p.e.exam_date)} · ${eye} · degré ${p.g}${finalOf(p.e).reviewed ? " (validé)" : " (IA, non validé)"}`}</title>
+              </circle>
+            ))}
+          </g>
+        ))}
+        <text x={L} y={H - 8} fontSize="11" fill="#5b7079">{dFr(new Date(t0).toISOString().slice(0, 10))}</text>
+        <text x={W - R} y={H - 8} fontSize="11" fill="#5b7079" textAnchor="end">{t1 === t0 ? "" : dFr(new Date(t1).toISOString().slice(0, 10))}</text>
+      </svg>
+      <p className="muted small">
+        {Object.keys(groups).map((eye) => <span key={eye} className="leg"><i style={{ background: EYE_COLOR[eye] }} />{eye}</span>)}
+        Point plein : résultat validé par un médecin ; point creux : résultat de l'IA non validé.
+      </p>
+    </div>
+  );
+}
+
+export function ExamTable({ exams, selected, onOpen }) {
+  return (
+    <div className="tablewrap">
+      <table className="etable">
+        <thead><tr><th>Date</th><th>Œil</th><th>IA : détection</th><th>IA : degré</th><th>Résultat médecin</th><th>Statut</th></tr></thead>
+        <tbody>
+          {[...exams].reverse().map((e) => (
+            <tr key={e.id} className={selected === e.id ? "on" : ""} onClick={() => onOpen(e.id)} tabIndex={0} onKeyDown={(k) => k.key === "Enter" && onOpen(e.id)}>
+              <td>{dFr(e.exam_date)}</td><td>{e.eye}</td>
+              <td>{e.ai_detected ? "Détectée" : "Non détectée"} ({pct(e.ai_probability, 0)})</td>
+              <td>{gradeLabel(e.ai_grade, e.ai_discordant)}</td>
+              <td>{e.status === "pending" ? "–" : `${e.final_detected ? "Rétinopathie" : "Pas de rétinopathie"}, degré ${e.final_grade ?? "n.d."}`}</td>
+              <td><StatusBadge status={e.status} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ comparaison de deux dates
+const KINDS = [["original", "Image analysée"], ["gradcam", "Grad-CAM"], ["occlusion", "Occlusion"], ["raw", "Image d'origine"]];
+
+export function CompareExams({ exams }) {
+  const sameEye = exams.filter((e) => e.eye === exams[exams.length - 1].eye);
+  const base = sameEye.length >= 2 ? sameEye : exams;
+  const [ia, setIa] = useState(base[base.length - 2].id);
+  const [ib, setIb] = useState(base[base.length - 1].id);
+  const [kind, setKind] = useState("original");
+  const [a, b] = [exams.find((e) => e.id === ia), exams.find((e) => e.id === ib)];
+  if (!a || !b) return null;
+  const [old, recent] = [a, b].sort((p, q) => (p.exam_date + String(p.id).padStart(8, "0")).localeCompare(q.exam_date + String(q.id).padStart(8, "0")));
+  const ev = evolution(old, recent);
+  const opt = (e) => <option key={e.id} value={e.id}>{dFr(e.exam_date)} · {e.eye}</option>;
+  return (
+    <div className="compare">
+      <div className="cmp-pick">
+        <label>Examen A<select value={ia} onChange={(e) => setIa(Number(e.target.value))}>{exams.map(opt)}</select></label>
+        <label>Examen B<select value={ib} onChange={(e) => setIb(Number(e.target.value))}>{exams.map(opt)}</select></label>
+        <div className="tabs-l" role="tablist">{KINDS.map(([k, l]) => <button key={k} className={kind === k ? "active" : ""} onClick={() => setKind(k)}>{l}</button>)}</div>
+      </div>
+      <p className={`evo-banner ${ev.tone}`}>{ia === ib ? "Choisissez deux examens différents." : `${ev.text} (du ${dFr(old.exam_date)} au ${dFr(recent.exam_date)})`}</p>
+      <div className="cmp-grid">
+        {[a, b].map((e, k) => {
+          const f = finalOf(e);
+          return (
+            <figure key={e.id}>
+              <img src={`/api/exams/${e.id}/image/${kind}`} alt={`Examen ${k ? "B" : "A"}`} />
+              <figcaption>
+                <b>{k ? "B" : "A"} · {dFr(e.exam_date)} · {e.eye}</b><br />
+                {f.detected ? "Rétinopathie" : "Pas de rétinopathie"}, degré {f.grade ?? "n.d."} {f.reviewed ? "(validé)" : "(IA, non validé)"}<br />
+                <small>Score IA {pct(e.ai_probability)}</small>
+              </figcaption>
+            </figure>
+          );
+        })}
+      </div>
+      <p className="muted small">Les deux images ne sont pas alignées entre elles et peuvent différer par la caméra, l'éclairage ou la netteté : comparez les lésions avec prudence. Le résultat de l'IA peut varier d'un examen à l'autre sans changement réel ; l'interprétation relève du médecin.</p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ détail d'un examen
+export function ReviewForm({ exam, onDone }) {
+  const initial = exam.status === "pending" ? { d: exam.ai_detected, g: exam.ai_grade } : { d: exam.final_detected, g: exam.final_grade };
+  const [det, setDet] = useState(initial.d);
+  const [grade, setGrade] = useState(initial.g == null ? "" : String(initial.g));
+  const [comment, setComment] = useState("");
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const g = grade === "" ? null : Number(grade);
+  const same = det === exam.ai_detected && g === exam.ai_grade;
+  const incoherent = (!det && (g || 0) > 0) || (det && g === 0);
+  const send = async (action) => {
+    setErr(null); setBusy(true);
+    try {
+      await api(`/exams/${exam.id}/review`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, final_detected: det, final_grade: g, comment: comment.trim() || null }) });
+      setComment(""); onDone();
+    } catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="review">
+      <h3>Validation médicale</h3>
+      <p className="muted small">L'IA propose : {exam.ai_detected ? "rétinopathie détectée" : "pas de rétinopathie"}, degré {gradeLabel(exam.ai_grade, exam.ai_discordant)}.{exam.ai_discordant ? " Les deux modèles divergent : précisez le degré." : ""}</p>
+      <div className="row2">
+        <label>Détection
+          <select value={det ? "oui" : "non"} onChange={(e) => { const v = e.target.value === "oui"; setDet(v); if (!v && grade !== "") setGrade("0"); }}>
+            <option value="oui">Rétinopathie présente</option><option value="non">Pas de rétinopathie</option>
+          </select>
+        </label>
+        <label>Degré (0 à 4)
+          <select value={grade} onChange={(e) => setGrade(e.target.value)}>
+            <option value="">Non précisé</option>
+            {GRADES.map((x, i) => <option key={x.name} value={i}>{i} · {x.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <label>Message au patient {same ? "(facultatif)" : "(obligatoire pour une correction)"}
+        <textarea rows="2" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Justification, conduite à tenir…" />
+      </label>
+      {incoherent && <p className="error">Détection et degré incohérents (degré 0 = pas de rétinopathie).</p>}
+      {err && <p className="error" role="alert">{err}</p>}
+      <div className="row2">
+        <button className="primary" disabled={busy || !same || incoherent} onClick={() => send("validate")}>Valider le résultat de l'IA</button>
+        <button className="secondary" disabled={busy || same || incoherent || !comment.trim()} onClick={() => send("correct")}>Enregistrer la correction</button>
+      </div>
+      <p className="muted small">Chaque validation ou correction est conservée dans l'historique de l'examen.</p>
+    </div>
+  );
+}
+
+// Résultat IA : verdict, score face au seuil, échelle de gravité et étape de validation
+function AiResult({ ai, s, status }) {
+  const grade = s.probs && !s.discordant ? s.idx : null;
+  const steps = [["Image reçue", true], ["Analyse IA", true], ["Validation médicale", status !== "pending"]];
+  return (
+    <div className="ai">
+      <ol className="steps">{steps.map(([l, ok]) => <li key={l} className={ok ? "ok" : ""}>{l}</li>)}</ol>
+      <div className={`verdict ${ai.dr_detected ? "pos" : "neg"}`}>
+        <small>Proposition de l'IA</small>
+        <b>{ai.dr_detected ? "Signes de rétinopathie détectés" : "Pas de rétinopathie détectée"}</b>
+      </div>
+      <p className="row"><span>Score du modèle</span><b>{pct(ai.probability)}</b></p>
+      <div className="gauge"><i style={{ width: `${ai.probability * 100}%` }} /><em style={{ left: `${ai.threshold * 100}%` }} /></div>
+      <p className="muted small">Le repère noir indique le seuil de décision ({pct(ai.threshold, 0)}).{ai.probability_calibrated != null && ` Probabilité calibrée : ${pct(ai.probability_calibrated, 0)}.`}{ai.stability && ` Décision identique pour ${ai.stability.agree} orientations de l'image sur ${ai.stability.n}.`}</p>
+      {s.probs && (
+        <>
+          <p className="row"><span>Degré estimé · fiabilité {s.conf}</span><b>{grade == null ? "Modèles discordants" : `${grade} · ${GRADES[grade].name}`}</b></p>
+          <div className="scale">{GRADES.map((g, i) => <div key={g.name} className={i === grade ? "on" : ""} style={{ "--g": g.color }}><b>{i}</b><span>{(ai.stage.probs[i].p * 100).toFixed(0)} %</span></div>)}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function ExamDetail({ id, onChanged, onContext, onUnauthorized }) {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState(null);
+  const [kind, setKind] = useState("original");
+  const [showAtt, setShowAtt] = useState(true);
+  const [showCand, setShowCand] = useState(false);
+  const [note, setNote] = useState("");
+  const load = () => api(`/exams/${id}`).then((d) => { setData(d); setErr(null); }).catch((e) => (e.status === 401 ? onUnauthorized() : setErr(e.message)));
+  useEffect(() => { setData(null); setKind("original"); load(); }, [id]);
+  useEffect(() => {
+    if (!onContext) return;
+    if (!data) return onContext(null);
+    const s = summarize({ probability: data.ai.probability, threshold: data.ai.threshold, stage: data.ai.stage });
+    onContext({ detected: s.detected, idx: s.idx, discordant: s.discordant, conf: s.conf, score: data.ai.probability,
+      reviewed: data.status === "validated" ? "validé" : data.status === "corrected" ? "corrigé" : null });
+  }, [data]);
+  if (err) return <p className="error">{err}</p>;
+  if (!data) return <p className="muted">Chargement de l'examen…</p>;
+  const ai = data.ai;
+  const s = summarize({ probability: ai.probability, threshold: ai.threshold, stage: ai.stage });
+  const done = () => { load(); onChanged(); };
+  const addComment = async (e) => {
+    e.preventDefault();
+    if (!note.trim()) return;
+    try { await api(`/exams/${id}/comments`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: note }) }); setNote(""); done(); }
+    catch (x) { setErr(x.message); }
+  };
+  return (
+    <div className="exam">
+      <div className="exam-head">
+        <h3>Examen du {dFr(data.exam_date)} · {data.eye}</h3>
+        <StatusBadge status={data.status} />
+      </div>
+      <div className="exam-grid">
+        <div>
+          <div className="tabs-l" role="tablist">
+            {KINDS.map(([k, l]) => <button key={k} className={kind === k ? "active" : ""} onClick={() => setKind(k)}>{l}</button>)}
+            <button className={kind === "zones" ? "active" : ""} onClick={() => setKind("zones")}>Zones</button>
+          </div>
+          <div className="exam-img">
+            {kind === "zones"
+              ? <LesionsImage src={`/api/exams/${id}/image/original`} lesions={data.lesions} showAtt={showAtt} showCand={showCand} />
+              : <img src={`/api/exams/${id}/image/${kind}`} alt={`Examen, vue ${kind}`} />}
+          </div>
+          {kind === "zones" && <div className="les-light"><LesionsControls lesions={data.lesions} showAtt={showAtt} setShowAtt={setShowAtt} showCand={showCand} setShowCand={setShowCand} /></div>}
+          {kind !== "zones" && <p className="muted small">« Image d'origine » : fichier envoyé, sans traitement. Les cartes montrent ce qui influence le modèle, pas une preuve de lésion.</p>}
+        </div>
+        <div>
+          <AiResult ai={ai} s={s} status={data.status} />
+          <Warnings list={[...ai.quality.warnings, ...cautionsOf(ai)]} />
+          {data.status !== "pending" && (
+            <div className="final">
+              <b>Résultat retenu par le médecin :</b> {data.final_detected ? "rétinopathie" : "pas de rétinopathie"}, degré {data.final_grade ?? "non précisé"}<br />
+              <small>{data.status === "validated" ? "Validé" : "Corrigé"} par {data.reviewed_by} le {dtFr(data.reviewed_at)}</small>
+            </div>
+          )}
+          <ReviewForm key={`${data.id}-${data.reviews.length}`} exam={data} onDone={done} />
+        </div>
+      </div>
+      {data.status !== "pending" && <FollowupCard pid={data.patient.id} version={data.reviews.length} onChanged={onChanged} fail={(e) => (e.status === 401 ? onUnauthorized() : setErr(e.message))} />}
+      <div className="exam-bottom">
+        <div>
+          <h3>Commentaires (visibles par le patient)</h3>
+          {data.comments.length === 0 && <p className="muted small">Aucun commentaire.</p>}
+          <ul className="thread">{data.comments.map((c) => <li key={c.id}><b>{c.doctor}</b> <small>{dtFr(c.created_at)}</small><p>{c.text}</p></li>)}</ul>
+          <form onSubmit={addComment} className="comment-form">
+            <textarea rows="2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ajouter un commentaire…" aria-label="Nouveau commentaire" />
+            <button className="secondary" disabled={!note.trim()}>Ajouter</button>
+          </form>
+        </div>
+        <div>
+          <h3>Historique des validations</h3>
+          {data.reviews.length === 0 && <p className="muted small">Pas encore validé.</p>}
+          <ul className="thread">
+            {[...data.reviews].reverse().map((r) => (
+              <li key={r.id}>
+                <b>{r.doctor}</b> <small>{dtFr(r.created_at)}</small>
+                <p>{r.action === "validate" ? "A validé le résultat de l'IA" : "A corrigé"} : {r.final_detected ? "rétinopathie" : "pas de rétinopathie"}, degré {r.final_grade ?? "non précisé"}{r.comment ? ` · « ${r.comment} »` : ""}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function DoctorSpace({ onContext }) {
+  const [status, setStatus] = useState(null);
+  const [error, setError] = useState(null);
+  const load = () => api("/auth/status").then((s) => { setStatus(s); setError(null); })
+    .catch((e) => setError(e.status === 404 ? "L'espace médecin nécessite la mise à jour de l'API (voir les instructions d'installation)." : "L'API ne répond pas. Lancez-la (uvicorn api.main:app --port 8000)."));
+  useEffect(() => { load(); }, []);
+  const logout = async (expired) => { if (!expired) await api("/auth/logout", { method: "POST" }).catch(() => {}); load(); };
+  if (error) return <p className="error doc-msg">{error}</p>;
+  if (!status) return <p className="muted doc-msg">Chargement…</p>;
+  if (!status.user) return <AuthForm status={status} onDone={load} />;
+  return <Workspace user={status.user} onLogout={logout} onContext={onContext} />;
+}

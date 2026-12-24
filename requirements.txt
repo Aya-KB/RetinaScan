@@ -1,0 +1,11 @@
+torch>=2.3
+torchvision>=0.18
+numpy
+pandas
+scikit-learn
+opencv-python-headless
+matplotlib
+Pillow
+fastapi
+uvicorn[standard]
+python-multipart

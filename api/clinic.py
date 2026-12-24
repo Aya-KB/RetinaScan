@@ -1,0 +1,431 @@
+"""Espace médecin : comptes, patients, examens, validation/correction des résultats IA, commentaires,
+historique par patient et localisation de zones. Données stockées LOCALEMENT (SQLite + fichiers) dans
+outputs/clinic (variable PFA_CLINIC_DIR pour changer de dossier). Prototype : à ne pas exposer sur un réseau."""
+import base64
+import datetime as dt
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import shutil
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Optional
+
+import cv2
+import numpy as np
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from api import lesions as L
+from api.images import read_image
+
+BASE = Path(os.getenv("PFA_CLINIC_DIR", Path(__file__).resolve().parents[1] / "outputs" / "clinic"))
+FILES, DB = BASE / "files", BASE / "clinic.db"
+COOKIE, SESSION_HOURS = "pfa_session", 8
+EYES = ("Non précisé", "Œil droit", "Œil gauche")
+router = APIRouter(prefix="/api")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS doctors(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+  salt BLOB NOT NULL, pw_hash TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, doctor_id INTEGER NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,
+  expires_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS patients(id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT, birth_year INTEGER, diabetes TEXT,
+  created_by INTEGER REFERENCES doctors(id), created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS exams(id INTEGER PRIMARY KEY, patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  eye TEXT NOT NULL, exam_date TEXT NOT NULL, created_at TEXT NOT NULL, created_by INTEGER REFERENCES doctors(id),
+  ai_detected INTEGER NOT NULL, ai_probability REAL NOT NULL, ai_grade INTEGER, ai_discordant INTEGER NOT NULL DEFAULT 0,
+  ai_json TEXT NOT NULL, lesions_json TEXT, status TEXT NOT NULL DEFAULT 'pending',
+  final_detected INTEGER, final_grade INTEGER, reviewed_by INTEGER REFERENCES doctors(id), reviewed_at TEXT);
+CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY, exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+  doctor_id INTEGER NOT NULL REFERENCES doctors(id), action TEXT NOT NULL, final_detected INTEGER NOT NULL, final_grade INTEGER,
+  comment TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY, exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+  doctor_id INTEGER NOT NULL REFERENCES doctors(id), text TEXT NOT NULL, created_at TEXT NOT NULL);
+"""
+
+
+@contextmanager
+def db():
+    BASE.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(DB, timeout=10)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield con
+        con.commit()
+    finally:
+        con.close()
+
+
+with db() as _c:
+    _c.executescript(SCHEMA)
+
+
+def now():
+    return dt.datetime.now().isoformat(timespec="seconds")
+
+
+# ----------------------------------------------------------------------------- authentification
+def _hash(password, salt):
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 200_000).hex()
+
+
+def _public(row):
+    return dict(id=row["id"], username=row["username"], name=row["name"], is_admin=bool(row["is_admin"]))
+
+
+def _doctor_from(request: Request):
+    token = request.cookies.get(COOKIE)
+    if not token:
+        raise HTTPException(401, "Connexion requise.")
+    with db() as c:
+        row = c.execute("SELECT d.* FROM sessions s JOIN doctors d ON d.id = s.doctor_id WHERE s.token_hash = ? AND s.expires_at > ?",
+                        (hashlib.sha256(token.encode()).hexdigest(), time.time())).fetchone()
+    if row is None:
+        raise HTTPException(401, "Session expirée : reconnectez-vous.")
+    return row
+
+
+def current_doctor(request: Request):
+    return _doctor_from(request)
+
+
+def _open_session(response: Response, doctor_id: int):
+    token = secrets.token_urlsafe(32)
+    with db() as c:
+        c.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
+        c.execute("INSERT INTO sessions VALUES (?, ?, ?)", (hashlib.sha256(token.encode()).hexdigest(), doctor_id, time.time() + SESSION_HOURS * 3600))
+    response.set_cookie(COOKIE, token, max_age=SESSION_HOURS * 3600, httponly=True, samesite="lax", path="/")
+
+
+class SetupIn(BaseModel):
+    username: str = Field(min_length=3, max_length=40, pattern=r"^[A-Za-z0-9_.-]+$")
+    name: str = Field(min_length=2, max_length=80)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class LoginIn(BaseModel):
+    username: str = Field(max_length=40)
+    password: str = Field(max_length=128)
+
+
+FAILS = {}      # identifiant -> (échecs consécutifs, verrouillé jusqu'à)
+
+
+def _create_doctor(c, body: SetupIn, admin: bool):
+    salt = secrets.token_bytes(16)
+    try:
+        cur = c.execute("INSERT INTO doctors(username, name, salt, pw_hash, is_admin, created_at) VALUES (?,?,?,?,?,?)",
+                        (body.username, body.name, salt, _hash(body.password, salt), int(admin), now()))
+    except sqlite3.IntegrityError:
+        raise HTTPException(409, "Cet identifiant existe déjà.")
+    return c.execute("SELECT * FROM doctors WHERE id = ?", (cur.lastrowid,)).fetchone()
+
+
+@router.get("/auth/status")
+def auth_status(request: Request):
+    with db() as c:
+        n = c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0]
+    try:
+        user = _public(_doctor_from(request))
+    except HTTPException:
+        user = None
+    return dict(has_doctors=n > 0, user=user)
+
+
+@router.post("/auth/setup")
+def auth_setup(body: SetupIn, response: Response):
+    """Création du premier compte (administrateur). Refusée dès qu'un compte existe."""
+    with db() as c:
+        if c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] > 0:
+            raise HTTPException(403, "Un compte existe déjà : connectez-vous.")
+        row = _create_doctor(c, body, True)
+    _open_session(response, row["id"])
+    return _public(row)
+
+
+@router.post("/auth/login")
+def auth_login(body: LoginIn, response: Response):
+    key = body.username.lower()
+    count, until = FAILS.get(key, (0, 0))
+    if until > time.time():
+        raise HTTPException(429, "Trop de tentatives : réessayez dans une minute.")
+    with db() as c:
+        row = c.execute("SELECT * FROM doctors WHERE username = ?", (body.username,)).fetchone()
+    if row is None or not hmac.compare_digest(_hash(body.password, row["salt"]), row["pw_hash"]):
+        count += 1
+        FAILS[key] = (count, time.time() + 60 if count >= 5 else 0)
+        raise HTTPException(401, "Identifiant ou mot de passe incorrect.")
+    FAILS.pop(key, None)
+    _open_session(response, row["id"])
+    return _public(row)
+
+
+@router.post("/auth/logout")
+def auth_logout(request: Request, response: Response):
+    token = request.cookies.get(COOKIE)
+    if token:
+        with db() as c:
+            c.execute("DELETE FROM sessions WHERE token_hash = ?", (hashlib.sha256(token.encode()).hexdigest(),))
+    response.delete_cookie(COOKIE, path="/")
+    return dict(ok=True)
+
+
+# ----------------------------------------------------------------------------- patients
+class PatientIn(BaseModel):
+    code: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.\- ]+$")
+    name: Optional[str] = Field(default=None, max_length=80)
+    birth_year: Optional[int] = Field(default=None, ge=1900, le=2100)
+    diabetes: Optional[str] = Field(default=None, max_length=40)
+
+
+def _exam_brief(r):
+    return dict(id=r["id"], patient_id=r["patient_id"], eye=r["eye"], exam_date=r["exam_date"], status=r["status"],
+                ai_detected=bool(r["ai_detected"]), ai_probability=r["ai_probability"], ai_grade=r["ai_grade"],
+                ai_discordant=bool(r["ai_discordant"]),
+                final_detected=None if r["final_detected"] is None else bool(r["final_detected"]), final_grade=r["final_grade"])
+
+
+@router.get("/patients")
+def list_patients(doc=Depends(current_doctor)):
+    with db() as c:
+        rows = c.execute("""SELECT p.*, COUNT(e.id) AS exams_count, COALESCE(SUM(e.status = 'pending'), 0) AS pending
+                            FROM patients p LEFT JOIN exams e ON e.patient_id = p.id GROUP BY p.id ORDER BY p.code""").fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            last = c.execute("SELECT * FROM exams WHERE patient_id = ? ORDER BY exam_date DESC, id DESC LIMIT 1", (r["id"],)).fetchone()
+            d["last"] = _exam_brief(last) if last else None
+            out.append(d)
+    return out
+
+
+@router.post("/patients")
+def create_patient(body: PatientIn, doc=Depends(current_doctor)):
+    with db() as c:
+        try:
+            cur = c.execute("INSERT INTO patients(code, name, birth_year, diabetes, created_by, created_at) VALUES (?,?,?,?,?,?)",
+                            (body.code.strip(), body.name or None, body.birth_year, body.diabetes or None, doc["id"], now()))
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "Un patient porte déjà cet identifiant.")
+        return dict(c.execute("SELECT * FROM patients WHERE id = ?", (cur.lastrowid,)).fetchone())
+
+
+@router.get("/patients/{pid}")
+def get_patient(pid: int, doc=Depends(current_doctor)):
+    with db() as c:
+        p = c.execute("SELECT * FROM patients WHERE id = ?", (pid,)).fetchone()
+        if p is None:
+            raise HTTPException(404, "Patient introuvable.")
+        exams = c.execute("SELECT * FROM exams WHERE patient_id = ? ORDER BY exam_date, id", (pid,)).fetchall()
+    return dict(patient=dict(p), exams=[_exam_brief(e) for e in exams])
+
+
+@router.delete("/patients/{pid}")
+def delete_patient(pid: int, doc=Depends(current_doctor)):
+    with db() as c:
+        ids = [r["id"] for r in c.execute("SELECT id FROM exams WHERE patient_id = ?", (pid,)).fetchall()]
+        if c.execute("DELETE FROM patients WHERE id = ?", (pid,)).rowcount == 0:
+            raise HTTPException(404, "Patient introuvable.")
+    for i in ids:
+        shutil.rmtree(FILES / str(i), ignore_errors=True)
+    return dict(ok=True, exams_deleted=len(ids))
+
+
+# ----------------------------------------------------------------------------- examens
+def _valid_date(s: str):
+    if not s:
+        return dt.date.today().isoformat()
+    try:
+        d = dt.date.fromisoformat(s)
+    except ValueError:
+        raise HTTPException(400, "Date d'examen invalide (format AAAA-MM-JJ).")
+    if d > dt.date.today():
+        raise HTTPException(400, "La date d'examen ne peut pas être dans le futur.")
+    return d.isoformat()
+
+
+def compute_lesions(img_rgb):
+    """Zones d'attention (Grad-CAM du modèle binaire) + candidats expérimentaux. Ne fait jamais échouer l'appelant."""
+    cam, base = None, None
+    try:
+        from api import main as M
+        from src.dataset import enhance, resize_crop, to_tensor
+        from src.explain import GradCAM
+        from src.model import target_layer
+        b = M.MODELS["binary"]
+        size = b["cfg"]["size"]
+        base = resize_crop(img_rgb, size)
+        x = to_tensor(enhance(base, size, b["cfg"]["preprocess"]))[None].to(M.device)
+        with M.LOCK:
+            gc = GradCAM(b["model"], target_layer(b["model"], b["cfg"]["arch"]))
+            try:
+                cam = gc(x, 1)
+            finally:
+                gc.remove()
+    except Exception as e:       # le reste de l'analyse ne doit pas dépendre de cette fonction
+        print("[zones] Grad-CAM indisponible :", e)
+    if base is None:
+        base = cv2.resize(img_rgb, (384, 384))
+    _, info = L.summarize(base, cam)
+    return info
+
+
+@router.post("/lesions")
+async def lesions_public(file: UploadFile = File(...)):
+    """Analyse rapide (sans stockage) : zones d'attention et candidats pour la page de démonstration."""
+    return compute_lesions((await read_image(file))[1])
+
+
+def _exam_full(c, eid: int):
+    e = c.execute("SELECT * FROM exams WHERE id = ?", (eid,)).fetchone()
+    if e is None:
+        raise HTTPException(404, "Examen introuvable.")
+    p = c.execute("SELECT * FROM patients WHERE id = ?", (e["patient_id"],)).fetchone()
+    comments = c.execute("SELECT m.id, m.text, m.created_at, d.name AS doctor FROM comments m JOIN doctors d ON d.id = m.doctor_id "
+                         "WHERE m.exam_id = ? ORDER BY m.id", (eid,)).fetchall()
+    reviews = c.execute("SELECT r.id, r.action, r.final_detected, r.final_grade, r.comment, r.created_at, d.name AS doctor FROM reviews r "
+                        "JOIN doctors d ON d.id = r.doctor_id WHERE r.exam_id = ? ORDER BY r.id", (eid,)).fetchall()
+    who = c.execute("SELECT name FROM doctors WHERE id = ?", (e["reviewed_by"],)).fetchone() if e["reviewed_by"] else None
+    out = _exam_brief(e)
+    out.update(created_at=e["created_at"], ai=json.loads(e["ai_json"]), lesions=json.loads(e["lesions_json"] or "null"),
+               reviewed_at=e["reviewed_at"], reviewed_by=who["name"] if who else None, patient=dict(p),
+               comments=[dict(x) for x in comments],
+               reviews=[dict(x, final_detected=bool(x["final_detected"])) for x in reviews])
+    return out
+
+
+@router.post("/patients/{pid}/exams")
+async def create_exam(pid: int, file: UploadFile = File(...), eye: str = Form("Non précisé"), exam_date: str = Form(""),
+                      doc=Depends(current_doctor)):
+    if eye not in EYES:
+        raise HTTPException(400, "Œil invalide.")
+    exam_date = _valid_date(exam_date)
+    with db() as c:
+        if c.execute("SELECT 1 FROM patients WHERE id = ?", (pid,)).fetchone() is None:
+            raise HTTPException(404, "Patient introuvable.")
+    raw, img = await read_image(file)
+    await file.seek(0)
+    from api import main as M          # import tardif : api.main importe ce module
+    result = await M.predict_image(file)
+    probs = [s["p"] for s in result["stage"]["probs"]] if result.get("stage") else None
+    idx = int(np.argmax(probs)) if probs else None
+    detected = bool(result["dr_detected"])
+    discordant = probs is not None and ((detected and idx == 0) or (not detected and idx > 0))
+    info = compute_lesions(img)
+    ai = {k: result[k] for k in ("dr_detected", "probability", "threshold", "stage", "quality", "agreement", "stability", "probability_calibrated")}
+    with db() as c:
+        cur = c.execute("INSERT INTO exams(patient_id, eye, exam_date, created_at, created_by, ai_detected, ai_probability, ai_grade, "
+                        "ai_discordant, ai_json, lesions_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        (pid, eye, exam_date, now(), doc["id"], int(detected), float(result["probability"]),
+                         None if (idx is None or discordant) else idx, int(discordant), json.dumps(ai), json.dumps(info)))
+        eid = cur.lastrowid
+    folder = FILES / str(eid)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        ext = "png" if raw[:4] == b"\x89PNG" else "jpg" if raw[:3] == b"\xff\xd8\xff" else None
+        if ext:
+            (folder / f"raw.{ext}").write_bytes(raw)
+        else:                           # autre format : conversion en PNG
+            (folder / "raw.png").write_bytes(cv2.imencode(".png", cv2.cvtColor(img, cv2.COLOR_RGB2BGR))[1].tobytes())
+        for kind, url in result["images"].items():
+            (folder / f"{kind}.png").write_bytes(base64.b64decode(url.split(",", 1)[1]))
+    except Exception:
+        with db() as c:
+            c.execute("DELETE FROM exams WHERE id = ?", (eid,))
+        shutil.rmtree(folder, ignore_errors=True)
+        raise HTTPException(500, "Enregistrement des images impossible.")
+    with db() as c:
+        return _exam_full(c, eid)
+
+
+@router.get("/exams")
+def list_exams(doc=Depends(current_doctor)):
+    """Tous les examens (le plus récent d'abord), avec le patient : tableau de bord, validation, comptes rendus."""
+    with db() as c:
+        rows = c.execute("SELECT e.*, p.code AS p_code, p.name AS p_name FROM exams e JOIN patients p ON p.id = e.patient_id "
+                         "ORDER BY e.exam_date DESC, e.id DESC").fetchall()
+    return [dict(_exam_brief(r), code=r["p_code"], name=r["p_name"]) for r in rows]
+
+
+@router.get("/exams/{eid}")
+def get_exam(eid: int, doc=Depends(current_doctor)):
+    with db() as c:
+        return _exam_full(c, eid)
+
+
+@router.get("/exams/{eid}/image/{kind}")
+def exam_image(eid: int, kind: str, doc=Depends(current_doctor)):
+    if kind not in ("raw", "original", "gradcam", "occlusion"):
+        raise HTTPException(404, "Image inconnue.")
+    found = list((FILES / str(eid)).glob(f"{kind}.*"))
+    if not found:
+        raise HTTPException(404, "Image introuvable.")
+    return FileResponse(found[0], headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.delete("/exams/{eid}")
+def delete_exam(eid: int, doc=Depends(current_doctor)):
+    with db() as c:
+        if c.execute("DELETE FROM exams WHERE id = ?", (eid,)).rowcount == 0:
+            raise HTTPException(404, "Examen introuvable.")
+    shutil.rmtree(FILES / str(eid), ignore_errors=True)
+    return dict(ok=True)
+
+
+# ----------------------------------------------------------------------------- validation et commentaires
+class ReviewIn(BaseModel):
+    action: str = Field(pattern="^(validate|correct)$")
+    final_detected: bool
+    final_grade: Optional[int] = Field(default=None, ge=0, le=4)
+    comment: Optional[str] = Field(default=None, max_length=1000)
+
+
+class CommentIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+
+
+@router.post("/exams/{eid}/review")
+def review_exam(eid: int, body: ReviewIn, doc=Depends(current_doctor)):
+    with db() as c:
+        e = c.execute("SELECT * FROM exams WHERE id = ?", (eid,)).fetchone()
+        if e is None:
+            raise HTTPException(404, "Examen introuvable.")
+        same = bool(e["ai_detected"]) == body.final_detected and e["ai_grade"] == body.final_grade
+        if body.action == "validate" and not same:
+            raise HTTPException(400, "Pour valider, les valeurs doivent être celles de l'IA ; sinon utilisez « corriger ».")
+        if body.action == "correct" and same:
+            raise HTTPException(400, "Aucune différence avec l'IA : utilisez « valider ».")
+        if body.action == "correct" and not (body.comment or "").strip():
+            raise HTTPException(400, "Un commentaire est requis pour justifier une correction.")
+        if not body.final_detected and (body.final_grade or 0) > 0:
+            raise HTTPException(400, "Un degré supérieur à 0 est incompatible avec « pas de rétinopathie ».")
+        if body.final_detected and body.final_grade == 0:
+            raise HTTPException(400, "Le degré 0 est incompatible avec « rétinopathie détectée ».")
+        status = "validated" if body.action == "validate" else "corrected"
+        c.execute("UPDATE exams SET status=?, final_detected=?, final_grade=?, reviewed_by=?, reviewed_at=? WHERE id=?",
+                  (status, int(body.final_detected), body.final_grade, doc["id"], now(), eid))
+        c.execute("INSERT INTO reviews(exam_id, doctor_id, action, final_detected, final_grade, comment, created_at) VALUES (?,?,?,?,?,?,?)",
+                  (eid, doc["id"], body.action, int(body.final_detected), body.final_grade, (body.comment or "").strip() or None, now()))
+        return _exam_full(c, eid)
+
+
+@router.post("/exams/{eid}/comments")
+def add_comment(eid: int, body: CommentIn, doc=Depends(current_doctor)):
+    with db() as c:
+        if c.execute("SELECT 1 FROM exams WHERE id = ?", (eid,)).fetchone() is None:
+            raise HTTPException(404, "Examen introuvable.")
+        c.execute("INSERT INTO comments(exam_id, doctor_id, text, created_at) VALUES (?,?,?,?)", (eid, doc["id"], body.text.strip(), now()))
+        return _exam_full(c, eid)
+
+
+# Espace patient (importé en dernier : il réutilise les fonctions ci-dessus)
+from api.followup import router as followup_router   # noqa: E402
+from api.portal import router as portal_router       # noqa: E402
+router.routes.extend(portal_router.routes + followup_router.routes)

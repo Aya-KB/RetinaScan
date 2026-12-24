@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest
+httpx
+ipykernel      # exécuter le notebook dans VS Code

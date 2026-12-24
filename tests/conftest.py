@@ -1,0 +1,70 @@
+"""Les tests tournent dans un dossier temporaire, avec des images SYNTHÉTIQUES et des modèles aux poids ALÉATOIRES :
+ils vérifient que le code fonctionne, jamais la qualité médicale des prédictions."""
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pandas as pd
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+TMP = Path(tempfile.mkdtemp(prefix="pfa_tests_"))
+# à définir avant tout import de src ou api : jamais les vraies données ni la vraie base de patients
+os.environ.update(PFA_DATA_DIR=str(TMP / "data"), PFA_OUT_DIR=str(TMP / "out"), PFA_CACHE_DIR=str(TMP / "cache"),
+                  PFA_CLINIC_DIR=str(TMP / "clinic"))
+for k in ("PFA_BINARY_RUN", "PFA_MULTICLASS_RUN"):
+    os.environ.pop(k, None)
+SIZE = 96
+
+
+def fake_fundus(seed, stage=0):
+    rng = np.random.default_rng(seed)
+    img = np.zeros((240, 300, 3), np.uint8)
+    cv2.circle(img, (150, 120), 112, (190, 95, 40), -1)
+    cv2.circle(img, (int(rng.integers(80, 220)), int(rng.integers(90, 150))), 16, (245, 200, 120), -1)
+    for _ in range(9):
+        a, b = rng.integers(50, 200, 2), rng.integers(50, 200, 2)
+        cv2.line(img, tuple(map(int, a)), tuple(map(int, b)), (120, 40, 25), 2)
+    for _ in range(stage * 8):
+        cv2.circle(img, tuple(int(v) for v in rng.integers(70, 180, 2)), 3, (90, 15, 15), -1)
+    return img
+
+
+def png(rgb):
+    return cv2.imencode(".png", cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))[1].tobytes()
+
+
+@pytest.fixture(scope="session")
+def dataset():
+    """100 images, dont une copie exacte sous un autre nom."""
+    folder = TMP / "data" / "train_images"
+    folder.mkdir(parents=True)
+    rows = []
+    for i in range(100):
+        stage = i % 5
+        raw = png(fake_fundus(0 if i == 95 else i, stage))          # 95 est la copie de 0 (même stade)
+        (folder / f"im{i:03d}.png").write_bytes(raw)
+        rows.append((f"im{i:03d}", stage))
+    pd.DataFrame(rows, columns=["id_code", "diagnosis"]).to_csv(TMP / "data" / "train.csv", index=False)
+    return TMP
+
+
+@pytest.fixture(scope="session")
+def models():
+    """Deux modèles non entraînés, au format produit par src.train."""
+    import torch
+    from src.config import RUNS_DIR
+    from src.model import build_model
+    torch.manual_seed(0)
+    for task, n in (("binary", 2), ("multiclass", 5)):
+        run = RUNS_DIR / f"{task}_efficientnet_b0_none_ben"
+        run.mkdir(parents=True, exist_ok=True)
+        torch.save(build_model("efficientnet_b0", n, pretrained=False).state_dict(), run / "best.pt")
+        (run / "config.json").write_text(json.dumps(dict(task=task, arch="efficientnet_b0", num_classes=n, size=SIZE,
+                                                         preprocess="ben", imbalance="none")))
+    return RUNS_DIR
