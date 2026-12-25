@@ -45,7 +45,34 @@ export function StatusBadge({ status }) {
 }
 
 // ------------------------------------------------------------------ connexion / création du premier compte
-export function AuthForm({ status, onDone }) {
+// Changement de mot de passe d'un médecin (obligatoire après un mot de passe provisoire)
+export function DoctorPassword({ forced, onDone, onCancel }) {
+  const [f, setF] = useState({ current: "", next: "", confirm: "" });
+  const [err, setErr] = useState(null);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const submit = async (e) => {
+    e.preventDefault(); setErr(null);
+    if (f.next.length < 8) return setErr("Nouveau mot de passe : 8 caractères minimum.");
+    if (f.next !== f.confirm) return setErr("Les deux mots de passe ne correspondent pas.");
+    try {
+      await api("/auth/password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ current: f.current, new: f.next }) });
+      onDone();
+    } catch (x) { setErr(x.message); }
+  };
+  return (
+    <form className="stack" onSubmit={submit}>
+      <h2>{forced ? "Choisissez votre mot de passe" : "Changer mon mot de passe"}</h2>
+      {forced && <p className="muted">Le mot de passe reçu est provisoire : remplacez-le pour continuer.</p>}
+      <label>{forced ? "Mot de passe provisoire" : "Mot de passe actuel"}<input type="password" value={f.current} onChange={set("current")} autoComplete="current-password" /></label>
+      <label>Nouveau mot de passe<input type="password" value={f.next} onChange={set("next")} autoComplete="new-password" /></label>
+      <label>Confirmer<input type="password" value={f.confirm} onChange={set("confirm")} autoComplete="new-password" /></label>
+      {err && <p className="error" role="alert">{err}</p>}
+      <div className="actions"><button className="primary auto">Enregistrer</button><button type="button" className="secondary auto" onClick={onCancel}>{forced ? "Se déconnecter" : "Annuler"}</button></div>
+    </form>
+  );
+}
+
+export function AuthForm({ status, onDone, admin = false }) {
   const setup = !status.has_doctors;
   const [f, setF] = useState({ username: "", name: "", password: "", confirm: "" });
   const [err, setErr] = useState(null);
@@ -68,10 +95,11 @@ export function AuthForm({ status, onDone }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
     <div className="login">
-    <RetinaStages title="L'IA propose, le médecin décide." text="Relisez les images, validez ou corrigez chaque résultat, puis programmez le prochain contrôle." />
+    {admin ? <RetinaStages title="Gérer les accès en toute clarté." text="Créez les comptes, suivez l'activité et sauvegardez les données de l'application." />
+      : <RetinaStages title="L'IA propose, le médecin décide." text="Relisez les images, validez ou corrigez chaque résultat, puis programmez le prochain contrôle." />}
     <form onSubmit={submit}>
-      <h2>{setup ? "Créer le compte médecin" : "Espace médecin"}</h2>
-      <p className="muted">{setup ? "Premier lancement : ce compte administrateur est créé une seule fois et protège l'accès aux dossiers." : "Accès réservé aux médecins autorisés."}</p>
+      <h2>{setup ? "Créer le premier compte" : admin ? "Espace admin" : "Espace médecin"}</h2>
+      <p className="muted">{setup ? "Premier lancement : ce compte est à la fois médecin et administrateur. Il permet ensuite de créer les autres." : admin ? "Accès réservé aux administrateurs." : "Accès réservé aux médecins autorisés."}</p>
       <label>Identifiant<input value={f.username} onChange={set("username")} autoComplete="username" /></label>
       {setup && <label>Nom affiché<input value={f.name} onChange={set("name")} placeholder="Dr Martin" /></label>}
       <label>Mot de passe<input type="password" value={f.password} onChange={set("password")} autoComplete={setup ? "new-password" : "current-password"} /></label>
@@ -406,15 +434,16 @@ export function ExamDetail({ id, onChanged, onContext, onUnauthorized }) {
   );
 }
 
-export default function DoctorSpace({ onContext }) {
+export default function DoctorSpace({ onContext, active }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
   const load = () => api("/auth/status").then((s) => { setStatus(s); setError(null); })
     .catch((e) => setError(e.status === 404 ? "L'espace médecin nécessite la mise à jour de l'API (voir les instructions d'installation)." : "L'API ne répond pas. Lancez-la (uvicorn api.main:app --port 8000)."));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { if (active) load(); }, [active]);      // la session est commune avec l'espace admin
   const logout = async (expired) => { if (!expired) await api("/auth/logout", { method: "POST" }).catch(() => {}); load(); };
   if (error) return <p className="error doc-msg">{error}</p>;
   if (!status) return <Loading />;
   if (!status.user) return <AuthForm status={status} onDone={load} />;
-  return <Workspace user={status.user} onLogout={logout} onContext={onContext} />;
+  if (status.user.must_change) return <div className="gate"><div className="mini-form"><DoctorPassword forced onDone={load} onCancel={() => logout(false)} /></div></div>;
+  return <Workspace key={status.user.id} user={status.user} onLogout={logout} onContext={onContext} />;
 }

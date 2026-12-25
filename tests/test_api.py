@@ -2,21 +2,10 @@
 import datetime as dt
 
 import numpy as np
-import pytest
 
 from tests.conftest import fake_fundus, png
 
 TODAY = dt.date.today()
-
-
-@pytest.fixture(scope="module")
-def client(models):
-    from fastapi.testclient import TestClient
-    from api.main import app
-    with TestClient(app) as c:
-        r = c.post("/api/auth/setup", json=dict(username="medecin", name="Dr Test", password="motdepasse"))
-        assert r.status_code == 200
-        yield c
 
 
 def image(raw=None):

@@ -45,10 +45,10 @@ code { background: var(--tint); padding: 2px 7px; border-radius: 6px; overflow-w
 .logo { display: flex; align-items: center; gap: 12px; font-weight: 660; font-size: 1.16rem; letter-spacing: -.015em; line-height: 1.2; }
 .logo small { display: block; font-weight: 400; font-size: .82rem; letter-spacing: 0; color: var(--on-field); }
 .logo-mark { width: 38px; height: 38px; flex: none; transition: rotate .8s var(--ease); } .logo:hover .logo-mark { rotate: 24deg; }
-.switch { position: relative; display: grid; grid-template-columns: 1fr 1fr; background: var(--field-2); border-radius: 12px; padding: 4px; }
-.switch::before { content: ""; position: absolute; inset: 4px 50% 4px 4px; background: #fff; border-radius: 9px; transition: translate .45s var(--ease); }
-.switch.doctor::before { translate: 100% 0; }
-.switch button { position: relative; border: 0; background: none; color: var(--on-field); min-height: 40px; padding: 0 20px; font-weight: 560; font-size: .94rem; white-space: nowrap; border-radius: 9px; transition: color .3s; }
+.switch { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--field-2); border-radius: 12px; padding: 4px; }
+.switch::before { content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / 3); background: #fff; border-radius: 9px; transition: translate .45s var(--ease); }
+.switch.doctor::before { translate: 100% 0; } .switch.admin::before { translate: 200% 0; }
+.switch button { position: relative; border: 0; background: none; color: var(--on-field); min-height: 40px; padding: 0 18px; font-weight: 560; font-size: .94rem; white-space: pre; border-radius: 9px; transition: color .3s; }
 .switch button:hover { color: #fff; } .switch button.active { color: var(--ink); }
 .mainnav { view-transition-name: nav; }
 ::view-transition-old(root) { animation: none; } ::view-transition-new(root) { animation: pupil .85s var(--ease); }
@@ -303,14 +303,21 @@ form label:not(.filepick, .check), .pick, .notes, .cmp-pick label, .patient labe
 /* Compte rendu imprimable */
 .report { color: #000; } .report h1 { font-size: 1.4rem; } .rtable { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .9rem; } .rtable th, .rtable td { border: 1px solid #999; padding: 6px 8px; text-align: left; vertical-align: top; } .rtable th { background: #eee; } .rimgs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0; } .rimgs figure { text-align: center; font-size: .8rem; }
 
+/* espace admin */
+.acts td:first-child { min-width: 130px; } @media (max-width: 1240px) { .etable.acts td, .etable.acts th { padding-inline: 11px; } }
+.etable small { display: block; color: var(--muted); font-weight: 450; font-size: .86rem; } .etable.flat tbody tr { cursor: default; } .etable tr.off td { color: var(--muted); }
+.row-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; } .columns.days { gap: 8px; } .columns.days span { font-size: .8rem; } .stack { display: flex; flex-direction: column; gap: 14px; }
+.sys { display: flex; flex-direction: column; margin: 0; } .sys div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--line); } .sys div:first-child { border-top: 0; } .sys dt { color: var(--muted); flex: none; } .sys dd { margin: 0; font-weight: 560; text-align: right; overflow-wrap: anywhere; }
+.gate { display: grid; place-items: center; min-height: calc(100vh - 68px); padding: 24px 16px; } .gate .mini-form { width: min(460px, 100%); padding: 32px; }
 @media (max-width: 1240px) { .newexam-form, .add-img { grid-template-columns: 1fr 1fr; } .newexam-form .filepick, .add-img .filepick { grid-column: 1 / -1; } .layout { grid-template-columns: 360px minmax(0, 1fr); gap: 24px; } .stage-hero { padding-left: 32px; } .stage-hero .eye { left: 330px; } .stage-text { max-width: 290px; } .login { grid-template-columns: minmax(0, 1fr) 400px; } .login form { padding-inline: 30px; margin-right: 24px; } }
 @media (max-width: 1000px) {
   .login, .clinic, .layout, .exam-grid, .exam-bottom, .dash { grid-template-columns: minmax(0, 1fr); } .viewer, .film { position: static; }
   .login form { width: calc(100% - 32px); max-width: 520px; margin: 20px auto; order: -1; } .stage-hero { padding: 32px; } .stage-hero .eye { left: 46%; }
-  .plist { position: static; height: auto; padding: 4px 14px 10px; gap: 8px; } .sidenav { flex-direction: row; overflow-x: auto; } .sidenav::before { display: none; } .sidenav button { flex: none; } .sidenav button.on { background: var(--cobalt); } .who { border: 0; padding: 0 0 0 14px; } .who span { display: flex; gap: 8px; align-items: baseline; } .pmain { border-radius: 22px 22px 0 0; }
+  .clinic { grid-template-rows: auto 1fr; } .plist { position: static; height: auto; padding: 4px 14px 10px; gap: 8px; } .sidenav { flex-direction: row; overflow-x: auto; } .sidenav::before { display: none; } .sidenav button { flex: none; } .sidenav button.on { background: var(--cobalt); } .who { border: 0; padding: 0 0 0 14px; } .who span { display: flex; gap: 8px; align-items: baseline; } .pmain { border-radius: 22px 22px 0 0; }
 }
 @media (max-width: 720px) {
-  .mainnav { height: auto; flex-wrap: wrap; padding: 10px 16px; } .logo small { display: none; } .switch { flex: 1; min-width: 270px; } .switch button { padding: 0 10px; }
+  .acts thead, .acts .opt { display: none; } .acts tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 16px; } .etable.acts td { padding: 0; white-space: normal; } .acts td:first-child, .acts td:last-child { flex-basis: 100%; }
+  .mainnav { height: auto; flex-wrap: wrap; padding: 10px 16px; } .logo small { display: none; } .switch { flex: 1; min-width: 270px; } .switch button span:first-child { display: none; } .switch button span { display: inline-block; } .switch button span::first-letter { text-transform: uppercase; } .columns.days div:nth-child(even) span { visibility: hidden; } .switch button { padding: 0 10px; }
   .stage-hero { padding: 24px 20px 64px; gap: 48px; } .stage-hero .eye { position: relative; inset: auto; translate: none; width: 100%; } .stage-text { max-width: none; } .marks span { font-size: .8rem; }
   .app, .portal, .p-bar { padding-inline: 16px; } .kpis { grid-template-columns: 1fr 1fr; } .kpis button { border-top: 1px solid var(--line); } .kpis button:nth-child(-n+2) { border-top: 0; } .kpis button:nth-child(odd) { border-left: 0; }
   .login form { padding: 28px 22px; } .etable td, .etable th { white-space: nowrap; padding: 13px 14px; } .columns span { min-height: 3em; text-align: center; } .scale li { font-size: .72rem; } .tabs-l button { padding: 0 12px; }

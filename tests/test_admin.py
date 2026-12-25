@@ -1,0 +1,95 @@
+"""Espace administrateur : droits, cycle de vie d'un compte, journal, sauvegarde, anciennes bases."""
+import io
+import os
+import sqlite3
+import subprocess
+import sys
+import zipfile
+
+import pytest
+from fastapi.testclient import TestClient
+
+@pytest.fixture
+def admin(client):
+    return client
+
+
+def other():
+    from api.main import app
+    return TestClient(app)
+
+
+def account(admin, username):
+    return next(d for d in admin.get("/api/admin/doctors").json() if d["username"] == username)
+
+
+def test_doctor_life_cycle(admin):
+    login = admin.post("/api/admin/doctors", json=dict(username="nadia", name="Dr Nadia")).json()
+    assert admin.post("/api/admin/doctors", json=dict(username="NADIA", name="Dr Bis")).status_code == 409
+    did = account(admin, "nadia")["id"]
+    d = other()
+    assert d.post("/api/auth/login", json=login).json()["must_change"]
+    assert d.get("/api/patients").status_code == 403                        # mot de passe provisoire à changer
+    assert d.post("/api/auth/password", json=dict(current="faux", new="nouveaumotdepasse")).status_code == 400
+    assert d.post("/api/auth/password", json=dict(current=login["password"], new="nouveaumotdepasse")).status_code == 200
+    assert d.get("/api/patients").status_code == 200
+    for url in ("overview", "doctors", "accounts", "journal", "backup"):     # un médecin n'est pas administrateur
+        assert d.get(f"/api/admin/{url}").status_code == 403
+        assert other().get(f"/api/admin/{url}").status_code == 401
+    assert d.patch(f"/api/admin/doctors/{did}", json=dict(is_admin=True)).status_code == 403
+    admin.patch(f"/api/admin/doctors/{did}", json=dict(active=False))
+    assert d.get("/api/patients").status_code == 401                        # session fermée tout de suite
+    new = dict(username="nadia", password="nouveaumotdepasse")
+    assert d.post("/api/auth/login", json=new).status_code == 403
+    admin.patch(f"/api/admin/doctors/{did}", json=dict(active=True, is_admin=True))
+    assert d.post("/api/auth/login", json=new).status_code == 200 and d.get("/api/admin/overview").status_code == 200
+    reset = admin.post(f"/api/admin/doctors/{did}/reset").json()
+    assert d.get("/api/admin/overview").status_code == 401
+    assert d.post("/api/auth/login", json=new).status_code == 401
+    assert d.post("/api/auth/login", json=reset).status_code == 200
+
+
+def test_admin_cannot_lock_himself_out(admin):
+    me = account(admin, "medecin")["id"]
+    assert admin.patch(f"/api/admin/doctors/{me}", json=dict(active=False)).status_code == 400
+    assert admin.post(f"/api/admin/doctors/{me}/reset").status_code == 400
+    assert admin.patch("/api/admin/doctors/9999", json=dict(active=False)).status_code == 404
+
+
+def test_accounts_journal_overview(admin):
+    pid = admin.post("/api/patients", json=dict(code="ADMIN-1")).json()["id"]
+    row = lambda: next(a for a in admin.get("/api/admin/accounts").json() if a["id"] == pid)
+    assert row()["username"] is None
+    password = admin.post(f"/api/patients/{pid}/access").json()["password"]
+    assert row()["username"] == "ADMIN-1" and row()["must_change"]
+    before = admin.get("/api/admin/overview").json()
+    admin.delete(f"/api/patients/{pid}")
+    after = admin.get("/api/admin/overview").json()
+    assert (after["patients"], after["accounts"]) == (before["patients"] - 1, before["accounts"] - 1) and len(after["days"]) == 14
+    lines = admin.get("/api/admin/journal").json()
+    assert lines[0]["action"] == "Patient supprimé" and "ADMIN-1" in lines[0]["detail"]
+    assert password not in str(lines)
+
+
+def test_backup(admin, tmp_path):
+    r = admin.get("/api/admin/backup")
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    assert z.testzip() is None
+    z.extract("clinic.db", tmp_path)
+    con = sqlite3.connect(tmp_path / "clinic.db")
+    assert con.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] >= 1
+    assert con.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+    con.close()
+    assert admin.get("/api/admin/overview").status_code == 200               # la vraie base garde ses sessions
+
+
+def test_old_database_is_upgraded(tmp_path):
+    """Une base créée avant l'espace admin garde ses comptes, actifs."""
+    con = sqlite3.connect(tmp_path / "clinic.db")
+    con.executescript("""CREATE TABLE doctors(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+      salt BLOB NOT NULL, pw_hash TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+      INSERT INTO doctors VALUES (1, 'ancien', 'Dr Ancien', x'00', 'x', 1, '2026-01-01');""")
+    con.close()
+    code = "import api.clinic as k\nwith k.db() as c: r = c.execute('SELECT * FROM doctors').fetchone()\nprint(r['username'], r['active'], r['must_change'])"
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=dict(os.environ, PFA_CLINIC_DIR=str(tmp_path)))
+    assert r.stdout.strip() == "ancien 1 0", r.stderr

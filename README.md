@@ -25,6 +25,7 @@ src/faithfulness.py    fiabilité des explications : suppression, insertion, has
 src/robustness.py      flou, obscurité, bruit, JPEG, faible contraste                   (R13)
 src/check_bias.py      la taille d'image (donc l'appareil) suffit-elle à deviner ?     (R13)
 api/main.py            API FastAPI (prédiction + explications)                          (R12)
+api/admin.py           espace admin : comptes, journal, sauvegarde
 api/followup.py        prochains contrôles, performance de l'IA face aux médecins
 frontend/              interface React (Vite)                                           (R12)
 outputs/               résultats générés (graphiques, métriques, modèles)
@@ -107,6 +108,8 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Prudence** : décision vérifiée sous 8 orientations, score proche du seuil, image floue ou qui n'est pas un fond d'oeil.
 - **Suivi des contrôles** : date proposée selon le degré validé (ICO 2017), patients en retard, rappel dans l'espace patient.
 - **Performance de l'IA** : sensibilité, spécificité et degré comparés aux décisions des médecins, export CSV sans identité.
+- **Espace admin** : comptes des médecins (mot de passe provisoire, désactivation), accès des patients, journal d'activité,
+  état des modèles, sauvegarde ZIP. Le premier compte créé est administrateur. Ces écrans n'affichent aucun résultat médical.
 
 ## Tests
 ```bash

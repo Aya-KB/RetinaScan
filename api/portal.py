@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from api.followup import patient_followup
-from api.clinic import FAILS, FILES, SESSION_HOURS, _exam_brief, _hash, create_exam, current_doctor, db, now
+from api.clinic import FAILS, FILES, SESSION_HOURS, _exam_brief, _hash, create_exam, current_doctor, db, log, now
 
 router = APIRouter(prefix="/api")
 COOKIE = "pfa_patient"
@@ -77,13 +77,17 @@ def create_access(pid: int, doc=Depends(current_doctor)):
             c.execute("INSERT INTO patient_accounts VALUES (?,?,?,?,1,?)", (pid, p["code"], salt, _hash(password, salt), now()))
         except sqlite3.IntegrityError:
             raise HTTPException(409, "Un autre patient utilise déjà cet identifiant (majuscules ignorées).")
+        log(c, doc["name"], "Accès patient créé ou réinitialisé", p["code"])
     return dict(username=p["code"], password=password)
 
 
 @router.delete("/patients/{pid}/access")
 def remove_access(pid: int, doc=Depends(current_doctor)):
     with db() as c:
-        c.execute("DELETE FROM patient_accounts WHERE patient_id = ?", (pid,))
+        a = c.execute("SELECT username FROM patient_accounts WHERE patient_id = ?", (pid,)).fetchone()
+        if a:
+            c.execute("DELETE FROM patient_accounts WHERE patient_id = ?", (pid,))
+            log(c, doc["name"], "Accès patient retiré", a["username"])
     return dict(ok=True)
 
 

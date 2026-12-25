@@ -12,6 +12,8 @@ const ICONS = {
   monitoring: "M3.5 12.5h4l2.5-7 4 13 2.5-6h4",
   upload: "M12 16V4.5M7.5 9 12 4.5 16.5 9M4.5 15v4.5h15V15",
   chat: "M4 5h16v11.5h-9L6.5 20v-3.5H4z",
+  key: "M8 15.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.500h9M17.500 11.500v3.500M21 11.500v2.500",
+  system: "M4 5h16v6H4zM4 13h16v6H4zM7.500 8h.01M7.500 16h.01",
   logout: "M14 4.5H5v15h9M10 12h10.5M17 8.5l3.5 3.5-3.5 3.5",
 };
 export function Icon({ name }) {

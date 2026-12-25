@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY, exam_id INTEGER NOT N
   comment TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY, exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
   doctor_id INTEGER NOT NULL REFERENCES doctors(id), text TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS journal(id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT);
 """
 
 
@@ -65,10 +66,19 @@ def db():
 
 with db() as _c:
     _c.executescript(SCHEMA)
+    _known = {r["name"] for r in _c.execute("PRAGMA table_info(doctors)")}      # bases créées avant l'espace admin
+    for _name, _type in (("active", "INTEGER NOT NULL DEFAULT 1"), ("must_change", "INTEGER NOT NULL DEFAULT 0"), ("last_login", "TEXT")):
+        if _name not in _known:
+            _c.execute(f"ALTER TABLE doctors ADD COLUMN {_name} {_type}")
 
 
 def now():
     return dt.datetime.now().isoformat(timespec="seconds")
+
+
+def log(c, actor, action, detail=None):
+    """Journal d'activité lu par l'administrateur. Ne jamais y écrire de résultat médical ni de mot de passe."""
+    c.execute("INSERT INTO journal(at, actor, action, detail) VALUES (?,?,?,?)", (now(), actor, action, detail))
 
 
 # ----------------------------------------------------------------------------- authentification
@@ -77,7 +87,7 @@ def _hash(password, salt):
 
 
 def _public(row):
-    return dict(id=row["id"], username=row["username"], name=row["name"], is_admin=bool(row["is_admin"]))
+    return dict(id=row["id"], username=row["username"], name=row["name"], is_admin=bool(row["is_admin"]), must_change=bool(row["must_change"]))
 
 
 def _doctor_from(request: Request):
@@ -85,7 +95,7 @@ def _doctor_from(request: Request):
     if not token:
         raise HTTPException(401, "Connexion requise.")
     with db() as c:
-        row = c.execute("SELECT d.* FROM sessions s JOIN doctors d ON d.id = s.doctor_id WHERE s.token_hash = ? AND s.expires_at > ?",
+        row = c.execute("SELECT d.* FROM sessions s JOIN doctors d ON d.id = s.doctor_id WHERE s.token_hash = ? AND s.expires_at > ? AND d.active = 1",
                         (hashlib.sha256(token.encode()).hexdigest(), time.time())).fetchone()
     if row is None:
         raise HTTPException(401, "Session expirée : reconnectez-vous.")
@@ -93,13 +103,23 @@ def _doctor_from(request: Request):
 
 
 def current_doctor(request: Request):
-    return _doctor_from(request)
+    row = _doctor_from(request)
+    if row["must_change"]:
+        raise HTTPException(403, "Changez d'abord votre mot de passe provisoire.")
+    return row
+
+
+def current_admin(doc=Depends(current_doctor)):
+    if not doc["is_admin"]:
+        raise HTTPException(403, "Réservé à l'administrateur.")
+    return doc
 
 
 def _open_session(response: Response, doctor_id: int):
     token = secrets.token_urlsafe(32)
     with db() as c:
         c.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
+        c.execute("UPDATE doctors SET last_login = ? WHERE id = ?", (now(), doctor_id))
         c.execute("INSERT INTO sessions VALUES (?, ?, ?)", (hashlib.sha256(token.encode()).hexdigest(), doctor_id, time.time() + SESSION_HOURS * 3600))
     response.set_cookie(COOKIE, token, max_age=SESSION_HOURS * 3600, httponly=True, samesite="lax", path="/")
 
@@ -113,6 +133,11 @@ class SetupIn(BaseModel):
 class LoginIn(BaseModel):
     username: str = Field(max_length=40)
     password: str = Field(max_length=128)
+
+
+class PasswordIn(BaseModel):
+    current: str = Field(max_length=128)
+    new: str = Field(min_length=8, max_length=128)
 
 
 FAILS = {}      # identifiant -> (échecs consécutifs, verrouillé jusqu'à)
@@ -146,6 +171,7 @@ def auth_setup(body: SetupIn, response: Response):
         if c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] > 0:
             raise HTTPException(403, "Un compte existe déjà : connectez-vous.")
         row = _create_doctor(c, body, True)
+        log(c, row["name"], "Compte administrateur créé", row["username"])
     _open_session(response, row["id"])
     return _public(row)
 
@@ -161,9 +187,16 @@ def auth_login(body: LoginIn, response: Response):
     if row is None or not hmac.compare_digest(_hash(body.password, row["salt"]), row["pw_hash"]):
         count += 1
         FAILS[key] = (count, time.time() + 60 if count >= 5 else 0)
+        if count == 5:
+            with db() as c:
+                log(c, "Inconnu", "Connexion bloquée après 5 échecs", body.username)
         raise HTTPException(401, "Identifiant ou mot de passe incorrect.")
     FAILS.pop(key, None)
+    if not row["active"]:
+        raise HTTPException(403, "Ce compte est désactivé. Contactez l'administrateur.")
     _open_session(response, row["id"])
+    with db() as c:
+        log(c, row["name"], "Connexion")
     return _public(row)
 
 
@@ -174,6 +207,22 @@ def auth_logout(request: Request, response: Response):
         with db() as c:
             c.execute("DELETE FROM sessions WHERE token_hash = ?", (hashlib.sha256(token.encode()).hexdigest(),))
     response.delete_cookie(COOKIE, path="/")
+    return dict(ok=True)
+
+
+@router.post("/auth/password")
+def auth_password(body: PasswordIn, response: Response, doc=Depends(_doctor_from)):
+    """Changement de mot de passe (obligatoire après un mot de passe provisoire). Ferme les autres sessions."""
+    if not hmac.compare_digest(_hash(body.current, doc["salt"]), doc["pw_hash"]):
+        raise HTTPException(400, "Mot de passe actuel incorrect.")
+    if body.new == body.current:
+        raise HTTPException(400, "Choisissez un mot de passe différent.")
+    salt = secrets.token_bytes(16)
+    with db() as c:
+        c.execute("UPDATE doctors SET salt = ?, pw_hash = ?, must_change = 0 WHERE id = ?", (salt, _hash(body.new, salt), doc["id"]))
+        c.execute("DELETE FROM sessions WHERE doctor_id = ?", (doc["id"],))
+        log(c, doc["name"], "Mot de passe modifié")
+    _open_session(response, doc["id"])
     return dict(ok=True)
 
 
@@ -231,8 +280,11 @@ def get_patient(pid: int, doc=Depends(current_doctor)):
 def delete_patient(pid: int, doc=Depends(current_doctor)):
     with db() as c:
         ids = [r["id"] for r in c.execute("SELECT id FROM exams WHERE patient_id = ?", (pid,)).fetchall()]
-        if c.execute("DELETE FROM patients WHERE id = ?", (pid,)).rowcount == 0:
+        p = c.execute("SELECT code FROM patients WHERE id = ?", (pid,)).fetchone()
+        if p is None:
             raise HTTPException(404, "Patient introuvable.")
+        c.execute("DELETE FROM patients WHERE id = ?", (pid,))
+        log(c, doc["name"], "Patient supprimé", f"{p['code']}, {len(ids)} examen(s)")
     for i in ids:
         shutil.rmtree(FILES / str(i), ignore_errors=True)
     return dict(ok=True, exams_deleted=len(ids))
@@ -375,6 +427,7 @@ def delete_exam(eid: int, doc=Depends(current_doctor)):
     with db() as c:
         if c.execute("DELETE FROM exams WHERE id = ?", (eid,)).rowcount == 0:
             raise HTTPException(404, "Examen introuvable.")
+        log(c, doc["name"], "Examen supprimé", f"Examen n° {eid}")
     shutil.rmtree(FILES / str(eid), ignore_errors=True)
     return dict(ok=True)
 
@@ -413,6 +466,7 @@ def review_exam(eid: int, body: ReviewIn, doc=Depends(current_doctor)):
                   (status, int(body.final_detected), body.final_grade, doc["id"], now(), eid))
         c.execute("INSERT INTO reviews(exam_id, doctor_id, action, final_detected, final_grade, comment, created_at) VALUES (?,?,?,?,?,?,?)",
                   (eid, doc["id"], body.action, int(body.final_detected), body.final_grade, (body.comment or "").strip() or None, now()))
+        log(c, doc["name"], "Examen validé" if status == "validated" else "Examen corrigé", f"Examen n° {eid}")
         return _exam_full(c, eid)
 
 
@@ -428,4 +482,5 @@ def add_comment(eid: int, body: CommentIn, doc=Depends(current_doctor)):
 # Espace patient (importé en dernier : il réutilise les fonctions ci-dessus)
 from api.followup import router as followup_router   # noqa: E402
 from api.portal import router as portal_router       # noqa: E402
-router.routes.extend(portal_router.routes + followup_router.routes)
+from api.admin import router as admin_router         # noqa: E402
+router.routes.extend(portal_router.routes + followup_router.routes + admin_router.routes)
