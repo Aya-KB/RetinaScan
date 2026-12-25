@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { GRADES, pct, api } from "./shared.js";
+import { Loading, CountUp } from "./ui.jsx";
 
 const METRICS = { sensitivity: "Sensibilité", specificity: "Spécificité", auc: "AUC", f1: "F1", qwk: "Kappa quadratique", macro_f1: "F1 macro", accuracy: "Exactitude" };
 const dec = (v) => (v == null || Number.isNaN(v) ? "–" : v.toFixed(3).replace(".", ","));
@@ -7,7 +8,8 @@ const dec = (v) => (v == null || Number.isNaN(v) ? "–" : v.toFixed(3).replace(
 function Rate({ label, help, x }) {
   return (
     <div className="card rate">
-      <span>{label}</span><b>{x ? pct(x.value, 0) : "–"}</b>
+      <span>{label}</span><b>{x ? <CountUp value={x.value} format={(v) => pct(v, 0)} /> : "–"}</b>
+      {x && <div className="ci" aria-hidden="true"><i style={{ left: `${x.low * 100}%`, right: `${100 - x.high * 100}%` }} /><em style={{ left: `${x.value * 100}%` }} /></div>}
       <small>{x ? `${x.k} sur ${x.n} · IC 95 % : ${pct(x.low, 0)} à ${pct(x.high, 0)}` : "Pas encore de données"}</small>
       <p className="muted small">{help}</p>
     </div>
@@ -24,7 +26,7 @@ function Matrix({ m }) {
         <tbody>
           {m.map((row, i) => (
             <tr key={i}><th scope="row">{i} · {i ? GRADES[i].name : "Aucune"}</th>
-              {row.map((n, j) => <td key={j} className={i === j ? "diag" : ""} style={{ background: `rgba(29,106,133,${(n / max) * 0.75})`, color: n / max > 0.6 ? "#fff" : undefined }}>{n}</td>)}
+              {row.map((n, j) => <td key={j} className={i === j ? "diag" : ""} style={{ background: `rgba(43,63,214,${(n / max) * 0.75})`, color: n / max > 0.6 ? "#fff" : undefined }}>{n}</td>)}
             </tr>
           ))}
         </tbody>
@@ -61,7 +63,7 @@ export default function Monitoring({ onExam, fail }) {
   const [d, setD] = useState(null);
   const [info, setInfo] = useState({});
   useEffect(() => { api("/monitoring").then(setD).catch(fail); api("/model-info").then(setInfo).catch(() => {}); }, []);
-  if (!d) return <p className="muted">Chargement…</p>;
+  if (!d) return <Loading />;
   return (
     <>
       <div className="phead">

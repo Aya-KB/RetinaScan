@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./shared.js";
+import { FilePick, Loading } from "./ui.jsx";
 import { Evolution, evolution, finalOf, dFr } from "./Doctor.jsx";
 
 const AI_WARNING = "Estimation de l'IA non vérifiée par un médecin : consultez un ophtalmologue, même si le résultat semble rassurant.";
@@ -9,12 +10,6 @@ const describe = (e) => {
   const f = finalOf(e);
   return `${f.detected ? "Signes de rétinopathie" : "Pas de signe détecté"}${f.grade != null ? `, degré ${f.grade} / 4` : ""}${f.reviewed ? " (validé)" : " (IA)"}`;
 };
-
-export const CSS = `.add-img{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}
-.add-img label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--muted)}
-.add-img input,.add-img select{padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
-.my-imgs{list-style:none;padding:0;margin:0;background:#fff;border:1px solid var(--line);border-radius:10px}
-.my-imgs li{display:flex;justify-content:space-between;gap:12px;padding:9px 14px;border-bottom:1px solid var(--line);font-size:.88rem}`;
 
 export function AddImage({ onAdded, label = "Ajouter à mon suivi" }) {
   const [file, setFile] = useState(null);
@@ -32,7 +27,7 @@ export function AddImage({ onAdded, label = "Ajouter à mon suivi" }) {
   };
   return (
     <form className="add-img" onSubmit={submit}>
-      <label>Image de fond d'œil<input type="file" accept="image/png,image/jpeg" required onChange={(e) => setFile(e.target.files[0])} /></label>
+      <FilePick file={file} onPick={setFile} busy={busy} accept="image/png,image/jpeg" />
       <label>Œil<select value={eye} onChange={(e) => setEye(e.target.value)}>{EYES.map((x) => <option key={x}>{x}</option>)}</select></label>
       <label>Date de la photo<input type="date" required max={localToday()} value={date} onChange={(e) => setDate(e.target.value)} /></label>
       <button className="primary auto" disabled={!file || busy}>{busy ? "Analyse en cours…" : label}</button>
@@ -82,15 +77,13 @@ export default function PatientEvolution({ onLogout }) {
     if (!window.confirm("Supprimer cette image de votre suivi ?")) return;
     try { await api(`/portal/timeline/${id}`, { method: "DELETE" }); load(); } catch (e) { fail(e); }
   };
-  if (!exams) return <p className="muted doc-msg">{err || "Chargement…"}</p>;
+  if (!exams) return err ? <p className="error doc-msg">{err}</p> : <Loading />;
   const eyes = [...new Set(exams.map((e) => e.eye))];
   const current = eyes.includes(eye) ? eye : exams[exams.length - 1]?.eye;
   const list = exams.filter((e) => e.eye === current);   // on ne compare jamais un œil avec l'autre
   return (
     <div className="portal">
-      <style>{CSS}</style>
-      <h2 className="sec">Suivi de l'évolution</h2>
-      <p className="muted">Ajoutez vos images à différentes dates pour comparer les stades. Elles sont enregistrées dans votre dossier.</p>
+      <div className="phead"><div><h2>Mon évolution</h2><p className="muted">Ajoutez vos images à différentes dates pour comparer les stades. Elles sont enregistrées dans votre dossier.</p></div></div>
       <AddImage onAdded={(x) => { setEye(x); load(); }} />
       {err && <p className="error" role="alert">{err}</p>}
       {!exams.length ? <p className="empty-state">Ajoutez une première image pour commencer.</p> : (

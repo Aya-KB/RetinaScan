@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./ui.jsx";
 import { ENTRIES, SUGGESTED, reply } from "./knowledge.js";
 
 const byId = (id, ctx) => {
@@ -13,7 +14,7 @@ export default function Chatbot({ ctx }) {
   const [msgs, setMsgs] = useState([WELCOME]);
   const [text, setText] = useState("");
   const end = useRef(null);
-  useEffect(() => { if (end.current && end.current.scrollIntoView) end.current.scrollIntoView({ block: "end" }); }, [msgs, open]);
+  useEffect(() => { if (msgs.length > 1 && end.current?.scrollIntoView) end.current.scrollIntoView({ block: "end" }); }, [msgs, open]);
 
   const push = (question, r) => setMsgs((m) => [...m, { from: "me", text: question }, { from: "bot", text: r.text, urgent: r.urgent, suggestions: r.suggestions }]);
   const ask = (q) => { if (q.trim()) { push(q.trim(), reply(q, ctx)); setText(""); } };
@@ -24,8 +25,8 @@ export default function Chatbot({ ctx }) {
       {open && (
         <div className="chat-panel" role="dialog" aria-label="Assistant d'information">
           <div className="chat-head">
-            <b>Assistant d'information</b>
-            <button className="link" onClick={() => setMsgs([WELCOME])}>nouvelle conversation</button>
+            <b>Assistant</b>
+            <button className="link" onClick={() => setMsgs([WELCOME])}>Recommencer</button>
             <button className="chat-x" onClick={() => setOpen(false)} aria-label="Fermer l'assistant">×</button>
           </div>
           <div className="chat-log" aria-live="polite">
@@ -47,7 +48,7 @@ export default function Chatbot({ ctx }) {
           <p className="chat-foot">Informations générales, rédigées à l'avance : elles ne remplacent pas un avis médical. En cas d'urgence, contactez les services d'urgence.</p>
         </div>
       )}
-      <button className="chat-fab" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Fermer" : "Assistant"}</button>
+      <button className="chat-fab" onClick={() => setOpen(!open)} aria-expanded={open}><Icon name="chat" /><span>{open ? "Fermer" : "Assistant"}</span></button>
     </div>
   );
 }

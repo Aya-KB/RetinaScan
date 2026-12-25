@@ -7,7 +7,8 @@ export const GRADES = [
   { name: "Proliférante", color: "#b3342a", triage: "Urgent", rank: 5, advice: "Une consultation spécialisée urgente est recommandée." },
 ];
 export const REVIEW = { triage: "À vérifier", rank: 4.5, color: "#8a6d1f" };   // modèles discordants : on ne tranche pas
-export const pct = (x, d = 1) => (x == null || Number.isNaN(x) ? "–" : `${(x * 100).toFixed(d)} %`);
+export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const pct = (x, d = 1) => (x == null || Number.isNaN(x) ? "–" : `${(x * 100).toFixed(d).replace(".", ",")} %`);
 
 // Combine le verdict binaire (malade ou non) et le stade (0 à 4) ; le seuil peut être modifié en mode expert
 export function summarize(res, customThr = null) {

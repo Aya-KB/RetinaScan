@@ -2,13 +2,15 @@ import { useEffect, useState } from "react";
 import { GRADES, pct, summarize, cautionsOf, api } from "./shared.js";
 import { LesionsImage, LesionsControls } from "./Lesions.jsx";
 import { FollowupCard } from "./Followup.jsx";
+import { Gauge, Severity, Loading, FilePick } from "./ui.jsx";
+import { RetinaStages } from "./Retina.jsx";
 import Workspace from "./Workspace.jsx";
 
 const EYES = ["Non précisé", "Œil droit", "Œil gauche"];
 const DIABETES = ["Non précisé", "Type 1", "Type 2", "Gestationnel", "Autre"];
 const STATUS = { pending: "À valider", validated: "Validé", corrected: "Corrigé" };
-const STATUS_COLOR = { pending: "#d9962b", validated: "#2e8b6a", corrected: "#1d6a85" };
-const EYE_COLOR = { "Œil droit": "#1d6a85", "Œil gauche": "#b3342a", "Non précisé": "#5b7079" };
+const STATUS_COLOR = { pending: "#d9962b", validated: "#2e8b6a", corrected: "#2b3fd6" };
+const EYE_COLOR = { "Œil droit": "#2b3fd6", "Œil gauche": "#a02c86", "Non précisé": "#5a5e7d" };
 const today = () => new Date().toISOString().slice(0, 10);
 export const dFr = (iso) => (iso ? new Date(iso.length === 10 ? iso + "T00:00:00" : iso).toLocaleDateString("fr-FR") : "–");
 export const dtFr = (iso) => (iso ? new Date(iso).toLocaleString("fr-FR") : "–");
@@ -39,7 +41,7 @@ export function Warnings({ list }) {
 }
 
 export function StatusBadge({ status }) {
-  return <span className="st-badge" style={{ background: STATUS_COLOR[status] }}>{STATUS[status]}</span>;
+  return <span className="st-badge" style={{ "--s": STATUS_COLOR[status] }}>{STATUS[status]}</span>;
 }
 
 // ------------------------------------------------------------------ connexion / création du premier compte
@@ -65,7 +67,9 @@ export function AuthForm({ status, onDone }) {
   };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
-    <form className="auth" onSubmit={submit}>
+    <div className="login">
+    <RetinaStages title="L'IA propose, le médecin décide." text="Relisez les images, validez ou corrigez chaque résultat, puis programmez le prochain contrôle." />
+    <form onSubmit={submit}>
       <h2>{setup ? "Créer le compte médecin" : "Espace médecin"}</h2>
       <p className="muted">{setup ? "Premier lancement : ce compte administrateur est créé une seule fois et protège l'accès aux dossiers." : "Accès réservé aux médecins autorisés."}</p>
       <label>Identifiant<input value={f.username} onChange={set("username")} autoComplete="username" /></label>
@@ -73,9 +77,10 @@ export function AuthForm({ status, onDone }) {
       <label>Mot de passe<input type="password" value={f.password} onChange={set("password")} autoComplete={setup ? "new-password" : "current-password"} /></label>
       {setup && <label>Confirmer le mot de passe<input type="password" value={f.confirm} onChange={set("confirm")} autoComplete="new-password" /></label>}
       {err && <p className="error" role="alert">{err}</p>}
-      <button className="primary" disabled={busy}>{busy ? "…" : setup ? "Créer le compte" : "Se connecter"}</button>
+      <button className="primary" disabled={busy}>{busy ? "Vérification…" : setup ? "Créer le compte" : "Se connecter"}</button>
       <p className="muted small">Les données des patients sont enregistrées sur cet ordinateur (dossier outputs/clinic). Prototype : n'exposez pas cette application sur un réseau.</p>
     </form>
+    </div>
   );
 }
 
@@ -127,7 +132,7 @@ export function NewExamForm({ patient, onCreated }) {
     <details className="newexam" open>
       <summary>Nouvel examen (analyse d'une image)</summary>
       <form onSubmit={submit} className="newexam-form">
-        <label>Image de fond d'œil<input type="file" accept="image/*" onChange={(e) => setFile(e.target.files[0] || null)} /></label>
+        <FilePick file={file} onPick={setFile} busy={busy} />
         <label>Œil<select value={eye} onChange={(e) => setEye(e.target.value)}>{EYES.map((x) => <option key={x}>{x}</option>)}</select></label>
         <label>Date de l'examen<input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label>
         <button className="primary" disabled={!file || busy}>{busy ? "Analyse en cours…" : "Analyser et enregistrer"}</button>
@@ -144,7 +149,7 @@ export function Evolution({ exams }) {
   if (!pts.length) return <p className="muted">Aucun degré disponible pour tracer l'évolution.</p>;
   const W = 560, H = 200, L = 92, R = 16, T = 14, B = 34;
   const t0 = Math.min(...pts.map((p) => p.t)), t1 = Math.max(...pts.map((p) => p.t));
-  const x = (t) => (t1 === t0 ? (L + W - R) / 2 : L + ((t - t0) / (t1 - t0)) * (W - L - R));
+  const x = (t) => (t1 === t0 ? (L + W - R) / 2 : L + 16 + ((t - t0) / (t1 - t0)) * (W - L - R - 32));
   const y = (g) => T + ((4 - g) / 4) * (H - T - B);
   const groups = {};
   pts.forEach((p) => { (groups[p.e.eye] = groups[p.e.eye] || []).push(p); });
@@ -153,13 +158,13 @@ export function Evolution({ exams }) {
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Évolution du degré de rétinopathie dans le temps">
         {GRADES.map((g, i) => (
           <g key={g.name}>
-            <line x1={L} x2={W - R} y1={y(i)} y2={y(i)} stroke="#d2dadc" strokeDasharray="3 3" />
-            <text x={L - 8} y={y(i) + 4} textAnchor="end" fontSize="11" fill="#5b7079">{i} · {g.name.replace("Pas de rétinopathie", "Aucune")}</text>
+            <line x1={L} x2={W - R} y1={y(i)} y2={y(i)} stroke="#d9daea" strokeDasharray="3 3" />
+            <text x={L - 8} y={y(i) + 4} textAnchor="end" fontSize="11" fill="#5a5e7d">{i} · {g.name.replace("Pas de rétinopathie", "Aucune")}</text>
           </g>
         ))}
         {Object.entries(groups).map(([eye, list]) => (
           <g key={eye}>
-            {list.length > 1 && <polyline fill="none" stroke={EYE_COLOR[eye]} strokeWidth="2" points={list.map((p) => `${x(p.t)},${y(p.g)}`).join(" ")} />}
+            {list.length > 1 && <polyline className="trace" pathLength="1" fill="none" stroke={EYE_COLOR[eye]} strokeWidth="2" points={list.map((p) => `${x(p.t)},${y(p.g)}`).join(" ")} />}
             {list.map((p) => (
               <circle key={p.e.id} cx={x(p.t)} cy={y(p.g)} r="6" stroke={EYE_COLOR[eye]} strokeWidth="2.5" fill={finalOf(p.e).reviewed ? EYE_COLOR[eye] : "#fff"}>
                 <title>{`${dFr(p.e.exam_date)} · ${eye} · degré ${p.g}${finalOf(p.e).reviewed ? " (validé)" : " (IA, non validé)"}`}</title>
@@ -167,8 +172,8 @@ export function Evolution({ exams }) {
             ))}
           </g>
         ))}
-        <text x={L} y={H - 8} fontSize="11" fill="#5b7079">{dFr(new Date(t0).toISOString().slice(0, 10))}</text>
-        <text x={W - R} y={H - 8} fontSize="11" fill="#5b7079" textAnchor="end">{t1 === t0 ? "" : dFr(new Date(t1).toISOString().slice(0, 10))}</text>
+        <text x={L} y={H - 8} fontSize="11" fill="#5a5e7d">{dFr(new Date(t0).toISOString().slice(0, 10))}</text>
+        <text x={W - R} y={H - 8} fontSize="11" fill="#5a5e7d" textAnchor="end">{t1 === t0 ? "" : dFr(new Date(t1).toISOString().slice(0, 10))}</text>
       </svg>
       <p className="muted small">
         {Object.keys(groups).map((eye) => <span key={eye} className="leg"><i style={{ background: EYE_COLOR[eye] }} />{eye}</span>)}
@@ -299,16 +304,15 @@ function AiResult({ ai, s, status }) {
     <div className="ai">
       <ol className="steps">{steps.map(([l, ok]) => <li key={l} className={ok ? "ok" : ""}>{l}</li>)}</ol>
       <div className={`verdict ${ai.dr_detected ? "pos" : "neg"}`}>
-        <small>Proposition de l'IA</small>
-        <b>{ai.dr_detected ? "Signes de rétinopathie détectés" : "Pas de rétinopathie détectée"}</b>
+        <p><small>Proposition de l'IA</small><b>{ai.dr_detected ? "Signes de rétinopathie détectés" : "Pas de rétinopathie détectée"}</b></p>
+        <Gauge value={ai.probability} threshold={ai.threshold} color={ai.dr_detected ? "var(--alert)" : "var(--clear)"} />
       </div>
-      <p className="row"><span>Score du modèle</span><b>{pct(ai.probability)}</b></p>
-      <div className="gauge"><i style={{ width: `${ai.probability * 100}%` }} /><em style={{ left: `${ai.threshold * 100}%` }} /></div>
-      <p className="muted small">Le repère noir indique le seuil de décision ({pct(ai.threshold, 0)}).{ai.probability_calibrated != null && ` Probabilité calibrée : ${pct(ai.probability_calibrated, 0)}.`}{ai.stability && ` Décision identique pour ${ai.stability.agree} orientations de l'image sur ${ai.stability.n}.`}</p>
+      {s.discordant && <p className="discord"><b>À vérifier : les deux modèles se contredisent.</b> Le modèle de gravité estime « {s.idx} · {GRADES[s.idx].name} » ({pct(s.top, 0)}). Relisez l'image attentivement.</p>}
+      <p className="muted small">Le repère noir indique le seuil de décision.{ai.probability_calibrated != null && ` Probabilité calibrée : ${pct(ai.probability_calibrated, 0)}.`}{ai.stability && ` Décision identique pour ${ai.stability.agree} orientations de l'image sur ${ai.stability.n}.`}</p>
       {s.probs && (
         <>
           <p className="row"><span>Degré estimé · fiabilité {s.conf}</span><b>{grade == null ? "Modèles discordants" : `${grade} · ${GRADES[grade].name}`}</b></p>
-          <div className="scale">{GRADES.map((g, i) => <div key={g.name} className={i === grade ? "on" : ""} style={{ "--g": g.color }}><b>{i}</b><span>{(ai.stage.probs[i].p * 100).toFixed(0)} %</span></div>)}</div>
+          <Severity idx={grade} probs={s.probs} />
         </>
       )}
     </div>
@@ -332,7 +336,7 @@ export function ExamDetail({ id, onChanged, onContext, onUnauthorized }) {
       reviewed: data.status === "validated" ? "validé" : data.status === "corrected" ? "corrigé" : null });
   }, [data]);
   if (err) return <p className="error">{err}</p>;
-  if (!data) return <p className="muted">Chargement de l'examen…</p>;
+  if (!data) return <Loading text="Chargement de l'examen…" />;
   const ai = data.ai;
   const s = summarize({ probability: ai.probability, threshold: ai.threshold, stage: ai.stage });
   const done = () => { load(); onChanged(); };
@@ -349,7 +353,7 @@ export function ExamDetail({ id, onChanged, onContext, onUnauthorized }) {
         <StatusBadge status={data.status} />
       </div>
       <div className="exam-grid">
-        <div>
+        <div className="film">
           <div className="tabs-l" role="tablist">
             {KINDS.map(([k, l]) => <button key={k} className={kind === k ? "active" : ""} onClick={() => setKind(k)}>{l}</button>)}
             <button className={kind === "zones" ? "active" : ""} onClick={() => setKind("zones")}>Zones</button>
@@ -357,9 +361,9 @@ export function ExamDetail({ id, onChanged, onContext, onUnauthorized }) {
           <div className="exam-img">
             {kind === "zones"
               ? <LesionsImage src={`/api/exams/${id}/image/original`} lesions={data.lesions} showAtt={showAtt} showCand={showCand} />
-              : <img src={`/api/exams/${id}/image/${kind}`} alt={`Examen, vue ${kind}`} />}
+              : <img key={kind} src={`/api/exams/${id}/image/${kind}`} alt={`Examen, vue ${kind}`} />}
           </div>
-          {kind === "zones" && <div className="les-light"><LesionsControls lesions={data.lesions} showAtt={showAtt} setShowAtt={setShowAtt} showCand={showCand} setShowCand={setShowCand} /></div>}
+          {kind === "zones" && <div><LesionsControls lesions={data.lesions} showAtt={showAtt} setShowAtt={setShowAtt} showCand={showCand} setShowCand={setShowCand} /></div>}
           {kind !== "zones" && <p className="muted small">« Image d'origine » : fichier envoyé, sans traitement. Les cartes montrent ce qui influence le modèle, pas une preuve de lésion.</p>}
         </div>
         <div>
@@ -410,7 +414,7 @@ export default function DoctorSpace({ onContext }) {
   useEffect(() => { load(); }, []);
   const logout = async (expired) => { if (!expired) await api("/auth/logout", { method: "POST" }).catch(() => {}); load(); };
   if (error) return <p className="error doc-msg">{error}</p>;
-  if (!status) return <p className="muted doc-msg">Chargement…</p>;
+  if (!status) return <Loading />;
   if (!status.user) return <AuthForm status={status} onDone={load} />;
   return <Workspace user={status.user} onLogout={logout} onContext={onContext} />;
 }

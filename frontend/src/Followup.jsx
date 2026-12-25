@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 import { GRADES, api } from "./shared.js";
 import { dFr } from "./Doctor.jsx";
+import { Loading } from "./ui.jsx";
 
 export const STATES = {
   overdue: { label: "En retard", color: "#b3342a" }, soon: { label: "Dans les 30 jours", color: "#a96f0c" },
-  none: { label: "À programmer", color: "#4b5fa8" }, received: { label: "Nouvel examen reçu", color: "#1d6a85" },
+  none: { label: "À programmer", color: "#6a4fb8" }, received: { label: "Nouvel examen reçu", color: "#2b3fd6" },
   planned: { label: "Programmé", color: "#2e8b6a" },
 };
 const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 export function StateBadge({ state }) {
-  return <span className="st-badge" style={{ background: STATES[state].color }}>{STATES[state].label}</span>;
+  return <span className="st-badge" style={{ "--s": STATES[state].color }}>{STATES[state].label}</span>;
 }
 
 // Prochain contrôle d'un patient : date proposée selon le degré validé, modifiable par le médecin
@@ -65,7 +66,7 @@ export function Followups({ onOpen, fail }) {
   const [list, setList] = useState(null);
   const [filter, setFilter] = useState("all");
   useEffect(() => { api("/followups").then(setList).catch(fail); }, []);
-  if (!list) return <p className="muted">Chargement…</p>;
+  if (!list) return <Loading />;
   const order = Object.keys(STATES);
   const rows = list.filter((x) => filter === "all" || x.state === filter)
     .sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || (a.followup || a.suggestion).due_date.localeCompare((b.followup || b.suggestion).due_date));

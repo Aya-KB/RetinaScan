@@ -1,0 +1,126 @@
+// Petits éléments communs : icônes, compteurs animés, jauge, anneau, choix de fichier, balayage pendant l'analyse
+import { useEffect, useRef, useState } from "react";
+import { GRADES, pct, reducedMotion } from "./shared.js";
+
+const ICONS = {
+  dashboard: "M4 13h6V4H4zM14 20h6V4h-6zM4 20h6v-3H4z",
+  patients: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.6 2.6-6 6-6s6 2.4 6 6M16 4.6a3.5 3.5 0 0 1 0 5.8M18 14.6c1.9.9 3 2.9 3 5.4",
+  records: "M4 6.5V19h16V8h-8.5L9.5 5H4zM8 13h8",
+  exams: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  followups: "M4 6h16v14H4zM4 10h16M8 3.5V7M16 3.5V7M9 15l2 2 4-4",
+  reports: "M6 3.5h8l4 4V20.5H6zM14 3.5v4h4M9 12h6M9 16h6",
+  monitoring: "M3.5 12.5h4l2.5-7 4 13 2.5-6h4",
+  upload: "M12 16V4.5M7.5 9 12 4.5 16.5 9M4.5 15v4.5h15V15",
+  chat: "M4 5h16v11.5h-9L6.5 20v-3.5H4z",
+  logout: "M14 4.5H5v15h9M10 12h10.5M17 8.5l3.5 3.5-3.5 3.5",
+};
+export function Icon({ name }) {
+  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>;
+}
+
+export function Logo() {
+  return (
+    <svg className="logo-mark" viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="19" fill="#e0692f" /><circle cx="12.500" cy="19.500" r="4.200" fill="#ffe7ad" />
+      <path d="M12.500 19C14 11 21 7.500 32 11M12.500 20C14 28.500 21 32.500 32 29M12 18.500C11 12 8.500 9 6 7.500M12 21C11 27.500 8.500 31 6.500 32.500" fill="none" stroke="#7a1d14" strokeWidth="1.900" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// Nombre qui monte jusqu'à sa valeur
+export function CountUp({ value, format = (v) => Math.round(v) }) {
+  const [v, setV] = useState(reducedMotion() ? value : 0);
+  const last = useRef(0);
+  useEffect(() => {
+    if (reducedMotion()) return setV(value);
+    const from = last.current, t0 = performance.now();
+    let id = requestAnimationFrame(function step(t) {
+      const k = Math.min(1, Math.max(0, (t - t0) / 900)), x = from + (value - from) * (1 - (1 - k) ** 3);
+      last.current = x; setV(k === 1 ? value : x);
+      if (k < 1) id = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [value]);
+  return <>{format(v)}</>;
+}
+
+// Score du modèle (arc) face au seuil de décision (repère)
+export function Gauge({ value, threshold, color }) {
+  const a = Math.PI * (1 - threshold), at = (r) => [100 + Math.cos(a) * r, 100 - Math.sin(a) * r];
+  const [x1, y1] = at(72), [x2, y2] = at(98);
+  return (
+    <div className="gauge" style={{ "--c": color }}>
+      <svg viewBox="0 0 200 106" role="img" aria-label={`Score du modèle : ${pct(value)}, seuil de décision : ${pct(threshold, 0)}`}>
+        <path d="M15 100A85 85 0 0 1 185 100" className="g-track" />
+        <path d="M15 100A85 85 0 0 1 185 100" pathLength="100" className="g-value" style={{ strokeDasharray: `${value * 100} 200` }} />
+        <line x1={x1} y1={y1} x2={x2} y2={y2} className="g-mark" />
+      </svg>
+      <p><b><CountUp value={value} format={(v) => pct(v)} /></b><span>score du modèle, seuil à {pct(threshold, 0)}</span></p>
+    </div>
+  );
+}
+
+export function Severity({ idx, probs }) {
+  return (
+    <ol className="scale" aria-label="Échelle de gravité de 0 à 4">
+      {GRADES.map((g, i) => (
+        <li key={g.name} className={i === idx ? "on" : ""} aria-current={i === idx ? "true" : undefined} style={{ "--g": g.color }}>
+          <b>{i}</b><span>{probs ? pct(probs[i], 0) : g.name.replace("Pas de rétinopathie", "Aucune")}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function Donut({ value }) {
+  return (
+    <div className="donut">
+      <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" /><circle cx="60" cy="60" r="50" pathLength="100" className="d-value" style={{ strokeDasharray: `${value} 200` }} /></svg>
+      <b><CountUp value={value} format={(v) => `${Math.round(v)} %`} /></b>
+    </div>
+  );
+}
+
+export function Loading({ text = "Chargement…" }) {
+  return <p className="loading" role="status"><i />{text}</p>;
+}
+
+function useSeconds(on) {
+  const [s, setS] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    setS(0);
+    const t0 = Date.now(), t = setInterval(() => setS(Math.floor((Date.now() - t0) / 1000)), 500);
+    return () => clearInterval(t);
+  }, [on]);
+  return s;
+}
+
+// Image balayée par un faisceau tant que le serveur calcule. Le temps affiché est le vrai temps écoulé.
+export function Scan({ src, active, children }) {
+  const s = useSeconds(active);
+  return (
+    <div className={`scan ${active ? "active" : ""}`}>
+      <div className="scan-img"><img src={src} alt="Fond d'œil à analyser" />{active && <i className="beam" />}</div>
+      {active ? <p role="status"><b>Analyse en cours, {s} s</b><span>Détection, degré de gravité et cartes d'explication. Comptez une dizaine de secondes par image sans carte graphique.</span></p> : children}
+    </div>
+  );
+}
+
+// Choix d'une image avec aperçu (formulaires du médecin et du patient)
+export function FilePick({ file, onPick, busy, accept = "image/*" }) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    if (!file) return setUrl(null);
+    const u = URL.createObjectURL(file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  return (
+    <label className={`filepick ${file ? "has" : ""}`}>
+      <input type="file" accept={accept} disabled={busy} onChange={(e) => onPick(e.target.files[0] || null)} />
+      <span className="thumb">{url ? <img src={url} alt="" /> : <Icon name="upload" />}{busy && <i className="beam" />}</span>
+      <span><b>{file ? file.name : "Choisir une image de fond d'œil"}</b><small>{busy ? "Analyse en cours…" : file ? "Cliquez pour changer d'image" : "Fichier JPG ou PNG"}</small></span>
+    </label>
+  );
+}

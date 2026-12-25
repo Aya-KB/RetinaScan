@@ -3,10 +3,12 @@ import { GRADES, pct, api } from "./shared.js";
 import { NewPatientForm, NewExamForm, ExamDetail, StatusBadge, Evolution, ExamTable, CompareExams, finalOf, dFr, gradeLabel } from "./Doctor.jsx";
 import { FollowupCard, Followups } from "./Followup.jsx";
 import Monitoring from "./Monitoring.jsx";
+import { Icon, CountUp, Donut } from "./ui.jsx";
+import Retina from "./Retina.jsx";
 import { buildReport, downloadReport } from "./report.js";
 
 const SECTIONS = [["dashboard", "Tableau de bord"], ["patients", "Gestion des patients"], ["records", "Dossiers médicaux"],
-  ["exams", "Examens et validation"], ["followups", "Suivi des contrôles"], ["reports", "Comptes rendus"], ["monitoring", "Performance de l'IA"]];
+  ["exams", "Examens"], ["followups", "Suivi des contrôles"], ["reports", "Comptes rendus"], ["monitoring", "Performance de l'IA"]];
 
 const matches = (q, ...values) => values.some((v) => (v || "").toLowerCase().includes(q.trim().toLowerCase()));
 const who = (x) => `${x.code}${x.name ? ` · ${x.name}` : ""}`;
@@ -41,31 +43,39 @@ function ExamList({ exams, selected, onOpen, action, empty }) {
 }
 
 // 1. Tableau de bord
-function Dashboard({ patients, exams, overdue, onExam, go }) {
+function Dashboard({ user, patients, exams, overdue, onExam, go }) {
   const pending = exams.filter((e) => e.status === "pending");
   const reviewed = exams.length - pending.length;
   const rate = exams.length ? Math.round((reviewed / exams.length) * 100) : 0;
   const severe = pending.filter((e) => e.ai_grade >= 3).length;
   const counts = GRADES.map((_, i) => exams.filter((e) => finalOf(e).grade === i).length);
   const max = Math.max(1, ...counts);
-  const kpis = [["Patients suivis", patients.length, "patients", "#1d6a85"], ["Examens réalisés", exams.length, "exams", "#4b5fa8"],
-    ["En attente de validation", pending.length, "exams", "#d9962b"], ["Sévères à vérifier", severe, "exams", "#c2503c"], ["Contrôles en retard", overdue, "followups", "#8a3a78"]];
+  const kpis = [["Patients suivis", patients.length, "patients"], ["Examens réalisés", exams.length, "exams"],
+    ["En attente de validation", pending.length, "exams"], ["Sévères à vérifier", severe, "exams", true], ["Contrôles en retard", overdue, "followups", true]];
   return (
     <>
-      <Head title="Tableau de bord" text={new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}>
-        <button className="primary auto" onClick={() => go("exams")}>Nouvel examen</button>
-      </Head>
-      <div className="kpis">{kpis.map(([label, n, to, color]) => <button key={label} style={{ "--k": color }} onClick={() => go(to)}><span>{label}</span><b>{n}</b></button>)}</div>
+      <header className="hero-band">
+        <div>
+          <p>{new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
+          <h2>Bonjour {user.name}</h2>
+          <p className="lead">{pending.length === 0 ? "Aucun examen n'attend votre avis." : pending.length === 1 ? "Un examen attend votre avis." : `${pending.length} examens attendent votre avis.`}</p>
+          <div className="actions">
+            <button className="light" onClick={() => go("exams")}>{pending.length ? "Commencer la relecture" : "Nouvel examen"}</button>
+          </div>
+        </div>
+        <div className="eye"><Retina /></div>
+      </header>
+      <div className="kpis">{kpis.map(([label, n, to, hot]) => <button key={label} className={hot && n > 0 ? "hot" : ""} onClick={() => go(to)}><b><CountUp value={n} /></b><span>{label}</span></button>)}</div>
       <div className="dash">
         <div className="card">
           <h3>Répartition par degré</h3>
           <div className="columns">
-            {GRADES.map((g, i) => <div key={g.name}><b>{counts[i]}</b><i style={{ height: `${(counts[i] / max) * 120 + 4}px`, background: g.color }} /><span>{i} · {i ? g.name : "Aucune"}</span></div>)}
+            {GRADES.map((g, i) => <div key={g.name}><b>{counts[i]}</b><i style={{ height: `${(counts[i] / max) * 130 + 4}px`, background: g.color, animationDelay: `${i * 0.08}s` }} /><span>{i} · {i ? g.name : "Aucune"}</span></div>)}
           </div>
         </div>
         <div className="card center">
           <h3>Validation médicale</h3>
-          <div className="donut" style={{ background: `conic-gradient(var(--clear) ${rate}%, #e4ecef 0)` }}><span>{rate} %</span></div>
+          <Donut value={rate} />
           <p className="muted small">{reviewed} examen(s) vérifié(s) sur {exams.length}</p>
         </div>
       </div>
@@ -267,18 +277,18 @@ export default function Workspace({ user, onLogout, onContext }) {
   return (
     <div className="clinic">
       <aside className="plist">
-        <nav className="sidenav" aria-label="Espace médecin">
+        <nav className="sidenav" aria-label="Espace médecin" style={{ "--i": SECTIONS.findIndex(([k]) => k === section) }}>
           {SECTIONS.map(([k, label]) => (
             <button key={k} className={section === k ? "on" : ""} aria-current={section === k ? "page" : undefined} onClick={() => setSection(k)}>
-              {label}{k === "exams" && pending > 0 && <i>{pending}</i>}{k === "followups" && overdue > 0 && <i title="Contrôles en retard">{overdue}</i>}
+              <Icon name={k} /><span>{label}</span>{k === "exams" && pending > 0 && <i>{pending}</i>}{k === "followups" && overdue > 0 && <i title="Contrôles en retard">{overdue}</i>}
             </button>
           ))}
         </nav>
-        <div className="who"><span>Connecté : <b>{user.name}</b></span><button className="link" onClick={() => onLogout(false)}>Déconnexion</button></div>
+        <div className="who"><span><b>{user.name}</b>Médecin connecté</span><button onClick={() => onLogout(false)} title="Se déconnecter" aria-label="Se déconnecter"><Icon name="logout" /></button></div>
       </aside>
-      <section className="pmain">
+      <section className="pmain" key={section}>
         {err && <p className="error" role="alert">{err}</p>}
-        {section === "dashboard" && <Dashboard patients={patients} exams={exams} overdue={overdue} onExam={openExam} go={setSection} />}
+        {section === "dashboard" && <Dashboard user={user} patients={patients} exams={exams} overdue={overdue} onExam={openExam} go={setSection} />}
         {section === "patients" && <Patients patients={patients} onOpen={openRecord} onCreated={(p) => { refresh(); openRecord(p.id); }} />}
         {section === "records" && <Records patients={patients} patientId={patientId} setPatientId={setPatientId} version={version} onExam={openExam} refresh={loadLists} fail={fail}
           onNewExam={(id) => { setPatientId(id); setExamId(null); setSection("exams"); }} onDeleted={() => { setPatientId(null); setExamId(null); refresh(); }} />}

@@ -102,6 +102,8 @@ cd frontend && npm install && npm run dev      # http://localhost:5173
 Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN` (nom du run), sinon celui qui a le meilleur score de validation.
 
 ## Fonctions de l'application
+- **Interface** : rétine animée qui illustre les cinq stades, balayage pendant l'analyse, jauge du score, curseur entre image et carte.
+  Les animations se coupent si le système demande moins de mouvement ; la police est incluse, sans connexion nécessaire.
 - **Prudence** : décision vérifiée sous 8 orientations, score proche du seuil, image floue ou qui n'est pas un fond d'oeil.
 - **Suivi des contrôles** : date proposée selon le degré validé (ICO 2017), patients en retard, rappel dans l'espace patient.
 - **Performance de l'IA** : sensibilité, spécificité et degré comparés aux décisions des médecins, export CSV sans identité.
