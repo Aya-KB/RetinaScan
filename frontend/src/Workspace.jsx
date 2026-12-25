@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { GRADES, pct, api } from "./shared.js";
-import { NewPatientForm, NewExamForm, ExamDetail, StatusBadge, Evolution, ExamTable, CompareExams, finalOf, dFr, gradeLabel } from "./Doctor.jsx";
+import { NewPatientForm, NewExamForm, ExamDetail, StatusBadge, Evolution, ExamTable, CompareExams, finalOf, dFr } from "./Doctor.jsx";
 import { FollowupCard, Followups } from "./Followup.jsx";
 import Monitoring from "./Monitoring.jsx";
-import { Icon, CountUp, Donut } from "./ui.jsx";
+import { Icon, CountUp, Donut, Grade, EyeThumb } from "./ui.jsx";
 import Retina from "./Retina.jsx";
 import { buildReport, downloadReport } from "./report.js";
 
@@ -29,8 +29,8 @@ function ExamList({ exams, selected, onOpen, action, empty }) {
             const f = finalOf(e);
             return (
               <tr key={e.id} className={selected === e.id ? "on" : ""} onClick={() => onOpen(e)}>
-                <td>{who(e)}</td><td>{dFr(e.exam_date)}</td><td>{e.eye}</td>
-                <td>{gradeLabel(f.grade, e.ai_discordant)}{f.reviewed ? "" : " (IA)"}</td>
+                <td><span className="with-eye"><EyeThumb id={e.id} />{who(e)}</span></td><td>{dFr(e.exam_date)}</td><td>{e.eye}</td>
+                <td><Grade g={f.grade} discordant={!f.reviewed && e.ai_discordant} note={f.reviewed ? null : "IA"} /></td>
                 <td><StatusBadge status={e.status} /></td>
                 <td><button className="link" onClick={(ev) => { ev.stopPropagation(); onOpen(e); }}>{action}</button></td>
               </tr>
@@ -80,8 +80,8 @@ function Dashboard({ user, patients, exams, overdue, onExam, go }) {
         </div>
       </div>
       <div className="card">
-        <h3>File de validation prioritaire</h3>
-        <ExamList exams={[...pending].sort((a, b) => (b.ai_grade ?? 3.5) - (a.ai_grade ?? 3.5)).slice(0, 5)} onOpen={onExam} action="Examiner" empty="Aucun examen en attente de validation." />
+        <h3>{pending.length ? "À relire en priorité" : "Derniers examens"}</h3>
+        <ExamList exams={pending.length ? [...pending].sort((a, b) => (b.ai_grade ?? 3.5) - (a.ai_grade ?? 3.5)).slice(0, 5) : exams.slice(0, 5)} onOpen={onExam} action={pending.length ? "Examiner" : "Ouvrir"} empty="Aucun examen pour le moment." />
       </div>
     </>
   );
@@ -104,7 +104,7 @@ function Patients({ patients, onOpen, onCreated }) {
             <tbody>
               {list.map((p) => (
                 <tr key={p.id} onClick={() => onOpen(p.id)}>
-                  <td>{who(p)}</td><td>{p.birth_year || "–"}</td><td>{p.diabetes || "–"}</td>
+                  <td><span className="with-eye"><EyeThumb id={p.last?.id} />{who(p)}</span></td><td>{p.birth_year || "–"}</td><td>{p.diabetes || "–"}</td>
                   <td>{p.exams_count}{p.pending > 0 ? ` (${p.pending} à valider)` : ""}</td><td>{p.last ? dFr(p.last.exam_date) : "–"}</td>
                   <td><button className="link" onClick={(ev) => { ev.stopPropagation(); onOpen(p.id); }}>Ouvrir le dossier</button></td>
                 </tr>

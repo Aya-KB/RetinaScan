@@ -72,6 +72,15 @@ export function Severity({ idx, probs }) {
   );
 }
 
+// Degré avec sa couleur, et miniature du fond d'œil (listes et tableaux)
+export function Grade({ g, discordant, note }) {
+  if (g == null) return <span className="gr"><i className="unsure">?</i>{discordant ? "À vérifier" : "Non précisé"}</span>;
+  return <span className="gr"><i style={{ "--g": GRADES[g].color }}>{g}</i>{GRADES[g].name.replace("Pas de rétinopathie", "Aucune")}{note && <small>{note}</small>}</span>;
+}
+export function EyeThumb({ id }) {
+  return <span className="thumb sm">{id && <img src={`/api/exams/${id}/image/original`} alt="" loading="lazy" />}</span>;
+}
+
 export function Donut({ value }) {
   return (
     <div className="donut">

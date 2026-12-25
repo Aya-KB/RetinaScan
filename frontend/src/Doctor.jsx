@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { GRADES, pct, summarize, cautionsOf, api } from "./shared.js";
 import { LesionsImage, LesionsControls } from "./Lesions.jsx";
 import { FollowupCard } from "./Followup.jsx";
-import { Gauge, Severity, Loading, FilePick } from "./ui.jsx";
+import { Gauge, Severity, Loading, FilePick, Grade, EyeThumb } from "./ui.jsx";
 import { RetinaStages } from "./Retina.jsx";
 import Workspace from "./Workspace.jsx";
 
@@ -191,10 +191,10 @@ export function ExamTable({ exams, selected, onOpen }) {
         <tbody>
           {[...exams].reverse().map((e) => (
             <tr key={e.id} className={selected === e.id ? "on" : ""} onClick={() => onOpen(e.id)} tabIndex={0} onKeyDown={(k) => k.key === "Enter" && onOpen(e.id)}>
-              <td>{dFr(e.exam_date)}</td><td>{e.eye}</td>
+              <td><span className="with-eye"><EyeThumb id={e.id} />{dFr(e.exam_date)}</span></td><td>{e.eye}</td>
               <td>{e.ai_detected ? "Détectée" : "Non détectée"} ({pct(e.ai_probability, 0)})</td>
-              <td>{gradeLabel(e.ai_grade, e.ai_discordant)}</td>
-              <td>{e.status === "pending" ? "–" : `${e.final_detected ? "Rétinopathie" : "Pas de rétinopathie"}, degré ${e.final_grade ?? "n.d."}`}</td>
+              <td><Grade g={e.ai_grade} discordant={e.ai_discordant} /></td>
+              <td>{e.status === "pending" ? "–" : <Grade g={e.final_grade} />}</td>
               <td><StatusBadge status={e.status} /></td>
             </tr>
           ))}

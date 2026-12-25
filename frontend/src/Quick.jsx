@@ -50,7 +50,7 @@ function Conclusion({ res, a, modified }) {
           {a.discordant ? "Degré non déterminé" : <>Degré <b>{a.idx}</b> / 4 · {GRADES[a.idx].name}</>}
         </p>
       )}
-      {a.probs && !a.discordant && <Severity idx={a.idx} />}
+      {a.probs && <><p className="muted small">Probabilité de chaque degré selon le second modèle</p><Severity idx={a.discordant ? null : a.idx} probs={a.probs} /></>}
       {a.discordant && (
         <p className="discord">
           Attention : les deux modèles ne concordent pas (détection « {a.detected ? "malade" : "sain"} », stade estimé « {GRADES[a.idx].name} »).
@@ -59,24 +59,6 @@ function Conclusion({ res, a, modified }) {
       {modified && <p className="discord">Seuil de décision modifié (mode expert) : ce réglage n'a pas été validé.</p>}
       <p className="advice">{adviceFor(a)}</p>
       <p className="muted small">Orientation indicative, à confirmer par un ophtalmologue.</p>
-    </div>
-  );
-}
-
-function StageBars({ res, a }) {
-  return (
-    <div className="stages">
-      <h3>Probabilité par stade</h3>
-      {res.stage.probs.map((s, i) => (
-        <div className={`stage-row ${i === a.idx ? "top" : ""}`} key={s.label}>
-          <span>{s.label}</span>
-          <div className="bar"><i style={{ width: `${s.p * 100}%`, background: GRADES[i].color, animationDelay: `${i * 0.07}s` }} /></div>
-          <b>{(s.p * 100).toFixed(0)} %</b>
-        </div>
-      ))}
-      <p className="muted small">
-        Fiabilité du stade : <b>{a.conf}</b> ({pct(a.top, 0)} pour le stade en tête). Seuils indicatifs : 70 % et plus = élevée, 50 à 70 % = moyenne.
-      </p>
     </div>
   );
 }
@@ -478,7 +460,7 @@ export default function Quick({ onContext }) {
                 <p className="muted small">
                   {res.probability_calibrated != null ? `Probabilité calibrée : ${pct(res.probability_calibrated, 0)}, estimée sur le jeu APTOS.` : "Ce score n'est pas un risque calibré."}
                 </p>
-                {res.stage && <StageBars res={res} a={a} />}
+                {res.stage && <p className="muted small">Fiabilité du degré : <b>{a.conf}</b> ({pct(a.top, 0)} pour le degré en tête). Repères indicatifs : élevée à partir de 70 %, moyenne de 50 à 70 %.</p>}
                 <Warnings list={[...res.quality.warnings, ...cautionsOf(res)]} />
                 <p className="muted small">
                   Netteté {res.quality.sharpness} · luminosité {res.quality.brightness}
