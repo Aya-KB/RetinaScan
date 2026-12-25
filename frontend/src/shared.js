@@ -9,7 +9,7 @@ export const GRADES = [
 export const REVIEW = { triage: "À vérifier", rank: 4.5, color: "#8a6d1f" };   // modèles discordants : on ne tranche pas
 export const pct = (x, d = 1) => (x == null || Number.isNaN(x) ? "–" : `${(x * 100).toFixed(d)} %`);
 
-// Combine le verdict binaire (DenseNet) et le stade (EfficientNet) ; le seuil peut être modifié en mode expert
+// Combine le verdict binaire (malade ou non) et le stade (0 à 4) ; le seuil peut être modifié en mode expert
 export function summarize(res, customThr = null) {
   const thr = customThr ?? res.threshold;
   const detected = res.probability >= thr;

@@ -52,7 +52,7 @@ def test_bad_files(client):
     assert client.post("/api/predict", files=image(b"pas une image")).status_code == 400
     assert client.post("/api/predict", files=image(b"0" * (25 * 2 ** 20 + 1))).status_code == 413
     r = client.post("/api/predict", files=image(png(np.full((300, 300, 3), 240, np.uint8)))).json()
-    assert any("ne ressemble pas" in w for w in r["quality"]["warnings"])
+    assert any("ne ressemblent pas" in w for w in r["quality"]["warnings"])
 
 
 def test_followup_life_cycle(client):

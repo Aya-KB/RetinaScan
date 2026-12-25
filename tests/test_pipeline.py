@@ -77,7 +77,7 @@ def test_fundus_check():
 
 
 def test_train_evaluate_explain(dataset):
-    from src import check_splits, compare, evaluate, explain, explore, faithfulness, robustness, show_preprocessing, train
+    from src import check_bias, check_splits, compare, evaluate, explain, explore, faithfulness, robustness, show_preprocessing, train
     from src.config import OUT_DIR, RUNS_DIR
     run(explore)
     run(check_splits)
@@ -99,6 +99,8 @@ def test_train_evaluate_explain(dataset):
     run(faithfulness, "--run", out.name, "--n", "2")
     assert set(pd.read_csv(out / "faithfulness.csv").method) == {"Grad-CAM", "Occlusion", "Hasard"}
     run(robustness, "--run", out.name)
+    run(check_bias, "--run", out.name)
+    assert 0 <= json.loads((out / "bias.json").read_text())["auc_size_only"] <= 1
     run(compare)
 
 

@@ -133,7 +133,7 @@ export const ENTRIES = [
   {
     id: "app_fiable", title: "Peut-on se fier à l'IA ? Remplace-t-elle un médecin ?",
     keys: ["fiable", "fiabilite", "remplace", "remplacer", "confiance", "precision", "erreur", "erreurs", "limites", "limite", "se tromper", "medecin", "diagnostic", "sur de soi"],
-    text: "Non, elle ne remplace pas un médecin. C'est une aide au tri et à la décision, qui doit être validée par un ophtalmologue.\n\nLimites connues de nos modèles :\n• ils détectent surtout bien les stades modérés à proliférants ; les cas légers (stade 1) sont les moins bien repérés (environ la moitié) ;\n• leur performance chute sur les images floues, bruitées ou très compressées ;\n• ils ont été entraînés et testés sur un seul jeu de données (APTOS 2019), sans validation clinique ;\n• deux modèles peuvent se contredire : l'application le signale.",
+    text: "Non, elle ne remplace pas un médecin. C'est une aide au tri et à la décision, qui doit être validée par un ophtalmologue.\n\nLimites connues de nos modèles :\n• ils détectent surtout bien les stades modérés à proliférants ; les cas légers (stade 1) sont les moins bien repérés (environ 8 sur 10 sur notre jeu de test) ;\n• le degré exact est moins fiable que la détection, surtout pour le stade 3 ;\n• leur performance chute sur les images floues, bruitées ou très compressées ;\n• ils ont été entraînés et testés sur un seul jeu de données (APTOS 2019), sans validation clinique ;\n• deux modèles peuvent se contredire : l'application le signale.",
     next: ["app_score", "app_priorite", "app_cartes"],
   },
   {

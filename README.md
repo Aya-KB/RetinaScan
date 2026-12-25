@@ -23,14 +23,27 @@ src/compare.py         tableau comparatif des expériences                      
 src/explain.py         Grad-CAM vs Occlusion sur exemples bien/mal classés              (R7, R11)
 src/faithfulness.py    fiabilité des explications : suppression, insertion, hasard      (R7, R11)
 src/robustness.py      flou, obscurité, bruit, JPEG, faible contraste                   (R13)
+src/check_bias.py      la taille d'image (donc l'appareil) suffit-elle à deviner ?     (R13)
 api/main.py            API FastAPI (prédiction + explications)                          (R12)
 api/followup.py        prochains contrôles, performance de l'IA face aux médecins
 frontend/              interface React (Vite)                                           (R12)
 outputs/               résultats générés (graphiques, métriques, modèles)
+notebooks/resultats.ipynb         résultats obtenus, avec leurs sorties (n'entraîne rien)
 notebooks/kaggle_pipeline.ipynb   toutes les expériences, dans VS Code (ce PC ou serveur Kaggle)
 docs/ANALYSE.md        justification des choix, réflexion, limites, sources
 tests/                 tests automatiques (images synthétiques, sans APTOS)
 ```
+
+## Résultats
+569 images de test, jamais utilisées pour l'entraînement ni pour les choix (intervalles de confiance à 95 %) :
+
+| Tâche | Modèle retenu | Résultat |
+|---|---|---|
+| Malade ou non | ResNet50 | sensibilité 94,6 % [91,7 ; 97,1], spécificité 100 % (292 sujets sains sur 292), AUC 0,999 |
+| Stade 0 à 4 | EfficientNet-B0, focal loss | kappa quadratique 0,899 [0,864 ; 0,928], exactitude 82,6 % |
+
+**À lire avec prudence** : la seule taille des images permet déjà de deviner la maladie (AUC 0,956), car les appareils diffèrent entre malades et
+sujets sains. Le stade 3 n'est reconnu exactement que 10 fois sur 30. Détails : `docs/ANALYSE.md` et `notebooks/resultats.ipynb`.
 
 ## Installation
 ```powershell
@@ -63,6 +76,7 @@ python -m src.compare
 python -m src.explain --run binary_efficientnet_b0_weighted_ben --n 4
 python -m src.faithfulness --run binary_efficientnet_b0_weighted_ben --n 50
 python -m src.robustness --run binary_efficientnet_b0_weighted_ben
+python -m src.check_bias --run binary_efficientnet_b0_weighted_ben
 ```
 **Modèles déjà entraînés ?** N'utilisez pas `--regroup` (le script refuse) : lancez `check_splits` seul, puis relancez `evaluate`
 pour obtenir les intervalles de confiance, la calibration et les résultats sans doublons, sans réentraîner.
@@ -85,7 +99,7 @@ uvicorn api.main:app --port 8000
 # terminal 2
 cd frontend && npm install && npm run dev      # http://localhost:5173
 ```
-Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN` (nom du run), sinon le premier trouvé.
+Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN` (nom du run), sinon celui qui a le meilleur score de validation.
 
 ## Fonctions de l'application
 - **Prudence** : décision vérifiée sous 8 orientations, score proche du seuil, image floue ou qui n'est pas un fond d'oeil.

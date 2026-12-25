@@ -39,10 +39,12 @@ def _find_run(task):
     name = os.getenv(f"PFA_{task.upper()}_RUN")         # ex. PFA_BINARY_RUN=binary_efficientnet_b0_weighted_ben
     if name:
         return RUNS_DIR / name
-    for d in sorted(RUNS_DIR.glob(f"{task}_*")):
-        if (d / "best.pt").exists():
-            return d
-    return None
+    # sinon : le meilleur score de VALIDATION (jamais le test) parmi les modèles disponibles
+    def score(d):
+        cfg = d / "config.json"
+        return json.loads(cfg.read_text()).get("best_val_score", 0) if cfg.exists() else 0
+    runs = [d for d in sorted(RUNS_DIR.glob(f"{task}_*")) if (d / "best.pt").exists()]
+    return max(runs, key=score, default=None)
 
 
 def load_models():

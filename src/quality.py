@@ -24,7 +24,7 @@ def quality(rgb):
     fundus = looks_like_fundus(rgb)
     warns = []
     if not fundus:
-        warns.append("Cette image ne ressemble pas à un fond d'œil en couleur : le résultat n'a probablement aucun sens.")
+        warns.append("Les couleurs de cette image ne ressemblent pas à celles d'un fond d'œil habituel : vérifiez la photo. Si ce n'est pas un fond d'œil, le résultat n'a aucun sens.")
     if sharp < 20:
         warns.append("Image possiblement floue : la prédiction peut être peu fiable.")
     if bright < 40:

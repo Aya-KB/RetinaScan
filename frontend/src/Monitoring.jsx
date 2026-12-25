@@ -51,7 +51,7 @@ function TestCard({ task, m }) {
         </table>
       )}
       {m.calibration && <p className="muted small">Erreur de calibration (ECE) : {dec(m.calibration.ece_before)} avant correction, {dec(m.calibration.ece_after)} après.</p>}
-      {m.without_duplicates && <p className="muted small">Sans les {m.without_duplicates.excluded} image(s) de test ayant un doublon : {Object.entries(m.without_duplicates).filter(([k]) => METRICS[k]).map(([k, v]) => `${METRICS[k]} ${dec(v)}`).join(", ")}.</p>}
+      {m.without_duplicates?.excluded > 0 && <p className="muted small">Sans les {m.without_duplicates.excluded} image(s) de test ayant un doublon : {Object.entries(m.without_duplicates).filter(([k]) => METRICS[k]).map(([k, v]) => `${METRICS[k]} ${dec(v)}`).join(", ")}.</p>}
     </div>
   );
 }
@@ -95,6 +95,7 @@ export default function Monitoring({ onExam, fail }) {
         <h3>Limites connues</h3>
         <ul>
           <li>Entraînement sur un seul jeu de données (APTOS 2019) : aucune validation clinique ni sur d'autres appareils.</li>
+          <li>Dans ce jeu, malades et sujets sains n'ont pas été photographiés avec les mêmes appareils : ces scores sont probablement optimistes.</li>
           <li>Les stades légers sont les plus difficiles à détecter.</li>
           <li>Les images floues, sombres ou très compressées dégradent les résultats.</li>
           <li>L'œdème maculaire diabétique et les autres maladies de l'œil ne sont pas recherchés.</li>
