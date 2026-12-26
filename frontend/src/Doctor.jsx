@@ -76,13 +76,13 @@ export function DoctorPassword({ space = "doctor", forced, onDone, onCancel }) {
 
 export function AuthForm({ status, onDone, admin = false }) {
   const [asking, setAsking] = useState(false);      // demande de compte, à accepter par un administrateur
-  const [sent, setSent] = useState(false);
+  const [req, setReq] = useState(status.request);      // suite donnée à la demande faite depuis ce navigateur
   const setup = admin && status.first, create = setup || asking, space = admin ? "admin" : "doctor";      // le premier compte est toujours un administrateur
-  const [f, setF] = useState({ name: "", password: "", confirm: "" });
+  const [f, setF] = useState({ name: status.request?.state === "accepted" ? status.request.name : "", password: "", confirm: "" });
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
-    e.preventDefault(); setErr(null); setSent(false);
+    e.preventDefault(); setErr(null);
     if (create) {
       if (f.name.trim().length < 2) return setErr("Indiquez votre nom.");
       if (f.password.length < 8) return setErr("Mot de passe : 8 caractères minimum.");
@@ -93,11 +93,22 @@ export function AuthForm({ status, onDone, admin = false }) {
       await api(setup ? "/auth/setup" : `/auth/${asking ? "register" : "login"}?space=${space}`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: f.name.trim(), password: f.password }) });
       if (!asking) return onDone();
-      setAsking(false); setSent(true); setF({ name: f.name, password: "", confirm: "" });
+      setAsking(false); setReq({ name: f.name.trim(), state: "pending" }); setF({ name: f.name, password: "", confirm: "" });
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const swap = () => { setAsking(!asking); setErr(null); setSent(false); setF({ ...f, password: "", confirm: "" }); };
+  const waiting = req?.state === "pending";
+  useEffect(() => {      // la réponse de l'administrateur s'affiche sans recharger la page
+    if (!waiting) return;
+    const t = setInterval(() => api(`/auth/status?space=${space}`).then((s) => {
+      if (!s.request || s.request.state === "pending") return;
+      setReq(s.request); setErr(null);
+      if (s.request.state === "accepted") setF((v) => ({ ...v, name: v.name || s.request.name }));
+    }).catch(() => {}), 5000);
+    return () => clearInterval(t);
+  }, [waiting, space]);
+  const forget = () => { setReq(null); api(`/auth/request?space=${space}`, { method: "DELETE" }).catch(() => {}); };
+  const swap = () => { setAsking(!asking); setErr(null); setF({ ...f, password: "", confirm: "" }); };
   return (
     <div className="login">
     {admin ? <RetinaStages title="Gérer les accès en toute clarté." text="Créez les comptes, suivez l'activité et sauvegardez les données de l'application." />
@@ -106,7 +117,14 @@ export function AuthForm({ status, onDone, admin = false }) {
       <h2>{setup ? "Créer le compte administrateur" : asking ? (admin ? "Créer un compte admin" : "Créer un compte médecin") : admin ? "Espace admin" : "Espace médecin"}</h2>
       <p className="muted">{setup ? "Premier lancement : ce compte gère l'application et permet de créer les comptes des médecins." : asking ? "Un administrateur doit accepter votre compte avant la première connexion." : admin ? "Accès réservé aux administrateurs." : "Accès réservé aux médecins autorisés."}</p>
       {!admin && status.first && <p className="notice">Commencez par créer le compte administrateur dans l'espace admin.</p>}
-      {sent && <p className="notice sent" role="status">Demande envoyée. Vous pourrez vous connecter dès qu'un administrateur l'aura acceptée.</p>}
+      {req && !asking && (
+        <div className={`notice req ${req.state}`} role="status">
+          <b>{{ pending: "Demande envoyée, en attente", accepted: "Compte accepté", refused: "Demande refusée" }[req.state]}</b>
+          <span>{{ pending: `La réponse à la demande de ${req.name} s'affichera ici.`, accepted: `${req.name}, vous pouvez maintenant vous connecter avec votre mot de passe.`,
+            refused: `L'administrateur n'a pas accepté la demande de ${req.name}. Contactez-le pour en savoir plus.` }[req.state]}</span>
+          {req.state === "refused" && <button type="button" className="link" onClick={forget}>J'ai compris</button>}
+        </div>
+      )}
       <label>Nom<input value={f.name} onChange={set("name")} placeholder={admin ? "Votre nom" : "Dr Martin"} autoComplete="username" /></label>
       <label>Mot de passe<input type="password" value={f.password} onChange={set("password")} autoComplete={create ? "new-password" : "current-password"} /></label>
       {create && <label>Confirmer le mot de passe<input type="password" value={f.confirm} onChange={set("confirm")} autoComplete="new-password" /></label>}

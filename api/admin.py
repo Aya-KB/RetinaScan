@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
-from api.clinic import BASE, DB, FILES, PatientIn, SetupIn, _by_name, _create_doctor, _hash, apply_schemas, create_patient, current_admin, db, log, name_key, now, settings
+from api.clinic import BASE, DB, FILES, PatientIn, SetupIn, _by_name, _create_doctor, _hash, apply_schemas, close_request, create_patient, current_admin, db, log, name_key, now, settings
 from api.portal import create_access, remove_access
 
 router = APIRouter(prefix="/api/admin")
@@ -114,6 +114,7 @@ def update_doctor(did: int, body: DoctorPatch, doc=Depends(current_admin)):
         row = _other(c, did, doc)
         if body.active != bool(row["active"]):
             c.execute("UPDATE doctors SET active = ?, pending = 0 WHERE id = ?", (int(body.active), did))
+            close_request(c, did, "accepted" if body.active else "refused")
             if not body.active:
                 c.execute("DELETE FROM sessions WHERE doctor_id = ?", (did,))
             log(c, doc["name"], "Compte désactivé" if not body.active else "Demande de compte acceptée" if row["pending"] else "Compte réactivé", row["name"])
@@ -127,6 +128,7 @@ def refuse_doctor(did: int, doc=Depends(current_admin)):
         row = _other(c, did, doc)
         if not row["pending"]:
             raise HTTPException(400, "Ce compte a déjà été accepté : désactivez-le.")
+        close_request(c, did, "refused")
         c.execute("DELETE FROM doctors WHERE id = ?", (did,))
         log(c, doc["name"], "Demande de compte refusée", row["name"])
     return dict(ok=True)

@@ -89,6 +89,22 @@ def test_account_requests(admin):
     assert other().post("/api/auth/login", json=dict(name="Dr Refus", password="monmotdepasse")).status_code == 401
 
 
+def test_request_tracking(admin):
+    """La réponse de l'administrateur n'est visible que dans le navigateur qui a fait la demande."""
+    follow = lambda c, space="doctor": c.get(f"/api/auth/status?space={space}").json()["request"]
+    yes, no, stranger = other(), other(), other()
+    for c, name in ((yes, "Dr Suivi Oui"), (no, "Dr Suivi Non")):
+        c.post("/api/auth/register", json=dict(name=name, password="monmotdepasse"))
+        assert follow(c) == dict(name=name, state="pending") and follow(c, "admin") is None
+    assert follow(stranger) is None
+    assert admin.patch(f"/api/admin/doctors/{account(admin, 'Dr Suivi Oui')['id']}", json=dict(active=True)).status_code == 200
+    assert admin.delete(f"/api/admin/doctors/{account(admin, 'Dr Suivi Non')['id']}").status_code == 200
+    assert follow(yes)["state"] == "accepted" and follow(no)["state"] == "refused" and follow(stranger) is None
+    assert yes.post("/api/auth/login", json=dict(name="Dr Suivi Oui", password="monmotdepasse")).status_code == 200
+    assert follow(yes) is None                              # connecté : le message disparaît
+    assert no.delete("/api/auth/request").status_code == 200 and follow(no) is None
+
+
 def test_admin_cannot_lock_himself_out(admin):
     me = account(admin, "Admin Test")["id"]
     assert admin.patch(f"/api/admin/doctors/{me}", json=dict(active=False)).status_code == 400

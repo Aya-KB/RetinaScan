@@ -36,6 +36,8 @@ router = APIRouter(prefix="/api")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS doctors(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
   salt BLOB NOT NULL, pw_hash TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS account_requests(token_hash TEXT PRIMARY KEY, doctor_id INTEGER NOT NULL, name TEXT NOT NULL, is_admin INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, doctor_id INTEGER NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,
   expires_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS patients(id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT, birth_year INTEGER, diabetes TEXT,
@@ -209,16 +211,30 @@ def _create_doctor(c, body: SetupIn, admin: bool):
     return c.execute("SELECT * FROM doctors WHERE id = ?", (cur.lastrowid,)).fetchone()
 
 
+REQUEST_COOKIES, REQUEST_DAYS = dict(doctor="pfa_request", admin="pfa_request_admin"), 30
+
+
+def _request_key(request: Request, space):
+    return hashlib.sha256(request.cookies.get(REQUEST_COOKIES[space], "").encode()).hexdigest()
+
+
+def close_request(c, did, state):
+    """Réponse de l'administrateur, lue par le navigateur qui a fait la demande."""
+    c.execute("UPDATE account_requests SET state = ? WHERE doctor_id = ? AND state = 'pending'", (state, did))
+
+
 @router.get("/auth/status")
 def auth_status(request: Request, space: Space = "doctor"):
-    """first : aucun compte, il faut créer l'administrateur. has_accounts : il existe un compte pour cet espace."""
+    """first : aucun compte, il faut créer l'administrateur. has_accounts : il existe un compte pour cet espace.
+    request : suite donnée à la demande de compte faite depuis ce navigateur (pending, accepted, refused)."""
     with db() as c:
         n = dict(c.execute("SELECT is_admin, COUNT(*) FROM doctors GROUP BY is_admin").fetchall())
+        req = c.execute("SELECT name, state FROM account_requests WHERE token_hash = ? AND is_admin = ?", (_request_key(request, space), int(space == "admin"))).fetchone()
     try:
         user = _public(session_user(request, space))
     except HTTPException:
         user = None
-    return dict(first=not n, has_accounts=int(space == "admin") in n, user=user)
+    return dict(first=not n, has_accounts=int(space == "admin") in n, user=user, request=dict(req) if req else None)
 
 
 @router.post("/auth/setup")
@@ -234,7 +250,7 @@ def auth_setup(body: SetupIn, response: Response):
 
 
 @router.post("/auth/register")
-def auth_register(body: SetupIn, space: Space = "doctor"):
+def auth_register(body: SetupIn, response: Response, space: Space = "doctor"):
     """Demande de compte depuis l'écran de connexion. Le compte reste fermé tant qu'un administrateur ne l'a pas accepté."""
     with db() as c:
         if c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] == 0:
@@ -244,7 +260,21 @@ def auth_register(body: SetupIn, space: Space = "doctor"):
         row = _create_doctor(c, body, space == "admin")
         c.execute("UPDATE doctors SET active = 0, pending = 1 WHERE id = ?", (row["id"],))
         log(c, row["name"], "Demande de compte administrateur" if row["is_admin"] else "Demande de compte médecin", row["name"], alert=True)
+        token = secrets.token_urlsafe(32)      # seul ce navigateur peut lire la réponse : elle n'est pas consultable par nom
+        c.execute("DELETE FROM account_requests WHERE created_at < ?", ((dt.datetime.now() - dt.timedelta(days=REQUEST_DAYS)).isoformat(),))
+        c.execute("INSERT INTO account_requests(token_hash, doctor_id, name, is_admin, created_at) VALUES (?,?,?,?,?)",
+                  (hashlib.sha256(token.encode()).hexdigest(), row["id"], row["name"], row["is_admin"], now()))
+    response.set_cookie(REQUEST_COOKIES[space], token, max_age=REQUEST_DAYS * 86400, httponly=True, samesite="lax", path="/")
     return dict(pending=True)
+
+
+@router.delete("/auth/request")
+def forget_request(request: Request, response: Response, space: Space = "doctor"):
+    """Efface le message de suivi une fois la réponse lue. Une demande en attente reste chez l'administrateur."""
+    with db() as c:
+        c.execute("DELETE FROM account_requests WHERE token_hash = ? AND state != 'pending'", (_request_key(request, space),))
+    response.delete_cookie(REQUEST_COOKIES[space], path="/")
+    return dict(ok=True)
 
 
 @router.post("/auth/login")
@@ -272,6 +302,7 @@ def auth_login(body: LoginIn, response: Response, space: Space = "doctor"):
         raise HTTPException(403, "Ce compte est un compte administrateur : utilisez l'espace admin." if row["is_admin"] else "Ce compte est un compte médecin : utilisez l'espace médecin.")
     _open_session(response, row)
     with db() as c:
+        c.execute("DELETE FROM account_requests WHERE doctor_id = ? AND state = 'accepted'", (row["id"],))      # suivi terminé
         log(c, row["name"], "Connexion", "Espace admin" if row["is_admin"] else "Espace médecin")
     return _public(row)
 
