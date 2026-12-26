@@ -15,7 +15,7 @@ import time
 import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 import cv2
 import numpy as np
@@ -29,7 +29,7 @@ from api.images import read_image
 
 BASE = Path(os.getenv("PFA_CLINIC_DIR", Path(__file__).resolve().parents[1] / "outputs" / "clinic"))
 FILES, DB = BASE / "files", BASE / "clinic.db"
-COOKIE, SESSION_HOURS = "pfa_session", 8
+COOKIES, SESSION_HOURS = dict(doctor="pfa_session", admin="pfa_admin"), 8      # deux sessions indépendantes
 EYES = ("Non précisé", "Œil droit", "Œil gauche")
 router = APIRouter(prefix="/api")
 
@@ -127,38 +127,42 @@ def _public(row):
     return dict(id=row["id"], name=row["name"], is_admin=bool(row["is_admin"]), must_change=bool(row["must_change"]))
 
 
-def _doctor_from(request: Request):
-    token = request.cookies.get(COOKIE)
+Space = Literal["doctor", "admin"]      # un compte appartient à UN seul espace : médecin (is_admin = 0) ou admin (is_admin = 1)
+
+
+def session_user(request: Request, space: Space = "doctor"):
+    token = request.cookies.get(COOKIES[space])
     if not token:
         raise HTTPException(401, "Connexion requise.")
     with db() as c:
-        row = c.execute("SELECT d.* FROM sessions s JOIN doctors d ON d.id = s.doctor_id WHERE s.token_hash = ? AND s.expires_at > ? AND d.active = 1",
-                        (hashlib.sha256(token.encode()).hexdigest(), time.time())).fetchone()
+        row = c.execute("SELECT d.* FROM sessions s JOIN doctors d ON d.id = s.doctor_id WHERE s.token_hash = ? AND s.expires_at > ? AND d.active = 1 AND d.is_admin = ?",
+                        (hashlib.sha256(token.encode()).hexdigest(), time.time(), int(space == "admin"))).fetchone()
     if row is None:
         raise HTTPException(401, "Session expirée : reconnectez-vous.")
     return row
 
 
-def current_doctor(request: Request):
-    row = _doctor_from(request)
+def _ready(row):
     if row["must_change"]:
         raise HTTPException(403, "Changez d'abord votre mot de passe provisoire.")
     return row
 
 
-def current_admin(doc=Depends(current_doctor)):
-    if not doc["is_admin"]:
-        raise HTTPException(403, "Réservé à l'administrateur.")
-    return doc
+def current_doctor(request: Request):
+    return _ready(session_user(request, "doctor"))
 
 
-def _open_session(response: Response, doctor_id: int):
+def current_admin(request: Request):
+    return _ready(session_user(request, "admin"))
+
+
+def _open_session(response: Response, row):
     token, hours = secrets.token_urlsafe(32), settings()["session_hours"]
     with db() as c:
         c.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
-        c.execute("UPDATE doctors SET last_login = ? WHERE id = ?", (now(), doctor_id))
-        c.execute("INSERT INTO sessions VALUES (?, ?, ?)", (hashlib.sha256(token.encode()).hexdigest(), doctor_id, time.time() + hours * 3600))
-    response.set_cookie(COOKIE, token, max_age=hours * 3600, httponly=True, samesite="lax", path="/")
+        c.execute("UPDATE doctors SET last_login = ? WHERE id = ?", (now(), row["id"]))
+        c.execute("INSERT INTO sessions VALUES (?, ?, ?)", (hashlib.sha256(token.encode()).hexdigest(), row["id"], time.time() + hours * 3600))
+    response.set_cookie(COOKIES["admin" if row["is_admin"] else "doctor"], token, max_age=hours * 3600, httponly=True, samesite="lax", path="/")
 
 
 class SetupIn(BaseModel):
@@ -206,14 +210,15 @@ def _create_doctor(c, body: SetupIn, admin: bool):
 
 
 @router.get("/auth/status")
-def auth_status(request: Request):
+def auth_status(request: Request, space: Space = "doctor"):
+    """first : aucun compte, il faut créer l'administrateur. has_accounts : il existe un compte pour cet espace."""
     with db() as c:
-        n = c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0]
+        n = dict(c.execute("SELECT is_admin, COUNT(*) FROM doctors GROUP BY is_admin").fetchall())
     try:
-        user = _public(_doctor_from(request))
+        user = _public(session_user(request, space))
     except HTTPException:
         user = None
-    return dict(has_doctors=n > 0, user=user)
+    return dict(first=not n, has_accounts=int(space == "admin") in n, user=user)
 
 
 @router.post("/auth/setup")
@@ -224,12 +229,12 @@ def auth_setup(body: SetupIn, response: Response):
             raise HTTPException(403, "Un compte existe déjà : connectez-vous.")
         row = _create_doctor(c, body, True)
         log(c, row["name"], "Compte administrateur créé", row["name"])
-    _open_session(response, row["id"])
+    _open_session(response, row)
     return _public(row)
 
 
 @router.post("/auth/login")
-def auth_login(body: LoginIn, response: Response):
+def auth_login(body: LoginIn, response: Response, space: Space = "doctor"):
     key = name_key(body.name)
     count, until = FAILS.get(key, (0, 0))
     if until > time.time():
@@ -247,24 +252,26 @@ def auth_login(body: LoginIn, response: Response):
     FAILS.pop(key, None)
     if not row["active"]:
         raise HTTPException(403, "Ce compte est désactivé. Contactez l'administrateur.")
-    _open_session(response, row["id"])
+    if bool(row["is_admin"]) != (space == "admin"):       # dit seulement à qui connaît le mot de passe
+        raise HTTPException(403, "Ce compte est un compte administrateur : utilisez l'espace admin." if row["is_admin"] else "Ce compte est un compte médecin : utilisez l'espace médecin.")
+    _open_session(response, row)
     with db() as c:
-        log(c, row["name"], "Connexion")
+        log(c, row["name"], "Connexion", "Espace admin" if row["is_admin"] else "Espace médecin")
     return _public(row)
 
 
 @router.post("/auth/logout")
-def auth_logout(request: Request, response: Response):
-    token = request.cookies.get(COOKIE)
+def auth_logout(request: Request, response: Response, space: Space = "doctor"):
+    token = request.cookies.get(COOKIES[space])
     if token:
         with db() as c:
             c.execute("DELETE FROM sessions WHERE token_hash = ?", (hashlib.sha256(token.encode()).hexdigest(),))
-    response.delete_cookie(COOKIE, path="/")
+    response.delete_cookie(COOKIES[space], path="/")
     return dict(ok=True)
 
 
 @router.post("/auth/password")
-def auth_password(body: PasswordIn, response: Response, doc=Depends(_doctor_from)):
+def auth_password(body: PasswordIn, response: Response, doc=Depends(session_user)):
     """Changement de mot de passe (obligatoire après un mot de passe provisoire). Ferme les autres sessions."""
     if not hmac.compare_digest(_hash(body.current, doc["salt"]), doc["pw_hash"]):
         raise HTTPException(400, "Mot de passe actuel incorrect.")
@@ -275,7 +282,7 @@ def auth_password(body: PasswordIn, response: Response, doc=Depends(_doctor_from
         c.execute("UPDATE doctors SET salt = ?, pw_hash = ?, must_change = 0 WHERE id = ?", (salt, _hash(body.new, salt), doc["id"]))
         c.execute("DELETE FROM sessions WHERE doctor_id = ?", (doc["id"],))
         log(c, doc["name"], "Mot de passe modifié")
-    _open_session(response, doc["id"])
+    _open_session(response, doc)
     return dict(ok=True)
 
 

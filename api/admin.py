@@ -17,7 +17,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
-from api.clinic import BASE, DB, FILES, SetupIn, _by_name, _create_doctor, _hash, apply_schemas, current_admin, db, log, name_key, now, settings
+from api.clinic import BASE, DB, FILES, PatientIn, SetupIn, _by_name, _create_doctor, _hash, apply_schemas, create_patient, current_admin, db, log, name_key, now, settings
+from api.portal import create_access, remove_access
 
 router = APIRouter(prefix="/api/admin")
 
@@ -27,9 +28,8 @@ class DoctorIn(BaseModel):
     is_admin: bool = False
 
 
-class DoctorPatch(BaseModel):
+class DoctorPatch(BaseModel):      # le type de compte (médecin ou admin) ne change jamais
     name: Optional[str] = Field(default=None, min_length=2, max_length=80)
-    is_admin: Optional[bool] = None
     active: Optional[bool] = None
 
 
@@ -40,7 +40,7 @@ def overview(doc=Depends(current_admin)):
     with db() as c:
         one = lambda q: c.execute(q).fetchone()[0]
         per_day = dict(c.execute("SELECT substr(created_at, 1, 10), COUNT(*) FROM exams WHERE created_at >= ? GROUP BY 1", (days[0],)).fetchall())
-        out = dict(doctors=one("SELECT COUNT(*) FROM doctors WHERE active = 1"), disabled=one("SELECT COUNT(*) FROM doctors WHERE active = 0"),
+        out = dict(doctors=one("SELECT COUNT(*) FROM doctors WHERE active = 1 AND is_admin = 0"), disabled=one("SELECT COUNT(*) FROM doctors WHERE active = 0 AND is_admin = 0"),
                    patients=one("SELECT COUNT(*) FROM patients"), accounts=one("SELECT COUNT(*) FROM patient_accounts"),
                    exams=one("SELECT COUNT(*) FROM exams"), pending=one("SELECT COUNT(*) FROM exams WHERE status = 'pending'"),
                    validated=one("SELECT COUNT(*) FROM exams WHERE status = 'validated'"), corrected=one("SELECT COUNT(*) FROM exams WHERE status = 'corrected'"),
@@ -70,7 +70,7 @@ def create_doctor(body: DoctorIn, doc=Depends(current_admin)):
     with db() as c:
         row = _create_doctor(c, SetupIn(name=body.name, password=password), body.is_admin)
         c.execute("UPDATE doctors SET must_change = 1 WHERE id = ?", (row["id"],))
-        log(c, doc["name"], "Compte médecin créé", row["name"])
+        log(c, doc["name"], "Compte administrateur créé" if body.is_admin else "Compte médecin créé", row["name"])
     return dict(name=row["name"], password=password)
 
 
@@ -91,7 +91,7 @@ def reset_doctor(did: int, doc=Depends(current_admin)):
         row = _other(c, did, doc)
         c.execute("UPDATE doctors SET salt = ?, pw_hash = ?, must_change = 1 WHERE id = ?", (salt, _hash(password, salt), did))
         c.execute("DELETE FROM sessions WHERE doctor_id = ?", (did,))
-        log(c, doc["name"], "Mot de passe médecin réinitialisé", row["name"])
+        log(c, doc["name"], "Mot de passe réinitialisé", row["name"])
     return dict(name=row["name"], password=password)
 
 
@@ -109,27 +109,40 @@ def update_doctor(did: int, body: DoctorPatch, doc=Depends(current_admin)):
                 raise HTTPException(409, "Un compte porte déjà ce nom : ajoutez le prénom.")
             c.execute("UPDATE doctors SET name = ?, username = ? WHERE id = ?", (name, name_key(name), did))
             log(c, doc["name"], "Compte renommé", f"{row['name']} devient {name}")
-        if body.active is None and body.is_admin is None:
+        if body.active is None:
             return dict(ok=True)
         row = _other(c, did, doc)
-        if body.active is not None and body.active != bool(row["active"]):
+        if body.active != bool(row["active"]):
             c.execute("UPDATE doctors SET active = ? WHERE id = ?", (int(body.active), did))
             if not body.active:
                 c.execute("DELETE FROM sessions WHERE doctor_id = ?", (did,))
             log(c, doc["name"], "Compte réactivé" if body.active else "Compte désactivé", row["name"])
-        if body.is_admin is not None and body.is_admin != bool(row["is_admin"]):
-            c.execute("UPDATE doctors SET is_admin = ? WHERE id = ?", (int(body.is_admin), did))
-            log(c, doc["name"], "Droit administrateur donné" if body.is_admin else "Droit administrateur retiré", row["name"])
     return dict(ok=True)
 
 
-# ----------------------------------------------------------------------------- accès des patients (création et retrait : api/portal.py)
+# ----------------------------------------------------------------------------- comptes des patients
 @router.get("/accounts")
 def list_accounts(doc=Depends(current_admin)):
     with db() as c:
         rows = c.execute("SELECT p.id, p.code, p.name, a.username, a.must_change, a.active, a.created_at FROM patients p "
                          "LEFT JOIN patient_accounts a ON a.patient_id = p.id ORDER BY p.code").fetchall()
     return [dict(r, must_change=bool(r["must_change"]), active=bool(r["active"])) for r in rows]
+
+
+@router.post("/patients")
+def add_patient(body: PatientIn, doc=Depends(current_admin)):
+    p = create_patient(body, doc)
+    return create_access(p["id"], doc)
+
+
+@router.post("/patients/{pid}/access")
+def open_access(pid: int, doc=Depends(current_admin)):
+    return create_access(pid, doc)
+
+
+@router.delete("/patients/{pid}/access")
+def close_access(pid: int, doc=Depends(current_admin)):
+    return remove_access(pid, doc)
 
 
 class AccountPatch(BaseModel):

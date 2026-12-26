@@ -122,7 +122,7 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Apprentissage des corrections** : export sans identité, puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
 - **Espace patient** : français, anglais ou arabe ; rappels, notifications, fichier d'agenda, mesures, évolution, comptes rendus.
 - **Espace admin** : comptes des médecins et des patients, suivi des examens, version des modèles, notifications, réglages, journal,
-  sauvegarde et restauration. Connexion par nom et mot de passe. Le premier compte créé est administrateur. Seuls des totaux anonymes y figurent.
+  sauvegarde et restauration. Connexion par nom et mot de passe. Comptes médecin et administrateur séparés : chacun n'ouvre que son espace. Le premier compte créé est administrateur ; il crée ensuite les médecins. Seuls des totaux anonymes y figurent.
 
 **Limites de ces aides** : ce sont des règles choisies pour le projet, sans validation clinique. Il n'y a pas de probabilité de progression, car le projet
 n'a pas de données de suivi. L'œdème maculaire n'est pas diagnostiqué. La mesure des lésions n'a pas été comparée à des annotations d'experts : elle

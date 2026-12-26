@@ -72,14 +72,22 @@ def models():
 
 @pytest.fixture(scope="module")
 def client(models):
-    """Navigateur connecté avec le premier compte (administrateur), quel que soit l'ordre des fichiers de test."""
+    """Navigateur connecté dans les deux espaces, avec un compte médecin et un compte administrateur distincts."""
     from fastapi.testclient import TestClient
     from api.main import app
-    login = dict(name="Dr Test", password="motdepasse")
     with TestClient(app) as c:
-        if c.post("/api/auth/setup", json=login).status_code != 200:
-            assert c.post("/api/auth/login", json=login).status_code == 200
+        login_both(c)
         yield c
+
+
+def login_both(c):
+    boss, doc = dict(name="Admin Test", password="motdepasse"), dict(name="Dr Test", password="motdepasse")
+    if c.post("/api/auth/setup", json=boss).status_code == 200:
+        first = c.post("/api/admin/doctors", json=dict(name=doc["name"])).json()
+        assert c.post("/api/auth/login", json=first).status_code == 200
+        assert c.post("/api/auth/password", json=dict(current=first["password"], new=doc["password"])).status_code == 200
+    else:
+        assert c.post("/api/auth/login?space=admin", json=boss).status_code == 200 and c.post("/api/auth/login", json=doc).status_code == 200
 
 
 def pytest_collection_modifyitems(items):

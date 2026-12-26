@@ -34,23 +34,42 @@ def test_doctor_life_cycle(admin):
     assert d.post("/api/auth/password", json=dict(current=login["password"], new="nouveaumotdepasse")).status_code == 200
     assert d.get("/api/patients").status_code == 200
     for url in ("overview", "doctors", "accounts", "journal", "backup"):     # un médecin n'est pas administrateur
-        assert d.get(f"/api/admin/{url}").status_code == 403
+        assert d.get(f"/api/admin/{url}").status_code == 401
         assert other().get(f"/api/admin/{url}").status_code == 401
-    assert d.patch(f"/api/admin/doctors/{did}", json=dict(is_admin=True)).status_code == 403
+    assert d.patch(f"/api/admin/doctors/{did}", json=dict(name="Pirate")).status_code == 401
     admin.patch(f"/api/admin/doctors/{did}", json=dict(active=False))
     assert d.get("/api/patients").status_code == 401                        # session fermée tout de suite
     new = dict(name="nadia elan", password="nouveaumotdepasse")
     assert d.post("/api/auth/login", json=new).status_code == 403
-    admin.patch(f"/api/admin/doctors/{did}", json=dict(active=True, is_admin=True))
-    assert d.post("/api/auth/login", json=new).status_code == 200 and d.get("/api/admin/overview").status_code == 200
+    admin.patch(f"/api/admin/doctors/{did}", json=dict(active=True))
+    assert d.post("/api/auth/login", json=new).status_code == 200 and d.get("/api/patients").status_code == 200
     reset = admin.post(f"/api/admin/doctors/{did}/reset").json()
-    assert d.get("/api/admin/overview").status_code == 401
+    assert d.get("/api/patients").status_code == 401
     assert d.post("/api/auth/login", json=new).status_code == 401
     assert d.post("/api/auth/login", json=reset).status_code == 200
 
 
+def test_doctor_and_admin_are_separate(admin):
+    """Un compte n'ouvre que son espace, et les deux sessions ne se mélangent pas."""
+    boss, doc = dict(name="Admin Test", password="motdepasse"), dict(name="Dr Test", password="motdepasse")
+    c = other()
+    assert c.post("/api/auth/login", json=boss).status_code == 403 and c.post("/api/auth/login?space=admin", json=doc).status_code == 403
+    assert c.post("/api/auth/login?space=admin", json=boss).status_code == 200
+    assert c.get("/api/admin/overview").status_code == 200
+    for url in ("patients", "exams", "alerts", "learning", "library"):       # l'administrateur ne lit aucun dossier
+        assert c.get(f"/api/{url}").status_code == 401
+    assert c.get("/api/auth/status").json()["user"] is None and c.get("/api/auth/status?space=admin").json()["user"]["name"] == "Admin Test"
+    new = c.post("/api/admin/patients", json=dict(code="ADMIN-2")).json()     # il crée un accès sans ouvrir le dossier
+    assert new["username"] == "ADMIN-2" and new["password"]
+    assert c.post("/api/auth/login", json=doc).status_code == 200 and c.get("/api/patients").status_code == 200
+    c.post("/api/auth/logout")
+    assert c.get("/api/patients").status_code == 401 and c.get("/api/admin/overview").status_code == 200
+    second = admin.post("/api/admin/doctors", json=dict(name="Second Admin", is_admin=True)).json()
+    assert other().post("/api/auth/login", json=second).status_code == 403
+
+
 def test_admin_cannot_lock_himself_out(admin):
-    me = account(admin, "Dr Test")["id"]
+    me = account(admin, "Admin Test")["id"]
     assert admin.patch(f"/api/admin/doctors/{me}", json=dict(active=False)).status_code == 400
     assert admin.post(f"/api/admin/doctors/{me}/reset").status_code == 400
     assert admin.patch("/api/admin/doctors/9999", json=dict(active=False)).status_code == 404

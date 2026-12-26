@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from api import insight, lesions
 from tests.conftest import fake_fundus, png
+from tests.conftest import login_both
 from tests.test_api import exam, patient, review
 
 TODAY = dt.date.today()
@@ -250,7 +251,7 @@ def test_restore(client):
     r = send(good)
     assert r.status_code == 200, r.text
     assert client.get("/api/patients").status_code == 401                    # il faut se reconnecter
-    client.post("/api/auth/login", json=dict(name="Dr Test", password="motdepasse"))
+    login_both(client)
     codes = [p["code"] for p in client.get("/api/patients").json()]
     assert "AVANT-SAUVEGARDE" in codes and "APRES-SAUVEGARDE" not in codes
     assert client.get(f"/api/exams/{e['id']}/image/original").status_code == 200

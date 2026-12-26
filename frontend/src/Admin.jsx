@@ -4,7 +4,7 @@ import { GRADES, api, pct } from "./shared.js";
 import { AuthForm, DoctorPassword, dFr, dtFr } from "./Doctor.jsx";
 import { CountUp, Icon, Loading } from "./ui.jsx";
 
-const SECTIONS = [["overview", "Vue d'ensemble", "dashboard"], ["doctors", "Médecins", "patients"], ["accounts", "Accès patients", "key"],
+const SECTIONS = [["overview", "Vue d'ensemble", "dashboard"], ["doctors", "Médecins et admins", "patients"], ["accounts", "Accès patients", "key"],
   ["alerts", "Notifications", "alerts"], ["journal", "Journal d'activité", "reports"], ["settings", "Paramètres", "settings"], ["system", "Système et sauvegarde", "system"]];
 const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} Go` : `${(n / 1e6).toFixed(1)} Mo`).replace(".", ",");
@@ -91,7 +91,7 @@ function Doctors({ fail }) {
   };
   const create = async (e) => {
     e.preventDefault(); setErr(null);
-    if (form.name.trim().length < 2) return setErr("Indiquez le nom du médecin.");
+    if (form.name.trim().length < 2) return setErr("Indiquez un nom.");
     try { setSecret(await api("/admin/doctors", json("POST", form))); setForm(null); load(); } catch (x) { x.status === 401 ? fail(x) : setErr(x.message); }
   };
   const rename = (d) => async () => {
@@ -102,33 +102,32 @@ function Doctors({ fail }) {
   if (!list) return <Loading />;
   return (
     <>
-      <Head title="Médecins" text="Créer les comptes et gérer les droits d'accès."><button className="primary auto" onClick={() => { setForm({ name: "", is_admin: false }); setSecret(null); }}>Ajouter un médecin</button></Head>
+      <Head title="Médecins et admins" text="Deux types de comptes séparés : un médecin n'ouvre que l'espace médecin, un administrateur que l'espace admin."><button className="primary auto" onClick={() => { setForm({ name: "", is_admin: false }); setSecret(null); }}>Ajouter un compte</button></Head>
       {form && (
         <form className="mini-form" onSubmit={create}>
           <h3>Nouveau compte</h3>
-          <label>Nom<input autoFocus value={form.name} placeholder="Dr Martin" onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-          <label className="check"><input type="checkbox" checked={form.is_admin} onChange={(e) => setForm({ ...form, is_admin: e.target.checked })} /> Donner aussi le droit administrateur</label>
+          <label>Nom<input autoFocus value={form.name} placeholder={form.is_admin ? "Nom et prénom" : "Dr Martin"} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+          <label>Type de compte<select value={form.is_admin ? "admin" : "doctor"} onChange={(e) => setForm({ ...form, is_admin: e.target.value === "admin" })}><option value="doctor">Médecin</option><option value="admin">Administrateur</option></select></label>
           {err && <p className="error" role="alert">{err}</p>}
           <div className="actions"><button className="primary auto">Créer le compte</button><button type="button" className="secondary auto" onClick={() => setForm(null)}>Annuler</button></div>
         </form>
       )}
       {secret && <Secret value={secret} onClose={() => setSecret(null)} />}
-      {mine && <div className="mini-form"><DoctorPassword onDone={() => { setMine(false); load(); }} onCancel={() => setMine(false)} /></div>}
+      {mine && <div className="mini-form"><DoctorPassword space="admin" onDone={() => { setMine(false); load(); }} onCancel={() => setMine(false)} /></div>}
       <div className="tablewrap">
         <table className="etable flat acts">
-          <thead><tr><th>Médecin</th><th>Rôle</th><th>Relectures</th><th>Dernière connexion</th><th>État</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Nom</th><th>Type</th><th>Relectures</th><th>Dernière connexion</th><th>État</th><th>Actions</th></tr></thead>
           <tbody>
             {list.map((d) => (
               <tr key={d.id} className={d.active ? "" : "off"}>
                 <td>{d.name}{d.me ? " (vous)" : ""}</td>
-                <td>{d.is_admin ? "Administrateur" : "Médecin"}</td><td className="opt">{d.reviews}</td><td className="opt">{d.last_login ? dFr(d.last_login) : "Jamais"}</td>
+                <td>{d.is_admin ? "Administrateur" : "Médecin"}</td><td className="opt">{d.is_admin ? "–" : d.reviews}</td><td className="opt">{d.last_login ? dFr(d.last_login) : "Jamais"}</td>
                 <td>{!d.active ? <State color={OFF}>Désactivé</State> : d.must_change ? <State color={WAIT}>Provisoire</State> : <State color={OK}>Actif</State>}</td>
                 <td><div className="row-actions">
                   <button className="link" onClick={rename(d)}>Renommer</button>
                   {d.me ? <button className="link" onClick={() => setMine(true)}>Mon mot de passe</button> : d.active ? (
                     <>
                       <button className="link" onClick={run(`Réinitialiser le mot de passe de ${d.name} ? Sa session sera fermée.`, () => api(`/admin/doctors/${d.id}/reset`, { method: "POST" }))}>Nouveau mot de passe</button>
-                      <button className="link" onClick={run(d.is_admin ? `Retirer le droit administrateur à ${d.name} ?` : `Donner le droit administrateur à ${d.name} ?`, patch(d, { is_admin: !d.is_admin }))}>{d.is_admin ? "Retirer le droit admin" : "Rendre admin"}</button>
                       <button className="link danger" onClick={run(`Désactiver le compte de ${d.name} ? Ses relectures sont conservées.`, patch(d, { active: false }))}>Désactiver</button>
                     </>
                   ) : <button className="link" onClick={run(null, patch(d, { active: true }))}>Réactiver</button>}
@@ -138,7 +137,7 @@ function Doctors({ fail }) {
           </tbody>
         </table>
       </div>
-      <p className="muted small">« Provisoire » : le médecin n'a pas encore choisi son mot de passe. Un compte se désactive mais ne se supprime pas : les validations signées par ce médecin restent ainsi traçables.</p>
+      <p className="muted small">« Provisoire » : la personne n'a pas encore choisi son mot de passe. Un compte se désactive mais ne se supprime pas : les validations signées par ce médecin restent ainsi traçables.</p>
     </>
   );
 }
@@ -153,7 +152,7 @@ function Accounts({ fail }) {
   useEffect(() => { load(); }, []);
   const act = async (a, method, question) => {
     if (question && !window.confirm(question)) return;
-    try { const r = await api(`/patients/${a.id}/access`, { method }); setSecret(r.password ? r : null); load(); } catch (e) { fail(e); }
+    try { const r = await api(`/admin/patients/${a.id}/access`, { method }); setSecret(r.password ? r : null); load(); } catch (e) { fail(e); }
   };
   const toggle = async (a) => {
     if (a.active && !window.confirm(`Désactiver l'accès de ${a.code} ? Le patient ne pourra plus se connecter ; son dossier est conservé.`)) return;
@@ -164,7 +163,7 @@ function Accounts({ fail }) {
     const body = { code: form.code.trim(), name: form.name.trim() || null };
     try {
       if (form.id) await api(`/admin/patients/${form.id}`, json("PATCH", body));
-      else { const p = await api("/patients", json("POST", body)); setSecret(await api(`/patients/${p.id}/access`, { method: "POST" })); }
+      else setSecret(await api("/admin/patients", json("POST", body)));
       setForm(null); load();
     } catch (x) { x.status === 401 ? fail(x) : setErr(x.message.includes("pattern") ? "Identifiant : lettres, chiffres, espace, point, tiret ou souligné." : x.message); }
   };
@@ -358,20 +357,13 @@ function AdminWorkspace({ user, onLogout }) {
 export default function AdminSpace({ active }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
-  const load = () => api("/auth/status").then((s) => { setStatus(s); setError(null); }).catch(() => setError("L'API ne répond pas. Relancez l'application."));
-  useEffect(() => { if (active) load(); }, [active]);      // la session est commune avec l'espace médecin
-  const logout = async (expired) => { if (!expired) await api("/auth/logout", { method: "POST" }).catch(() => {}); load(); };
+  const load = () => api("/auth/status?space=admin").then((s) => { setStatus(s); setError(null); }).catch(() => setError("L'API ne répond pas. Relancez l'application."));
+  useEffect(() => { if (active) load(); }, [active]);
+  const logout = async (expired) => { if (!expired) await api("/auth/logout?space=admin", { method: "POST" }).catch(() => {}); load(); };
   if (error) return <p className="error doc-msg">{error}</p>;
   if (!status) return <Loading />;
   const u = status.user;
   if (!u) return <AuthForm status={status} onDone={load} admin />;
-  if (u.must_change) return <div className="gate"><div className="mini-form"><DoctorPassword forced onDone={load} onCancel={() => logout(false)} /></div></div>;
-  if (!u.is_admin) return (
-    <div className="gate"><div className="mini-form">
-      <h2>Accès réservé</h2>
-      <p>Vous êtes connecté avec le compte de {u.name}, qui n'a pas le droit administrateur.</p>
-      <button className="primary auto" onClick={() => logout(false)}>Changer de compte</button>
-    </div></div>
-  );
+  if (u.must_change) return <div className="gate"><div className="mini-form"><DoctorPassword space="admin" forced onDone={load} onCancel={() => logout(false)} /></div></div>;
   return <AdminWorkspace key={u.id} user={u} onLogout={logout} />;
 }
