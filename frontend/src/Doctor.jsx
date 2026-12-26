@@ -75,38 +75,44 @@ export function DoctorPassword({ space = "doctor", forced, onDone, onCancel }) {
 }
 
 export function AuthForm({ status, onDone, admin = false }) {
-  const setup = admin && status.first, space = admin ? "admin" : "doctor";      // le premier compte est toujours un administrateur
+  const [asking, setAsking] = useState(false);      // demande de compte, à accepter par un administrateur
+  const [sent, setSent] = useState(false);
+  const setup = admin && status.first, create = setup || asking, space = admin ? "admin" : "doctor";      // le premier compte est toujours un administrateur
   const [f, setF] = useState({ name: "", password: "", confirm: "" });
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
-    e.preventDefault(); setErr(null);
-    if (setup) {
+    e.preventDefault(); setErr(null); setSent(false);
+    if (create) {
       if (f.name.trim().length < 2) return setErr("Indiquez votre nom.");
       if (f.password.length < 8) return setErr("Mot de passe : 8 caractères minimum.");
       if (f.password !== f.confirm) return setErr("Les deux mots de passe ne correspondent pas.");
     }
     setBusy(true);
     try {
-      await api(setup ? "/auth/setup" : `/auth/login?space=${space}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      await api(setup ? "/auth/setup" : `/auth/${asking ? "register" : "login"}?space=${space}`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: f.name.trim(), password: f.password }) });
-      onDone();
+      if (!asking) return onDone();
+      setAsking(false); setSent(true); setF({ name: f.name, password: "", confirm: "" });
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const swap = () => { setAsking(!asking); setErr(null); setSent(false); setF({ ...f, password: "", confirm: "" }); };
   return (
     <div className="login">
     {admin ? <RetinaStages title="Gérer les accès en toute clarté." text="Créez les comptes, suivez l'activité et sauvegardez les données de l'application." />
       : <RetinaStages title="L'IA propose, le médecin décide." text="Relisez les images, validez ou corrigez chaque résultat, puis programmez le prochain contrôle." />}
     <form onSubmit={submit}>
-      <h2>{setup ? "Créer le compte administrateur" : admin ? "Espace admin" : "Espace médecin"}</h2>
-      <p className="muted">{setup ? "Premier lancement : ce compte gère l'application et permet de créer les comptes des médecins." : admin ? "Accès réservé aux administrateurs." : "Accès réservé aux médecins autorisés."}</p>
-      {!admin && !status.has_accounts && <p className="notice">Aucun compte médecin pour le moment. L'administrateur les crée dans l'espace admin, rubrique « Médecins et admins ».</p>}
+      <h2>{setup ? "Créer le compte administrateur" : asking ? (admin ? "Créer un compte admin" : "Créer un compte médecin") : admin ? "Espace admin" : "Espace médecin"}</h2>
+      <p className="muted">{setup ? "Premier lancement : ce compte gère l'application et permet de créer les comptes des médecins." : asking ? "Un administrateur doit accepter votre compte avant la première connexion." : admin ? "Accès réservé aux administrateurs." : "Accès réservé aux médecins autorisés."}</p>
+      {!admin && status.first && <p className="notice">Commencez par créer le compte administrateur dans l'espace admin.</p>}
+      {sent && <p className="notice sent" role="status">Demande envoyée. Vous pourrez vous connecter dès qu'un administrateur l'aura acceptée.</p>}
       <label>Nom<input value={f.name} onChange={set("name")} placeholder={admin ? "Votre nom" : "Dr Martin"} autoComplete="username" /></label>
-      <label>Mot de passe<input type="password" value={f.password} onChange={set("password")} autoComplete={setup ? "new-password" : "current-password"} /></label>
-      {setup && <label>Confirmer le mot de passe<input type="password" value={f.confirm} onChange={set("confirm")} autoComplete="new-password" /></label>}
+      <label>Mot de passe<input type="password" value={f.password} onChange={set("password")} autoComplete={create ? "new-password" : "current-password"} /></label>
+      {create && <label>Confirmer le mot de passe<input type="password" value={f.confirm} onChange={set("confirm")} autoComplete="new-password" /></label>}
       {err && <p className="error" role="alert">{err}</p>}
-      <button className="primary" disabled={busy}>{busy ? "Vérification…" : setup ? "Créer le compte" : "Se connecter"}</button>
+      <button className="primary" disabled={busy}>{busy ? "Vérification…" : create ? "Créer le compte" : "Se connecter"}</button>
+      {!status.first && <p className="signup">{asking ? "Vous avez déjà un compte ?" : "Pas encore de compte ?"} <button type="button" className="link" onClick={swap}>{asking ? "Se connecter" : "Créer un compte"}</button></p>}
       <p className="muted small">Les données des patients sont enregistrées sur cet ordinateur (dossier outputs/clinic). Prototype : n'exposez pas cette application sur un réseau.</p>
     </form>
     </div>

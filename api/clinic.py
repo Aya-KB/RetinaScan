@@ -92,7 +92,7 @@ def apply_schemas(items=None):
 
 
 schema(SCHEMA, (("doctors", "active", "INTEGER NOT NULL DEFAULT 1"), ("doctors", "must_change", "INTEGER NOT NULL DEFAULT 0"),
-                ("doctors", "last_login", "TEXT"), ("patients", "diabetes_since", "INTEGER"), ("journal", "alert", "INTEGER NOT NULL DEFAULT 0")))
+                ("doctors", "last_login", "TEXT"), ("doctors", "pending", "INTEGER NOT NULL DEFAULT 0"), ("patients", "diabetes_since", "INTEGER"), ("journal", "alert", "INTEGER NOT NULL DEFAULT 0")))
 
 
 def now():
@@ -233,6 +233,20 @@ def auth_setup(body: SetupIn, response: Response):
     return _public(row)
 
 
+@router.post("/auth/register")
+def auth_register(body: SetupIn, space: Space = "doctor"):
+    """Demande de compte depuis l'écran de connexion. Le compte reste fermé tant qu'un administrateur ne l'a pas accepté."""
+    with db() as c:
+        if c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] == 0:
+            raise HTTPException(403, "Créez d'abord le compte administrateur dans l'espace admin.")
+        if c.execute("SELECT COUNT(*) FROM doctors WHERE pending = 1").fetchone()[0] >= 20:
+            raise HTTPException(429, "Trop de demandes en attente : contactez l'administrateur.")
+        row = _create_doctor(c, body, space == "admin")
+        c.execute("UPDATE doctors SET active = 0, pending = 1 WHERE id = ?", (row["id"],))
+        log(c, row["name"], "Demande de compte administrateur" if row["is_admin"] else "Demande de compte médecin", row["name"], alert=True)
+    return dict(pending=True)
+
+
 @router.post("/auth/login")
 def auth_login(body: LoginIn, response: Response, space: Space = "doctor"):
     key = name_key(body.name)
@@ -250,6 +264,8 @@ def auth_login(body: LoginIn, response: Response, space: Space = "doctor"):
                 log(c, "Inconnu", "Connexion bloquée après 5 échecs", body.name, alert=True)
         raise HTTPException(401, "Nom ou mot de passe incorrect.")
     FAILS.pop(key, None)
+    if row["pending"]:
+        raise HTTPException(403, "Votre compte attend l'accord d'un administrateur.")
     if not row["active"]:
         raise HTTPException(403, "Ce compte est désactivé. Contactez l'administrateur.")
     if bool(row["is_admin"]) != (space == "admin"):       # dit seulement à qui connaît le mot de passe

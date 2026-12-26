@@ -122,10 +122,15 @@ function Doctors({ fail }) {
               <tr key={d.id} className={d.active ? "" : "off"}>
                 <td>{d.name}{d.me ? " (vous)" : ""}</td>
                 <td>{d.is_admin ? "Administrateur" : "Médecin"}</td><td className="opt">{d.is_admin ? "–" : d.reviews}</td><td className="opt">{d.last_login ? dFr(d.last_login) : "Jamais"}</td>
-                <td>{!d.active ? <State color={OFF}>Désactivé</State> : d.must_change ? <State color={WAIT}>Provisoire</State> : <State color={OK}>Actif</State>}</td>
+                <td>{d.pending ? <State color={WAIT}>À accepter</State> : !d.active ? <State color={OFF}>Désactivé</State> : d.must_change ? <State color={WAIT}>Provisoire</State> : <State color={OK}>Actif</State>}</td>
                 <td><div className="row-actions">
-                  <button className="link" onClick={rename(d)}>Renommer</button>
-                  {d.me ? <button className="link" onClick={() => setMine(true)}>Mon mot de passe</button> : d.active ? (
+                  {!d.pending && <button className="link" onClick={rename(d)}>Renommer</button>}
+                  {d.pending ? (
+                    <>
+                      <button className="link" onClick={run(`Accepter ${d.name} comme ${d.is_admin ? "administrateur" : "médecin"} ? Vérifiez d'abord son identité.`, patch(d, { active: true }))}>Accepter</button>
+                      <button className="link danger" onClick={run(`Refuser la demande de ${d.name} ? Elle sera supprimée.`, () => api(`/admin/doctors/${d.id}`, { method: "DELETE" }))}>Refuser</button>
+                    </>
+                  ) : d.me ? <button className="link" onClick={() => setMine(true)}>Mon mot de passe</button> : d.active ? (
                     <>
                       <button className="link" onClick={run(`Réinitialiser le mot de passe de ${d.name} ? Sa session sera fermée.`, () => api(`/admin/doctors/${d.id}/reset`, { method: "POST" }))}>Nouveau mot de passe</button>
                       <button className="link danger" onClick={run(`Désactiver le compte de ${d.name} ? Ses relectures sont conservées.`, patch(d, { active: false }))}>Désactiver</button>
@@ -137,7 +142,7 @@ function Doctors({ fail }) {
           </tbody>
         </table>
       </div>
-      <p className="muted small">« Provisoire » : la personne n'a pas encore choisi son mot de passe. Un compte se désactive mais ne se supprime pas : les validations signées par ce médecin restent ainsi traçables.</p>
+      <p className="muted small">« À accepter » : demande faite depuis l'écran de connexion. « Provisoire » : la personne n'a pas encore choisi son mot de passe. Un compte se désactive mais ne se supprime pas : les validations signées par ce médecin restent ainsi traçables.</p>
     </>
   );
 }

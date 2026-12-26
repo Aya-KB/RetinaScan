@@ -161,6 +161,7 @@ form label:not(.filepick, .check), .pick, .notes, .cmp-pick label, .patient labe
 .donut b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.9rem; font-weight: 640; letter-spacing: -.03em; }
 .sec-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
 .empty-state { padding: 46px 20px; text-align: center; color: var(--muted); background: #fff; border-radius: 18px; box-shadow: var(--lift); } .card .empty-state { box-shadow: none; background: var(--wash); }
+.notice.sent { background: #e3f2ec; color: #17523d; } .signup { text-align: center; font-size: .95rem; }
 .notice, .discord { background: #fdf3dc; color: #573a06; padding: 12px 16px; border-radius: 11px; font-size: .93rem; }
 .warnings { list-style: none; margin: 0; padding: 14px 16px; background: #fdeeea; color: #6d2013; border-radius: 11px; font-size: .92rem; display: grid; gap: 6px; }
 .loading { display: flex; align-items: center; gap: 14px; padding: 48px 28px; color: var(--muted); }

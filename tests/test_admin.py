@@ -68,6 +68,27 @@ def test_doctor_and_admin_are_separate(admin):
     assert other().post("/api/auth/login", json=second).status_code == 403
 
 
+def test_account_requests(admin):
+    """« Créer un compte » : rien ne s'ouvre avant l'accord d'un administrateur."""
+    for space, page, name in (("doctor", "patients", "Dr Demande"), ("admin", "admin/overview", "Chef Demande")):
+        me, c = dict(name=name, password="monmotdepasse"), other()
+        assert c.post(f"/api/auth/register?space={space}", json=dict(me, password="court")).status_code == 422
+        assert c.post(f"/api/auth/register?space={space}", json=me).json() == dict(pending=True)
+        assert c.post(f"/api/auth/register?space={space}", json=me).status_code == 409
+        r = c.post(f"/api/auth/login?space={space}", json=me)
+        assert r.status_code == 403 and "attend" in r.json()["detail"] and c.get(f"/api/{page}").status_code == 401
+        row = account(admin, name)
+        assert row["pending"] and not row["active"] and row["is_admin"] == (space == "admin")
+        assert c.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=True)).status_code == 401      # il ne s'accepte pas lui-même
+        assert admin.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=True)).status_code == 200
+        assert c.post(f"/api/auth/login?space={space}", json=me).status_code == 200 and c.get(f"/api/{page}").status_code == 200
+        assert admin.delete(f"/api/admin/doctors/{row['id']}").status_code == 400      # accepté : ne se supprime plus
+        admin.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=False))
+    other().post("/api/auth/register", json=dict(name="Dr Refus", password="monmotdepasse"))
+    assert admin.delete(f"/api/admin/doctors/{account(admin, 'Dr Refus')['id']}").status_code == 200
+    assert other().post("/api/auth/login", json=dict(name="Dr Refus", password="monmotdepasse")).status_code == 401
+
+
 def test_admin_cannot_lock_himself_out(admin):
     me = account(admin, "Admin Test")["id"]
     assert admin.patch(f"/api/admin/doctors/{me}", json=dict(active=False)).status_code == 400

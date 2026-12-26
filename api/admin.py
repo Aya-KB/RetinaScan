@@ -40,7 +40,7 @@ def overview(doc=Depends(current_admin)):
     with db() as c:
         one = lambda q: c.execute(q).fetchone()[0]
         per_day = dict(c.execute("SELECT substr(created_at, 1, 10), COUNT(*) FROM exams WHERE created_at >= ? GROUP BY 1", (days[0],)).fetchall())
-        out = dict(doctors=one("SELECT COUNT(*) FROM doctors WHERE active = 1 AND is_admin = 0"), disabled=one("SELECT COUNT(*) FROM doctors WHERE active = 0 AND is_admin = 0"),
+        out = dict(doctors=one("SELECT COUNT(*) FROM doctors WHERE active = 1 AND is_admin = 0"), disabled=one("SELECT COUNT(*) FROM doctors WHERE active = 0 AND pending = 0 AND is_admin = 0"),
                    patients=one("SELECT COUNT(*) FROM patients"), accounts=one("SELECT COUNT(*) FROM patient_accounts"),
                    exams=one("SELECT COUNT(*) FROM exams"), pending=one("SELECT COUNT(*) FROM exams WHERE status = 'pending'"),
                    validated=one("SELECT COUNT(*) FROM exams WHERE status = 'validated'"), corrected=one("SELECT COUNT(*) FROM exams WHERE status = 'corrected'"),
@@ -58,9 +58,9 @@ def overview(doc=Depends(current_admin)):
 @router.get("/doctors")
 def list_doctors(doc=Depends(current_admin)):
     with db() as c:
-        rows = c.execute("SELECT id, name, is_admin, active, must_change, last_login, created_at, "
-                         "(SELECT COUNT(*) FROM reviews r WHERE r.doctor_id = d.id) AS reviews FROM doctors d ORDER BY active DESC, name").fetchall()
-    return [dict(r, is_admin=bool(r["is_admin"]), active=bool(r["active"]), must_change=bool(r["must_change"]), me=r["id"] == doc["id"]) for r in rows]
+        rows = c.execute("SELECT id, name, is_admin, active, pending, must_change, last_login, created_at, "
+                         "(SELECT COUNT(*) FROM reviews r WHERE r.doctor_id = d.id) AS reviews FROM doctors d ORDER BY pending DESC, active DESC, name").fetchall()
+    return [dict(r, is_admin=bool(r["is_admin"]), active=bool(r["active"]), pending=bool(r["pending"]), must_change=bool(r["must_change"]), me=r["id"] == doc["id"]) for r in rows]
 
 
 @router.post("/doctors")
@@ -113,10 +113,22 @@ def update_doctor(did: int, body: DoctorPatch, doc=Depends(current_admin)):
             return dict(ok=True)
         row = _other(c, did, doc)
         if body.active != bool(row["active"]):
-            c.execute("UPDATE doctors SET active = ? WHERE id = ?", (int(body.active), did))
+            c.execute("UPDATE doctors SET active = ?, pending = 0 WHERE id = ?", (int(body.active), did))
             if not body.active:
                 c.execute("DELETE FROM sessions WHERE doctor_id = ?", (did,))
-            log(c, doc["name"], "Compte réactivé" if body.active else "Compte désactivé", row["name"])
+            log(c, doc["name"], "Compte désactivé" if not body.active else "Demande de compte acceptée" if row["pending"] else "Compte réactivé", row["name"])
+    return dict(ok=True)
+
+
+@router.delete("/doctors/{did}")
+def refuse_doctor(did: int, doc=Depends(current_admin)):
+    """Refus d'une demande : seul un compte jamais accepté peut être supprimé, il n'a donc rien signé."""
+    with db() as c:
+        row = _other(c, did, doc)
+        if not row["pending"]:
+            raise HTTPException(400, "Ce compte a déjà été accepté : désactivez-le.")
+        c.execute("DELETE FROM doctors WHERE id = ?", (did,))
+        log(c, doc["name"], "Demande de compte refusée", row["name"])
     return dict(ok=True)
 
 
