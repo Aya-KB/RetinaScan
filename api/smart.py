@@ -306,7 +306,7 @@ def _index(role, lang):
 
 MIN_SCORE = 0.13
 OLLAMA = os.getenv("PFA_OLLAMA_URL", "http://127.0.0.1:11434")
-LANGS = dict(fr="français", en="anglais", ar="arabe")
+LANGS = dict(fr="français", en="anglais", ar="arabe", ma="darija marocaine, écrite en arabe,")
 
 
 def rewrite(question, parts, role, lang):
@@ -329,13 +329,25 @@ def rewrite(question, parts, role, lang):
     return text if text and re.search(r"\[\d\]", text) else None        # pas de citation : on ne l'affiche pas
 
 
+def sources_for(role, q, lang, only=None):
+    """Passages trouvés pour une question (ou une fiche précise) et reformulation éventuelle. Les fiches en darija n'existent pas : on lit l'arabe."""
+    ix = _index(role, "ar" if lang == "ma" else lang)
+    if only:
+        found = [(1.0, next(i for i in ix.items if i["id"] == only))]
+    else:
+        found = ix.find(clean(q), 4 if role == "doctor" else 2)
+    parts = [i for s, i in found if s >= MIN_SCORE and s >= 0.6 * found[0][0]]
+    text = rewrite(q, parts, role, lang) if parts and not only else None
+    return [{k: p[k] for k in ("id", "title", "text", "check", "sources")} for p in parts], text
+
+
 class AskIn(BaseModel):
     question: str = Field(min_length=2, max_length=500)
     mode: str = Field(pattern="^(patient|doctor)$")
     lang: str = Field(default="fr", pattern="^(fr|en|ar)$")
 
 
-URGENT = re.compile(r"brusque|soudain|tout a coup|d'un coup|eclairs|voile noir|rideau|perdu la vue|ne vois plus|sudden|flashes|curtain|can't see|cannot see|فجاه|فجأة|ومضات|لا ارى|لا أرى")
+URGENT = re.compile(r"brusque|soudain|tout a coup|d'un coup|eclairs|voile noir|rideau|perdu la vue|ne vois plus|sudden|flashes|curtain|can't see|cannot see|فجاه|فجأة|ومضات|لا ارى|لا أرى|ما ?بقيتش كنشوف|ما كنشوفش|على غفلة")
 RECORDS = re.compile(r"\bpatients\b|\bdossiers\b|\bqui a\b|\blesquels\b|\brecords\b|\bwho has\b|مرضى|المرضى|ملفات")
 MINE = re.compile(r"mon resultat|mes resultats|mon degre|mon dernier|mon examen|my result|my grade|my last|my exam|نتيجتي|نتائجي|فحصي|درجتي")
 
@@ -361,17 +373,8 @@ def assistant(body: AskIn, request: Request):
                 e = c.execute("SELECT * FROM live_exams WHERE patient_id = ? AND status != 'pending' ORDER BY exam_date DESC, id DESC LIMIT 1", (a["patient_id"],)).fetchone()
                 waiting = c.execute("SELECT COUNT(*) FROM live_exams WHERE patient_id = ? AND status = 'pending'", (a["patient_id"],)).fetchone()[0]
             out["result"] = dict(grade=insight.grade_of(e), detected=bool(e["final_detected"]), day=e["exam_date"], eye=e["eye"]) if e else dict(none=True, waiting=waiting)
-    found = _index(role, body.lang).find(clean(q), 4 if role == "doctor" else 2)
-    if out["urgent"]:
-        found = [(1.0, next(i for i in _index(role, body.lang).items if i["id"] == "urgent"))]
-    elif out["result"] and "grade" in out["result"]:
-        found = [(1.0, next(i for i in _index(role, body.lang).items if i["id"] == "stages"))]
-    best = found[0][0]
-    parts = [i for s, i in found if s >= MIN_SCORE and s >= 0.6 * best]
-    if not parts:
-        return dict(out, kind="answer" if out["result"] else "unknown", parts=[], text=None)
-    text = None if out["urgent"] else rewrite(body.question, parts, role, body.lang)
-    return dict(out, text=text, parts=[{k: p[k] for k in ("id", "title", "text", "check", "sources")} for p in parts])
+    parts, text = sources_for(role, q, body.lang, "urgent" if out["urgent"] else "stages" if out["result"] and "grade" in out["result"] else None)
+    return dict(out, kind="answer" if parts or out["result"] else "unknown", parts=parts, text=text)
 
 
 # ------------------------------------------------------------------ bibliothèque de documents (médecins)

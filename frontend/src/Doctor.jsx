@@ -368,7 +368,7 @@ function AiResult({ ai, s, status }) {
         <Gauge value={ai.probability} threshold={ai.threshold} color={ai.dr_detected ? "var(--alert)" : "var(--clear)"} />
       </div>
       {s.discordant && <p className="discord"><b>À vérifier : les deux modèles se contredisent.</b> Le modèle de gravité estime « {s.idx} · {GRADES[s.idx].name} » ({pct(s.top, 0)}). Relisez l'image attentivement.</p>}
-      <p className="muted small">Le repère noir indique le seuil de décision.{ai.probability_calibrated != null && ` Probabilité calibrée : ${pct(ai.probability_calibrated, 0)}.`}{ai.stability && ` Décision identique pour ${ai.stability.agree} orientations de l'image sur ${ai.stability.n}.`}</p>
+      <p className="muted small">Le repère indique le seuil de décision.{ai.probability_calibrated != null && ` Probabilité calibrée : ${pct(ai.probability_calibrated, 0)}.`}{ai.stability && ` Décision identique pour ${ai.stability.agree} orientations de l'image sur ${ai.stability.n}.`}</p>
       {s.probs && (
         <>
           <p className="row"><span>Degré estimé · fiabilité {s.conf}</span><b>{grade == null ? "Modèles discordants" : `${grade} · ${GRADES[grade].name}`}</b></p>

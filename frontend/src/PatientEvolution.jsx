@@ -11,8 +11,8 @@ const describe = (e) => {
   return `${tr(f.detected ? "Signes de rétinopathie" : "Pas de signe détecté")}${f.grade != null ? `, ${tr("degré {n}", { n: f.grade })} / 4` : ""}`;
 };
 
-export function AddImage({ onAdded, label }) {
-  const [file, setFile] = useState(null);
+export function AddImage({ onAdded, label, initial = null }) {
+  const [file, setFile] = useState(initial);
   const [eye, setEye] = useState(EYES[0]);
   const [date, setDate] = useState(localToday);
   const [busy, setBusy] = useState(false);
@@ -22,7 +22,7 @@ export function AddImage({ onAdded, label }) {
     const form = ev.target, body = new FormData();
     body.append("file", file); body.append("eye", eye); body.append("exam_date", date);
     setBusy(true); setErr(null);
-    try { await api("/portal/timeline", { method: "POST", body }); setFile(null); form.reset(); onAdded(eye); }
+    try { const r = await api("/portal/timeline", { method: "POST", body }); setFile(null); form.reset(); onAdded(eye, r.id); }
     catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   return (

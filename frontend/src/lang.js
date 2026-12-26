@@ -2,18 +2,23 @@
 // et translationsPro.js (médecin et admin) donnent l'anglais et l'arabe. App.jsx règle la langue avant chaque affichage.
 import { WORDS } from "./translations.js";
 import { PRO } from "./translationsPro.js";
+import { DARIJA } from "./translationsDarija.js";
 
-export const LANGS = [["fr", "Français"], ["en", "English"], ["ar", "العربية"]];
+export const LANGS = [["fr", "Français"], ["en", "English"], ["ar", "العربية"], ["ma", "الدارجة"]];
 let lang = "fr";
 export const setLang = (l) => { lang = l; };
 export const getLang = () => lang;
-export const locale = () => ({ fr: "fr-FR", en: "en-GB", ar: "en-GB" })[lang];      // dates en chiffres, lisibles dans les deux sens
+export const dir = () => (lang === "ar" || lang === "ma" ? "rtl" : "ltr");
+export const htmlLang = () => (lang === "ma" ? "ar-MA" : lang);
+export const locale = () => ({ fr: "fr-FR", en: "en-GB", ar: "en-GB", ma: "en-GB" })[lang];      // dates en chiffres, lisibles dans les deux sens
 
 // Phrases à trous de translationsPro.js (« Examen n° {a} »), les plus précises d'abord : elles reconnaissent les phrases déjà composées
 const HOLE = /\{\w+\}/g;
 const PATTERNS = Object.keys(PRO).filter((k) => /\{\w+\}/.test(k)).sort((a, b) => b.replace(HOLE, "").length - a.replace(HOLE, "").length)
   .map((k) => ({ k, names: k.match(HOLE), re: new RegExp(`^${k.split(HOLE).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.+?)")}$`, "s") }));
-const lookup = (key) => (Object.hasOwn(WORDS, key) ? WORDS[key] : Object.hasOwn(PRO, key) ? PRO[key] : null)?.[lang === "en" ? 0 : 1];
+// La darija couvre surtout l'espace patient ; un texte absent s'affiche en arabe
+const lookup = (key) => (lang === "ma" && Object.hasOwn(DARIJA, key) ? DARIJA[key] : base(key));
+const base = (key) => (Object.hasOwn(WORDS, key) ? WORDS[key] : Object.hasOwn(PRO, key) ? PRO[key] : null)?.[lang === "en" ? 0 : 1];
 function compose(key) {
   for (const { k, names, re } of PATTERNS) {
     const m = key.match(re);

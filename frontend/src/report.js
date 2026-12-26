@@ -1,7 +1,7 @@
 // Compte rendu d'un examen : une page HTML autonome (images incluses), utilisée pour l'aperçu, le téléchargement et l'impression
 import { GRADES, pct } from "./shared.js";
 import { dFr, dtFr } from "./Doctor.jsx";
-import { getLang, locale, tr } from "./lang.js";
+import { dir, getLang, htmlLang, locale, tr } from "./lang.js";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -24,7 +24,7 @@ export async function buildReport(e, forPatient = false) {
   const fig = (src, label) => (src ? `<figure><img src="${src}" alt="${tr(label)}"><figcaption>${tr(label)}</figcaption></figure>` : "");
   const notes = [...e.reviews.filter((r) => r.comment).map((r) => ({ d: r.doctor, t: r.created_at, x: r.comment })),
     ...e.comments.map((c) => ({ d: c.doctor, t: c.created_at, x: c.text }))].sort((a, b) => a.t.localeCompare(b.t));
-  return `<!doctype html><html lang="${getLang()}" dir="${getLang() === "ar" ? "rtl" : "ltr"}"><head><meta charset="utf-8"><title>${tr("Compte rendu")} ${esc(p.code)} ${esc(e.exam_date)}</title><style>
+  return `<!doctype html><html lang="${htmlLang()}" dir="${dir()}"><head><meta charset="utf-8"><title>${tr("Compte rendu")} ${esc(p.code)} ${esc(e.exam_date)}</title><style>
 body{font:14px/1.5 system-ui,sans-serif;color:#000;background:#fff;max-width:760px;margin:0 auto;padding:24px}
 h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:18px 0 6px}
 table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:5px 8px;text-align:start}th{background:#eee;width:34%}

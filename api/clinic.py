@@ -642,4 +642,5 @@ from api.followup import router as followup_router   # noqa: E402
 from api.portal import router as portal_router       # noqa: E402
 from api.admin import router as admin_router         # noqa: E402
 from api.smart import router as smart_router         # noqa: E402
-router.routes.extend(portal_router.routes + followup_router.routes + admin_router.routes + smart_router.routes)
+from api.chat import router as chat_router           # noqa: E402
+router.routes.extend(portal_router.routes + followup_router.routes + admin_router.routes + smart_router.routes + chat_router.routes)

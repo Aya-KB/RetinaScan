@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Grade, Icon } from "./ui.jsx";
 import { GRADES, api, fr } from "./shared.js";
 import { dFr } from "./Doctor.jsx";
-import { getLang, tr } from "./lang.js";
+import { dir, getLang, htmlLang, tr } from "./lang.js";
 import { reply } from "./knowledge.js";
 
 const MODES = {
@@ -20,7 +20,7 @@ const MODES = {
   },
 };
 
-function Sources({ part }) {
+export function Sources({ part }) {
   return (
     <p className="src">
       <span>Source :</span> {part.sources.map((s, i) => <span key={i}>{s.url ? <a href={s.url} target="_blank" rel="noreferrer">{s.name}</a> : s.name}</span>)}
@@ -76,7 +76,7 @@ export default function Chatbot({ mode, ctx, onOpen }) {      // remonté (key) 
     if (local && ((!local.id && !local.unknown && !local.urgent) || (local.id === "resultat" && ctx && /affich/i.test(q)))) return say({ text: local.text });
     setBusy(true);
     try {
-      const r = await api("/assistant", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: q, mode, lang }) });
+      const r = await api("/assistant", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: q, mode, lang: lang === "ma" ? "ar" : lang }) });
       if (r.kind !== "unknown") say({ data: r, urgent: r.urgent });
       else say({ text: local?.id ? local.text : mode === "doctor" ? "Je n'ai rien trouvé dans les sources. Reformulez, ou ajoutez un document dans la bibliothèque." : "Je n'ai pas trouvé de réponse fiable à cette question. Demandez à votre médecin." });
     } catch (e) {
@@ -85,7 +85,7 @@ export default function Chatbot({ mode, ctx, onOpen }) {      // remonté (key) 
   };
 
   return (
-    <div className="chat screen-only" lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
+    <div className="chat screen-only" lang={htmlLang()} dir={dir()}>
       {open && (
         <div className="chat-panel" role="dialog" aria-label={tr("Assistant")}>
           <div className="chat-head">

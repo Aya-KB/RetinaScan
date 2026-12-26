@@ -29,6 +29,7 @@ api/admin.py           espace admin : comptes, journal, réglages, sauvegarde et
 api/insight.py         règles lisibles : incertitude, priorité, macula, évolution, facteurs
 api/smart.py           assistant, recherche, alertes, mesures, notifications, bibliothèque
 api/vault.py           chiffrement des sauvegardes (AES-256-GCM)
+api/chat.py            conversations du patient
 api/corpus.py          fiches de l'assistant, avec leurs sources (fr, en, ar)
 src/feedback.py        réentraînement à partir des corrections des médecins
 api/followup.py        prochains contrôles, performance de l'IA face aux médecins
@@ -124,8 +125,12 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Un seul assistant, adapté au rôle** : simple pour le patient (son propre résultat seulement), clinique pour le médecin (dossiers et bibliothèque de PDF).
   Il affiche les passages retrouvés et leur source. Avec un modèle Ollama local, réglé par l'admin, il les reformule.
 - **Apprentissage des corrections** : export sans identité, puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
-- **Langues** : français, anglais ou arabe dans les trois espaces (patient, médecin, admin).
-- **Espace patient** : rappels, notifications, fichier d'agenda, mesures, évolution, comptes rendus.
+- **Langues** : français, anglais ou arabe dans les trois espaces (patient, médecin, admin) ; darija dans l'espace patient (ailleurs, l'arabe la remplace).
+- **Assistant du patient** : un bouton dans l'espace patient ouvre une fenêtre de discussion. Questions en langage courant, image à envoyer, résultat, Grad-CAM, comparaison, évolution, résumé du dossier et rapport PDF dans la discussion.
+  Les conversations sont enregistrées, renommées ou supprimées. Rien n'est montré avant la validation du médecin. Les questions sont reconnues par des mots-clés, sans modèle de langage.
+- **Voix** : question dictée (le navigateur envoie alors la voix à son service, après accord) et réponse lue par une voix installée sur l'appareil.
+- **Mode clair ou sombre** dans les trois espaces.
+- **Suivi du patient** : rappels, notifications, fichier d'agenda, mesures, évolution, comptes rendus.
 - **Espace admin** : comptes des médecins et des patients, suivi des examens, version des modèles, notifications, réglages, journal,
   sauvegarde chiffrée par mot de passe et restauration. Il gère l'identité et les accès, jamais les données médicales. Connexion par nom et mot de passe. Comptes médecin et administrateur séparés : chacun n'ouvre que son espace. Le premier compte créé est administrateur ; il crée ensuite les autres comptes, ou accepte les demandes faites avec « Créer un compte » sur les écrans de connexion médecin et admin ; la réponse s'affiche sur l'écran de connexion du navigateur qui a fait la demande. Seuls des totaux anonymes y figurent.
 
