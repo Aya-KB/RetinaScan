@@ -105,3 +105,58 @@ def test_access_rules(client):
     f = p.get("/api/portal/record").json()["followup"]
     assert f["note"] == "contrôle" and "suggestion" not in f
     assert p.get("/api/followups").status_code == 401                        # un patient n'est pas un médecin
+
+
+def test_patient_sees_validated_results_only(client):
+    """Avant l'avis du médecin, le patient reçoit l'état de sa demande, jamais l'estimation de l'IA."""
+    from fastapi.testclient import TestClient
+    from api.main import app
+    p = TestClient(app)
+    p.post("/api/portal/register", json=dict(name="Patient Test", username="attente1", password="motdepasse"))
+    sent = p.post("/api/portal/timeline", files=image(), data=dict(eye="Œil droit", exam_date=TODAY.isoformat())).json()
+    assert set(sent) == {"id"}
+    row = p.get("/api/portal/timeline").json()[0]
+    assert row["status"] == "pending" and row["final_detected"] is None and not any(k.startswith("ai") for k in row)
+    assert p.get("/api/portal/record").json()["exams"] == []
+    assert p.post("/api/predict", files=image()).status_code == 401          # pas de contournement par l'analyse brute
+    review(client, client.get(f"/api/exams/{sent['id']}").json(), 2)
+    row = p.get("/api/portal/timeline").json()[0]
+    assert row["final_grade"] == 2 and not any(k.startswith("ai") for k in row)
+    assert p.post(f"/api/portal/timeline/{sent['id']}/withdraw").status_code == 404      # déjà validé
+    second = p.post("/api/portal/timeline", files=image(), data=dict(eye="Œil droit", exam_date=TODAY.isoformat())).json()["id"]
+    assert p.post(f"/api/portal/timeline/{second}/withdraw").status_code == 200 and len(p.get("/api/portal/timeline").json()) == 1
+    assert next(x for x in client.get("/api/archives").json()["exams"] if x["id"] == second)["archived_by"] == "Patient"
+
+
+def test_archive_and_restore(client):
+    """Archiver retire des listes sans rien effacer ; restaurer ramène tout, images comprises."""
+    from fastapi.testclient import TestClient
+    from api.main import app
+    pid = patient(client, "ARCHIVE")
+    e = exam(client, pid)
+    other = exam(client, pid, eye="Œil gauche")
+    review(client, e, 1)
+    access, p = client.post(f"/api/patients/{pid}/access").json(), TestClient(app)
+    p.post("/api/portal/login", json=access)
+    p.post("/api/portal/password", json=dict(current=access["password"], new="nouveaumotdepasse"))
+    login = dict(username="ARCHIVE", password="nouveaumotdepasse")
+    image_url = f"/api/exams/{e['id']}/image/original"
+    listed = lambda: "ARCHIVE" in str([client.get(f"/api/{u}").json() for u in ("patients", "exams", "followups", "alerts")])
+    assert client.delete(f"/api/patients/{pid}").status_code == 405 and client.delete(f"/api/exams/{e['id']}").status_code == 405
+    before = client.get("/api/monitoring").json()["reviewed"]
+    assert client.post(f"/api/patients/{pid}/archive").status_code == 200
+    assert not listed() and client.get("/api/monitoring").json()["reviewed"] == before - 1
+    for url in (f"/api/patients/{pid}", f"/api/exams/{e['id']}", image_url, f"/api/patients/{pid}/clinical"):
+        assert client.get(url).status_code == 404
+    assert client.post(f"/api/exams/{e['id']}/comments", json=dict(text="x")).status_code == 404
+    assert client.post(f"/api/patients/{pid}/archive").status_code == 404
+    assert p.get("/api/portal/record").status_code == 401 and p.post("/api/portal/login", json=login).status_code == 403
+    assert client.post("/api/patients", json=dict(code="ARCHIVE")).status_code == 409
+    assert next(x for x in client.get("/api/archives").json()["patients"] if x["id"] == pid)["exams_count"] == 2
+    assert client.post(f"/api/patients/{pid}/restore").status_code == 200
+    assert listed() and client.get(image_url).status_code == 200 and p.post("/api/portal/login", json=login).status_code == 200
+    assert client.post(f"/api/exams/{other['id']}/archive").status_code == 200
+    assert [x["id"] for x in client.get(f"/api/patients/{pid}").json()["exams"]] == [e["id"]]
+    assert client.post(f"/api/exams/{other['id']}/restore").status_code == 200
+    assert len(client.get(f"/api/patients/{pid}").json()["exams"]) == 2
+    assert client.post(f"/api/exams/{other['id']}/restore").status_code == 404

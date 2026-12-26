@@ -1,5 +1,5 @@
 """Espace administrateur : comptes des médecins, accès des patients, journal d'activité, sauvegarde.
-Il ne renvoie aucune image ni aucun résultat médical (sauf la sauvegarde, qui est une copie complète des données)."""
+Il ne lit et ne modifie aucune donnée médicale : identité et accès seulement. La sauvegarde contient tout, mais elle est chiffrée."""
 import datetime as dt
 import hashlib
 import json
@@ -12,11 +12,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
+from api import vault
 from api.clinic import BASE, DB, FILES, PatientIn, SetupIn, _by_name, _create_doctor, _hash, apply_schemas, close_request, create_patient, current_admin, db, log, name_key, now, settings
 from api.portal import create_access, remove_access
 
@@ -39,15 +40,15 @@ def overview(doc=Depends(current_admin)):
     days = [(today - dt.timedelta(d)).isoformat() for d in range(13, -1, -1)]
     with db() as c:
         one = lambda q: c.execute(q).fetchone()[0]
-        per_day = dict(c.execute("SELECT substr(created_at, 1, 10), COUNT(*) FROM exams WHERE created_at >= ? GROUP BY 1", (days[0],)).fetchall())
+        per_day = dict(c.execute("SELECT substr(created_at, 1, 10), COUNT(*) FROM live_exams WHERE created_at >= ? GROUP BY 1", (days[0],)).fetchall())
         out = dict(doctors=one("SELECT COUNT(*) FROM doctors WHERE active = 1 AND is_admin = 0"), disabled=one("SELECT COUNT(*) FROM doctors WHERE active = 0 AND pending = 0 AND is_admin = 0"),
-                   patients=one("SELECT COUNT(*) FROM patients"), accounts=one("SELECT COUNT(*) FROM patient_accounts"),
-                   exams=one("SELECT COUNT(*) FROM exams"), pending=one("SELECT COUNT(*) FROM exams WHERE status = 'pending'"),
-                   validated=one("SELECT COUNT(*) FROM exams WHERE status = 'validated'"), corrected=one("SELECT COUNT(*) FROM exams WHERE status = 'corrected'"),
+                   patients=one("SELECT COUNT(*) FROM live_patients"), accounts=one("SELECT COUNT(*) FROM patient_accounts a JOIN live_patients p ON p.id = a.patient_id"),
+                   exams=one("SELECT COUNT(*) FROM live_exams"), pending=one("SELECT COUNT(*) FROM live_exams WHERE status = 'pending'"),
+                   validated=one("SELECT COUNT(*) FROM live_exams WHERE status = 'validated'"), corrected=one("SELECT COUNT(*) FROM live_exams WHERE status = 'corrected'"),
                    alerts=one("SELECT COUNT(*) FROM journal WHERE alert = 1"))
         # degré du médecin s'il existe, sinon celui de l'IA ; total anonyme, sans lien avec un patient
         g = dict(c.execute("SELECT CASE WHEN status = 'pending' THEN ai_grade WHEN final_grade IS NULL AND final_detected = 0 THEN 0 ELSE final_grade END AS g, COUNT(*) "
-                           "FROM exams GROUP BY g").fetchall())
+                           "FROM live_exams GROUP BY g").fetchall())
         out["grades"], out["no_grade"] = [g.get(i, 0) for i in range(5)], g.get(None, 0)
         out["reports"] = out["validated"] + out["corrected"]
     files = [p.stat().st_size for p in FILES.rglob("*") if p.is_file()] if FILES.exists() else []
@@ -138,14 +139,21 @@ def refuse_doctor(did: int, doc=Depends(current_admin)):
 @router.get("/accounts")
 def list_accounts(doc=Depends(current_admin)):
     with db() as c:
-        rows = c.execute("SELECT p.id, p.code, p.name, a.username, a.must_change, a.active, a.created_at FROM patients p "
+        rows = c.execute("SELECT p.id, p.code, p.name, a.username, a.must_change, a.active, a.created_at FROM live_patients p "
                          "LEFT JOIN patient_accounts a ON a.patient_id = p.id ORDER BY p.code").fetchall()
     return [dict(r, must_change=bool(r["must_change"]), active=bool(r["active"])) for r in rows]
 
 
+class NewPatient(BaseModel):      # identité seulement : le diabète et les mesures sont saisis par le médecin
+    model_config = dict(extra="forbid")
+    code: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.\- ]+$")
+    name: Optional[str] = Field(default=None, max_length=80)
+    birth_year: Optional[int] = Field(default=None, ge=1900, le=2100)
+
+
 @router.post("/patients")
-def add_patient(body: PatientIn, doc=Depends(current_admin)):
-    p = create_patient(body, doc)
+def add_patient(body: NewPatient, doc=Depends(current_admin)):
+    p = create_patient(PatientIn(**body.model_dump()), doc)
     return create_access(p["id"], doc)
 
 
@@ -185,7 +193,7 @@ class PatientPatch(BaseModel):
 def update_patient(pid: int, body: PatientPatch, doc=Depends(current_admin)):
     """Identité seulement. L'identifiant de connexion, s'il existe, ne change pas."""
     with db() as c:
-        p, code = c.execute("SELECT code FROM patients WHERE id = ?", (pid,)).fetchone(), body.code.strip()
+        p, code = c.execute("SELECT code FROM live_patients WHERE id = ?", (pid,)).fetchone(), body.code.strip()
         if p is None:
             raise HTTPException(404, "Patient introuvable.")
         if not code:
@@ -205,9 +213,13 @@ def journal(doc=Depends(current_admin)):
         return [dict(r) for r in c.execute("SELECT * FROM journal ORDER BY id DESC LIMIT 300").fetchall()]
 
 
-@router.get("/backup")
-def backup(doc=Depends(current_admin)):
-    """Archive ZIP : copie cohérente de la base (sans les sessions ouvertes) et images des examens."""
+class BackupIn(BaseModel):
+    password: str = Field(min_length=10, max_length=128)
+
+
+@router.post("/backup")
+def backup(body: BackupIn, doc=Depends(current_admin)):
+    """Copie cohérente de la base (sans les sessions ouvertes) et images des examens, dans une archive chiffrée (api/vault.py)."""
     tmp = Path(tempfile.mkdtemp(prefix="retinascan_"))
     try:
         with db() as c:
@@ -227,10 +239,14 @@ def backup(doc=Depends(current_admin)):
             for p in sorted(FILES.rglob("*")) if FILES.exists() else []:
                 if p.is_file():
                     z.write(p, Path("files") / p.relative_to(FILES))
+        with open(tmp / "backup.zip", "rb") as src, open(tmp / "backup.retina", "wb") as dst:
+            vault.encrypt(src, dst, body.password)
+        (tmp / "backup.zip").unlink()
+        (tmp / "clinic.db").unlink()
     except Exception:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
-    return FileResponse(tmp / "backup.zip", media_type="application/zip", filename=f"retinascan_{now()[:10]}.zip",
+    return FileResponse(tmp / "backup.retina", media_type="application/octet-stream", filename=f"retinascan_{now()[:10]}.retina",
                         headers={"Cache-Control": "no-store"}, background=BackgroundTask(shutil.rmtree, tmp, ignore_errors=True))
 
 
@@ -238,12 +254,19 @@ MAX_BACKUP = 2 * 2 ** 30
 
 
 @router.post("/restore")
-def restore(file: UploadFile = File(...), doc=Depends(current_admin)):
-    """Remplace toutes les données par celles d'une sauvegarde. L'archive est contrôlée AVANT, et l'état actuel est mis de côté."""
+def restore(file: UploadFile = File(...), password: str = Form("", max_length=128), doc=Depends(current_admin)):
+    """Remplace toutes les données par celles d'une sauvegarde. L'archive est contrôlée AVANT, et l'état actuel est mis de côté.
+    Les anciennes sauvegardes ZIP, d'avant le chiffrement, restent acceptées."""
     tmp = Path(tempfile.mkdtemp(prefix="retinascan_"))
     try:
         try:
-            z = zipfile.ZipFile(file.file)
+            source = file.file
+            if source.read(len(vault.MAGIC)) == vault.MAGIC:
+                source.seek(0)
+                with open(tmp / "backup.zip", "wb") as dst:
+                    vault.decrypt(source, dst, password)
+                source = tmp / "backup.zip"
+            z = zipfile.ZipFile(source)
             items = z.infolist()
             if sum(i.file_size for i in items) > MAX_BACKUP:
                 raise HTTPException(413, "Archive trop volumineuse (2 Go maximum).")
@@ -251,8 +274,11 @@ def restore(file: UploadFile = File(...), doc=Depends(current_admin)):
             if "clinic.db" not in z.namelist() or not all(ok(i.filename) for i in items):
                 raise HTTPException(400, "Ce fichier n'est pas une sauvegarde RetinaScan.")
             z.extractall(tmp)
+            z.close()
+        except vault.BadBackup:
+            raise HTTPException(400, "Mot de passe de sauvegarde incorrect, ou fichier abîmé : rien n'a été changé.")
         except zipfile.BadZipFile:
-            raise HTTPException(400, "Ce fichier n'est pas une archive ZIP lisible.")
+            raise HTTPException(400, "Ce fichier n'est pas une sauvegarde RetinaScan lisible.")
         src = sqlite3.connect(tmp / "clinic.db")
         try:
             good = src.execute("PRAGMA integrity_check").fetchone()[0] == "ok"

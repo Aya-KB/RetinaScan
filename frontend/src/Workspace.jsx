@@ -9,7 +9,7 @@ import Retina from "./Retina.jsx";
 import { buildReport, downloadReport } from "./report.js";
 
 const SECTIONS = [["dashboard", "Tableau de bord"], ["patients", "Gestion des patients"], ["records", "Dossiers médicaux"],
-  ["exams", "Examens"], ["alerts", "Alertes"], ["followups", "Suivi des contrôles"], ["reports", "Comptes rendus"], ["monitoring", "Performance de l'IA"], ["library", "Bibliothèque"]];
+  ["exams", "Examens"], ["alerts", "Alertes"], ["followups", "Suivi des contrôles"], ["reports", "Comptes rendus"], ["monitoring", "Performance de l'IA"], ["library", "Bibliothèque"], ["archives", "Archives"]];
 
 const matches = (q, ...values) => values.some((v) => (v || "").toLowerCase().includes(q.trim().toLowerCase()));
 const byPriority = (a, b) => (b.priority?.score ?? 0) - (a.priority?.score ?? 0);
@@ -181,7 +181,7 @@ function PatientAccess({ pid, fail }) {
 }
 
 // 3. Dossiers médicaux
-function Records({ patients, patientId, setPatientId, version, onExam, onNewExam, onDeleted, refresh, fail }) {
+function Records({ patients, patientId, setPatientId, version, onExam, onNewExam, onArchived, refresh, fail }) {
   const [detail, setDetail] = useState(null);
   useEffect(() => {
     setDetail(null);
@@ -190,9 +190,9 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
     return () => { live = false; };
   }, [patientId, version]);
   const p = detail?.patient, exams = detail?.exams || [];
-  const remove = async () => {
-    if (!window.confirm(`Supprimer le patient ${p.code} et ses ${exams.length} examen(s), images comprises ? Cette action est définitive.`)) return;
-    try { await api(`/patients/${p.id}`, { method: "DELETE" }); onDeleted(); } catch (e) { fail(e); }
+  const archive = async () => {
+    if (!window.confirm(`Archiver le dossier ${p.code} et ses ${exams.length} examen(s) ? Rien n'est effacé, mais le patient ne pourra plus se connecter tant que le dossier est archivé.`)) return;
+    try { await api(`/patients/${p.id}/archive`, { method: "POST" }); onArchived(); } catch (e) { fail(e); }
   };
   return (
     <>
@@ -205,7 +205,7 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
       </label>
       {p && (
         <>
-          <Head title={who(p)} text={`Dossier créé le ${dFr(p.created_at)}`}><button className="link danger" onClick={remove}>Supprimer le patient</button></Head>
+          <Head title={who(p)} text={`Dossier créé le ${dFr(p.created_at)}`}><button className="link" onClick={archive}>Archiver le dossier</button></Head>
           <dl className="infos">
             {[["Année de naissance", p.birth_year || "–"], ["Diabète", p.diabetes || "Non précisé"], ["Diabétique depuis", p.diabetes_since || "–"], ["Examens", exams.length],
               ["Dernier score IA", exams.length ? pct(exams[exams.length - 1].ai_probability) : "–"]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
@@ -234,9 +234,9 @@ function Validation({ patients, exams, examId, setExamId, patientId, setPatientI
   const list = exams.filter((e) => filter === "all" || (filter === "pending" ? e.status === "pending" : e.status !== "pending"));
   if (filter === "pending") list.sort(byPriority);
   const patient = patients.find((p) => p.id === patientId);
-  const remove = async () => {
-    if (!window.confirm("Supprimer cet examen et ses images ? Cette action est définitive.")) return;
-    try { await api(`/exams/${examId}`, { method: "DELETE" }); setExamId(null); refresh(); } catch (e) { fail(e); }
+  const archive = async () => {
+    if (!window.confirm("Archiver cet examen ? Il quitte le dossier, mais reste disponible dans les archives.")) return;
+    try { await api(`/exams/${examId}/archive`, { method: "POST" }); setExamId(null); refresh(); } catch (e) { fail(e); }
   };
   return (
     <>
@@ -255,7 +255,7 @@ function Validation({ patients, exams, examId, setExamId, patientId, setPatientI
       <ExamList exams={list} selected={examId} onOpen={(e) => setExamId(e.id)} action="Examiner" empty="Aucun examen dans cette liste." />
       {examId && (
         <>
-          <div className="sec-row"><h3 className="sec">{(() => { const e = exams.find((x) => x.id === examId); return e ? who(e) : "Examen sélectionné"; })()}</h3><button className="link danger" onClick={remove}>Supprimer l'examen</button></div>
+          <div className="sec-row"><h3 className="sec">{(() => { const e = exams.find((x) => x.id === examId); return e ? who(e) : "Examen sélectionné"; })()}</h3><button className="link" onClick={archive}>Archiver l'examen</button></div>
           <ExamDetail key={examId} id={examId} onChanged={refresh} onContext={onContext} onUnauthorized={expired} />
         </>
       )}
@@ -297,6 +297,30 @@ function Reports({ exams, fail }) {
   );
 }
 
+// 6. Archives : dossiers et examens retirés des listes, jamais supprimés
+function Archives({ fail }) {
+  const [d, setD] = useState(null);
+  const load = () => api("/archives").then(setD).catch(fail);
+  useEffect(() => { load(); }, []);
+  const restore = async (kind, id) => { try { await api(`/${kind}/${id}/restore`, { method: "POST" }); load(); } catch (e) { fail(e); } };
+  const table = (kind, rows, head, cells) => (
+    <div className="tablewrap">
+      <table className="etable flat">
+        <thead><tr><th>Patient</th><th>{head}</th><th>Archivé le</th><th /></tr></thead>
+        <tbody>{rows.map((x) => <tr key={x.id}><td>{who(x)}</td><td>{cells(x)}</td><td>{dFr(x.archived_at)}<small>par {x.archived_by}</small></td><td><button className="link" onClick={() => restore(kind, x.id)}>Restaurer</button></td></tr>)}</tbody>
+      </table>
+    </div>
+  );
+  return (
+    <>
+      <Head title="Archives" text="Les dossiers et examens archivés sont conservés avec leurs images. Restaurez-les pour les consulter." />
+      {d && !d.patients.length && !d.exams.length && <p className="empty-state">Aucune archive.</p>}
+      {d?.patients.length > 0 && <><h3 className="sec">Dossiers</h3>{table("patients", d.patients, "Examens", (x) => x.exams_count)}</>}
+      {d?.exams.length > 0 && <><h3 className="sec">Examens</h3>{table("exams", d.exams, "Examen", (x) => `${dFr(x.exam_date)}, ${x.eye}`)}</>}
+    </>
+  );
+}
+
 export default function Workspace({ user, target, onLogout, onContext }) {
   const [section, setSection] = useState("dashboard");
   const [patients, setPatients] = useState([]);
@@ -334,10 +358,11 @@ export default function Workspace({ user, target, onLogout, onContext }) {
         {section === "dashboard" && <Dashboard user={user} patients={patients} exams={exams} overdue={overdue} alerts={alerts.length} onExam={openExam} go={setSection} />}
         {section === "patients" && <Patients patients={patients} onOpen={openRecord} onCreated={(p) => { refresh(); openRecord(p.id); }} />}
         {section === "records" && <Records patients={patients} patientId={patientId} setPatientId={setPatientId} version={version} onExam={openExam} refresh={loadLists} fail={fail}
-          onNewExam={(id) => { setPatientId(id); setExamId(null); setSection("exams"); }} onDeleted={() => { setPatientId(null); setExamId(null); refresh(); }} />}
+          onNewExam={(id) => { setPatientId(id); setExamId(null); setSection("exams"); }} onArchived={() => { setPatientId(null); setExamId(null); refresh(); }} />}
         {section === "exams" && <Validation patients={patients} exams={exams} examId={examId} setExamId={setExamId} patientId={patientId} setPatientId={setPatientId}
           refresh={refresh} onContext={onContext} expired={() => onLogout(true)} fail={fail} />}
         {section === "alerts" && <Alerts list={alerts} onChange={setAlerts} onExam={openExam} onRecord={openRecord} fail={fail} />}
+        {section === "archives" && <Archives fail={fail} />}
         {section === "library" && <Library fail={fail} />}
         {section === "followups" && <Followups onOpen={openRecord} fail={fail} />}
         {section === "monitoring" && <Monitoring fail={fail} onExam={(id) => { const e = exams.find((x) => x.id === id); if (e) openExam(e); }} />}

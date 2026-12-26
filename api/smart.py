@@ -68,21 +68,21 @@ def _add_measure(c, pid, m, by_patient):
 
 
 def _patient(c, pid):
-    p = c.execute("SELECT * FROM patients WHERE id = ?", (pid,)).fetchone()
+    p = c.execute("SELECT * FROM live_patients WHERE id = ?", (pid,)).fetchone()
     if p is None:
         raise HTTPException(404, "Patient introuvable.")
     return p
 
 
 def _exams(c, pid):
-    return c.execute("SELECT * FROM exams WHERE patient_id = ? ORDER BY exam_date, id", (pid,)).fetchall()
+    return c.execute("SELECT * FROM live_exams WHERE patient_id = ? ORDER BY exam_date, id", (pid,)).fetchall()
 
 
 @router.get("/patients/{pid}/clinical")
 def clinical(pid: int, doc=Depends(current_doctor)):
     with db() as c:
         p, m, e = _patient(c, pid), _measures(c, pid), _exams(c, pid)
-    return dict(diabetes_since=p["diabetes_since"], measures=m, factors=insight.factors(p, m, e), progression=insight.progression(e))
+    return dict(diabetes_since=p["diabetes_since"], measures=m, factors=insight.factors(p, m, e), prognosis=insight.prognosis(e), progression=insight.progression(e))
 
 
 class SinceIn(BaseModel):
@@ -118,7 +118,7 @@ def delete_measure(pid: int, mid: int, doc=Depends(current_doctor)):
 def _snapshot(c):
     """État de chaque patient, base commune des alertes et de la recherche."""
     out = []
-    for p in c.execute("SELECT * FROM patients ORDER BY code").fetchall():
+    for p in c.execute("SELECT * FROM live_patients ORDER BY code").fetchall():
         exams, measures = _exams(c, p["id"]), _measures(c, p["id"])
         f = c.execute("SELECT * FROM followups WHERE patient_id = ?", (p["id"],)).fetchone()
         h = [m for m in measures if m["hba1c"] is not None]
@@ -137,8 +137,6 @@ def _alerts(c):
             if g["change"] > 0:
                 add(f"worse:{g['new_id']}", 3, "Aggravation possible", f"{g['eye']} : degré {g['old_grade']} puis {g['new_grade']} en {g['days']} jour(s)"
                     + ("" if g["reviewed"] else ", dont un résultat d'IA non validé"), g["new_id"])
-        if s["state"] == "overdue":
-            add(f"overdue:{s['p']['id']}:{s['due']}", 2, "Contrôle manqué", f"Prévu le {dt.date.fromisoformat(s['due']):%d/%m/%Y}")
         for e in s["exams"]:
             if e["status"] != "pending":
                 continue
@@ -344,8 +342,8 @@ def assistant(body: AskIn, request: Request):
             a = None
         if a:
             with db() as c:
-                e = c.execute("SELECT * FROM exams WHERE patient_id = ? AND status != 'pending' ORDER BY exam_date DESC, id DESC LIMIT 1", (a["patient_id"],)).fetchone()
-                waiting = c.execute("SELECT COUNT(*) FROM exams WHERE patient_id = ? AND status = 'pending'", (a["patient_id"],)).fetchone()[0]
+                e = c.execute("SELECT * FROM live_exams WHERE patient_id = ? AND status != 'pending' ORDER BY exam_date DESC, id DESC LIMIT 1", (a["patient_id"],)).fetchone()
+                waiting = c.execute("SELECT COUNT(*) FROM live_exams WHERE patient_id = ? AND status = 'pending'", (a["patient_id"],)).fetchone()[0]
             out["result"] = dict(grade=insight.grade_of(e), detected=bool(e["final_detected"]), day=e["exam_date"], eye=e["eye"]) if e else dict(none=True, waiting=waiting)
     found = _index(role, body.lang).find(clean(q), 4 if role == "doctor" else 2)
     if out["urgent"]:
@@ -418,7 +416,7 @@ def remove_document(did: int, doc=Depends(current_doctor)):
 
 # ------------------------------------------------------------------ apprentissage à partir des corrections
 def _learnable(c):
-    return c.execute("SELECT * FROM exams WHERE status != 'pending' AND (final_grade IS NOT NULL OR final_detected = 0) ORDER BY id").fetchall()
+    return c.execute("SELECT * FROM live_exams WHERE status != 'pending' AND (final_grade IS NOT NULL OR final_detected = 0) ORDER BY id").fetchall()
 
 
 @router.get("/learning")

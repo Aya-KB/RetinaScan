@@ -1,4 +1,4 @@
-// Un seul assistant, deux modes. Patient : mots simples, son propre résultat. Médecin : sources cliniques et recherche dans les dossiers.
+// Un seul assistant, qui s'adapte au rôle de l'espace ouvert. Patient : mots simples, son propre résultat. Médecin : sources cliniques et recherche dans les dossiers.
 // Les réponses sont des passages retrouvés par le serveur, toujours avec leur source (api/smart.py).
 import { useEffect, useRef, useState } from "react";
 import { Grade, Icon } from "./ui.jsx";
@@ -9,13 +9,11 @@ import { reply } from "./knowledge.js";
 
 const MODES = {
   patient: {
-    title: "Assistant patient",
     hello: "Bonjour ! Je réponds à vos questions sur la rétinopathie diabétique avec des sources fiables. Je ne pose pas de diagnostic.",
     chips: ["Explique mon dernier résultat", "Quels sont les stades de la maladie ?", "Comment protéger mes yeux ?", "À quelle fréquence faire contrôler ses yeux ?", "Quand faut-il consulter en urgence ?"],
     foot: "Informations générales : elles ne remplacent pas un avis médical. En cas d'urgence, contactez les secours.",
   },
   doctor: {
-    title: "Assistant médecin",
     hello: "Bonjour. Je cherche dans les sources cliniques et votre bibliothèque, ou dans les dossiers si vous parlez de patients.",
     chips: ["Quels patients ont une aggravation et aucun rendez-vous ?", "Patients avec HbA1c supérieure à 8", "Intervalles de contrôle selon le degré", "Prévalence selon l'HbA1c", "Quelles sont les limites du modèle ?"],
     foot: "Chaque réponse cite sa source : vérifiez-la avant toute décision.",
@@ -89,9 +87,9 @@ export default function Chatbot({ mode, ctx, onOpen }) {      // remonté (key) 
   return (
     <div className="chat screen-only" lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
       {open && (
-        <div className="chat-panel" role="dialog" aria-label={M.title}>
+        <div className="chat-panel" role="dialog" aria-label={tr("Assistant")}>
           <div className="chat-head">
-            <b>{M.title}</b>
+            <b>Assistant</b>
             {msgs.length > 0 && <button className="link" onClick={() => setMsgs([])}>Recommencer</button>}
             <button className="chat-x" onClick={() => setOpen(false)} aria-label="Fermer l'assistant">×</button>
           </div>

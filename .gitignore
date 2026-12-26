@@ -23,4 +23,5 @@ data/
 *.keras
 *.onnx
 *.zip
+*.retina
 outputs_rapide/

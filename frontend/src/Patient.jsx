@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { GRADES, api } from "./shared.js";
 import { dFr } from "./Doctor.jsx";
 import { buildReport, downloadReport } from "./report.js";
-import Quick from "./Quick.jsx";
 import Measures from "./Measures.jsx";
 import Notifications, { Reminder } from "./Notifications.jsx";
 import { tr } from "./lang.js";
@@ -39,10 +38,10 @@ function Login({ onDone, register }) {
   const switchMode = () => { setSignup(!signup); setErr(null); setF({ name: "", username: "", password: "", confirm: "" }); };
   return (
     <div className="login">
-      <RetinaStages title="Dépister avant les premiers symptômes." text="Le diabète peut abîmer la rétine sans que la vue baisse. Analysez une image de fond d'œil, puis demandez l'avis de votre médecin." />
+      <RetinaStages title="Dépister avant les premiers symptômes." text="Le diabète peut abîmer la rétine sans que la vue baisse. Envoyez une image de fond d'œil : votre médecin l'examine et vous répond ici." />
       <form onSubmit={submit}>
         <h2>{signup ? "Créer un compte" : "Connexion"}</h2>
-        <p className="muted">{signup ? "Un dossier personnel sera créé à votre nom." : "Retrouvez vos analyses et les avis de votre médecin."}</p>
+        <p className="muted">{signup ? "Un dossier personnel sera créé à votre nom." : "Retrouvez vos demandes et les résultats validés par votre médecin."}</p>
         {signup && <Field label="Nom complet" value={f.name} onChange={set("name")} />}
         <Field label="Identifiant" value={f.username} onChange={set("username")} autoComplete="username" />
         <Field label="Mot de passe" type="password" value={f.password} onChange={set("password")} autoComplete={signup ? "new-password" : "current-password"} />
@@ -79,24 +78,24 @@ function NewPassword({ onDone, onLogout }) {
   );
 }
 
-// Demandes envoyées au médecin : envoi d'une image et état de chaque examen
-function Requests({ onLogout, onSent }) {
+// Demande d'avis : envoi d'une image, puis état des demandes. Aucun résultat n'est montré avant la validation du médecin.
+function Requests({ onLogout, onSent, version }) {
   const [list, setList] = useState([]);
   const [err, setErr] = useState(null);
-  const load = () => api("/portal/timeline").then((x) => { setList([...x].reverse()); setErr(null); }).catch((e) => (e.status === 401 ? onLogout() : setErr(e.message)));
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 20000);   // la décision du médecin apparaît sans recharger la page
-    return () => clearInterval(t);
-  }, []);
-  const state = { pending: "En attente du médecin", validated: "Validé", corrected: "Corrigé par le médecin" };
+  const fail = (e) => (e.status === 401 ? onLogout() : setErr(e.message));
+  const load = () => api("/portal/timeline").then((x) => { setList(x.filter((e) => e.status === "pending").reverse()); setErr(null); }).catch(fail);
+  useEffect(() => { load(); }, [version]);      // relue en même temps que les résultats
+  const withdraw = async (id) => {
+    if (!window.confirm(tr("Retirer cette demande ? Le médecin ne l'examinera pas."))) return;
+    try { await post(`/portal/timeline/${id}/withdraw`); load(); onSent(); } catch (e) { fail(e); }
+  };
   return (
     <div className="card">
       <h3>Demander l'avis du médecin</h3>
       <p className="muted small">1. Envoyez votre image. 2. Le médecin l'examine. 3. Son avis et le compte rendu apparaissent sur cette page.</p>
       <AddImage label="Envoyer au médecin" onAdded={() => { load(); onSent(); }} />
       {err && <p className="error" role="alert">{err}</p>}
-      {list.length > 0 && <ul className="my-imgs">{list.map((e) => <li key={e.id}><span>{dFr(e.exam_date)}, {tr(e.eye)}</span><span className={`state ${e.status}`}>{state[e.status]}</span></li>)}</ul>}
+      {list.length > 0 && <ul className="my-imgs">{list.map((e) => <li key={e.id}><span>{dFr(e.exam_date)}, {tr(e.eye)}</span><span className="state pending">En attente du médecin</span>{e.mine && <button className="link danger" onClick={() => withdraw(e.id)}>Retirer</button>}</li>)}</ul>}
       <p className="muted small">En cas de baisse soudaine de la vue ou de douleur, consultez sans attendre cette réponse.</p>
     </div>
   );
@@ -111,8 +110,9 @@ function Record({ onLogout }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
   const [report, setReport] = useState(null);
+  const [version, setVersion] = useState(0);
   const fail = (e) => (e.status === 401 ? onLogout() : setErr(e.message));
-  const load = () => api("/portal/record").then(setData).catch(fail);
+  const load = () => api("/portal/record").then((d) => { setData(d); setVersion((v) => v + 1); }).catch(fail);
   useEffect(() => {
     load();
     const t = setInterval(load, 20000);
@@ -138,8 +138,7 @@ function Record({ onLogout }) {
         </div>
         <div className="eye"><Retina /></div>
       </header>
-      <Requests onLogout={onLogout} onSent={load} />
-      {waiting > 0 && <p className="notice">{tr("{n} examen(s) en attente de validation par votre médecin.", { n: waiting })}</p>}
+      <Requests onLogout={onLogout} onSent={load} version={version} />
       {next && (
         <div className={`next-visit ${next.state}`}>
           <b>{tr(next.state === "overdue" ? "Contrôle en retard" : "Prochain contrôle")} : {dFr(next.due_date)}</b>
@@ -203,12 +202,12 @@ function MyMeasures({ onLogout }) {
   );
 }
 
-const TABS = [["analyse", "Analyse"], ["record", "Avis du médecin"], ["evolution", "Mon évolution"], ["measures", "Mes mesures"], ["notes", "Notifications"]];
+const TABS = [["record", "Mes résultats"], ["evolution", "Mon évolution"], ["measures", "Mes mesures"], ["notes", "Notifications"]];
 
-export default function PatientSpace({ onContext, onUser }) {
+export default function PatientSpace({ onUser }) {
   const [status, setStatus] = useState(null);
   const [err, setErr] = useState(null);
-  const [tab, setTab] = useState("analyse");
+  const [tab, setTab] = useState("record");
   const [notes, setNotes] = useState(null);      // notifications et rappel de contrôle
   const load = () => api("/portal/status").then((s) => { setStatus(s); onUser?.(s.user?.username ?? null); }).catch(() => setErr("L'espace patient ne répond pas. Relancez l'API."));
   useEffect(() => { load(); }, []);
@@ -221,7 +220,7 @@ export default function PatientSpace({ onContext, onUser }) {
     const t = setInterval(loadNotes, 30000);
     return () => clearInterval(t);
   }, [name]);
-  const logout = async () => { await post("/portal/logout").catch(() => {}); setTab("analyse"); onContext?.(null); load(); };
+  const logout = async () => { await post("/portal/logout").catch(() => {}); setTab("record"); load(); };
   if (err) return <p className="error doc-msg">{err}</p>;
   if (!status) return <Loading />;
   if (!status.user) return <Login onDone={load} register={status.register !== false} />;
@@ -235,10 +234,6 @@ export default function PatientSpace({ onContext, onUser }) {
         <span>{status.user.username} <button className="link" onClick={logout}>Se déconnecter</button></span>
       </div>
       <div className="p-remind screen-only"><Reminder r={notes?.reminder} /></div>
-      {/* l'analyse reste montée pour garder l'image et le résultat ; la déconnexion efface tout */}
-      <div key={status.user.username} style={{ display: tab === "analyse" ? "block" : "none" }}>
-        <Quick onContext={onContext} />
-      </div>
       {tab === "evolution" && <div className="screen-only"><PatientEvolution onLogout={logout} /></div>}
       {tab === "measures" && <div className="screen-only"><MyMeasures onLogout={logout} /></div>}
       {tab === "notes" && notes && <div className="screen-only"><Notifications data={notes} onRead={loadNotes} go={setTab} /></div>}

@@ -28,6 +28,7 @@ api/main.py            API FastAPI (prédiction + explications)                 
 api/admin.py           espace admin : comptes, journal, réglages, sauvegarde et restauration
 api/insight.py         règles lisibles : incertitude, priorité, macula, évolution, facteurs
 api/smart.py           assistant, recherche, alertes, mesures, notifications, bibliothèque
+api/vault.py           chiffrement des sauvegardes (AES-256-GCM)
 api/corpus.py          fiches de l'assistant, avec leurs sources (fr, en, ar)
 src/feedback.py        réentraînement à partir des corrections des médecins
 api/followup.py        prochains contrôles, performance de l'IA face aux médecins
@@ -107,25 +108,28 @@ cd frontend && npm install && npm run dev      # http://localhost:5173
 Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN` (nom du run), sinon celui qui a le meilleur score de validation.
 
 ## Fonctions de l'application
-- **Interface** : rétine animée qui illustre les cinq stades, balayage pendant l'analyse, jauge du score, curseur entre image et carte.
+- **Interface** : rétine animée qui illustre les cinq stades, balayage pendant l'analyse, jauge du score, cartes d'explication.
   Les animations se coupent si le système demande moins de mouvement ; la police est incluse, sans connexion nécessaire.
+- **Validation médicale obligatoire** : le patient envoie une image et suit sa demande ; il ne voit un résultat qu'après la validation ou la correction du médecin.
+- **Archives** : un dossier ou un examen n'est jamais supprimé, il est archivé avec ses images et peut être restauré par le médecin.
 - **Prudence** : décision vérifiée sous 8 orientations, score proche du seuil, image floue ou qui n'est pas un fond d'oeil.
 - **Suivi des contrôles** : date proposée selon le degré validé (ICO 2017), patients en retard, rappel dans l'espace patient.
 - **Performance de l'IA** : sensibilité, spécificité et degré comparés aux décisions des médecins, export CSV sans identité.
 - **Aide à la relecture** : examens classés par priorité avec les raisons, niveau d'incertitude, taches claires et sombres contournées et mesurées,
   doute sur la macula, comparaison avec l'examen précédent.
 - **Données cliniques** : HbA1c, glycémie, tension et durée du diabète dans le temps, réunies avec le degré de l'image.
-- **Alertes** : aggravation, contrôle manqué, degré élevé, HbA1c en hausse. Elles s'affichent dans l'application (ni SMS ni courriel).
+- **Risque de progression** : part des yeux passés au stade proliférant en 5 ans selon le degré, d'après une cohorte publiée (Lee et al., 2017), à lire avec les facteurs cliniques.
+- **Alertes** : aggravation, degré élevé, HbA1c en hausse. Elles s'affichent dans l'application (ni SMS ni courriel).
 - **Recherche en langage naturel** : « patients avec aggravation et sans rendez-vous ». Les critères compris sont toujours affichés.
-- **Assistant à deux modes** : simple pour le patient (son propre résultat seulement), clinique pour le médecin (dossiers et bibliothèque de PDF).
+- **Un seul assistant, adapté au rôle** : simple pour le patient (son propre résultat seulement), clinique pour le médecin (dossiers et bibliothèque de PDF).
   Il affiche les passages retrouvés et leur source. Avec un modèle Ollama local, réglé par l'admin, il les reformule.
 - **Apprentissage des corrections** : export sans identité, puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
 - **Espace patient** : français, anglais ou arabe ; rappels, notifications, fichier d'agenda, mesures, évolution, comptes rendus.
 - **Espace admin** : comptes des médecins et des patients, suivi des examens, version des modèles, notifications, réglages, journal,
-  sauvegarde et restauration. Connexion par nom et mot de passe. Comptes médecin et administrateur séparés : chacun n'ouvre que son espace. Le premier compte créé est administrateur ; il crée ensuite les autres comptes, ou accepte les demandes faites avec « Créer un compte » sur les écrans de connexion médecin et admin ; la réponse s'affiche sur l'écran de connexion du navigateur qui a fait la demande. Seuls des totaux anonymes y figurent.
+  sauvegarde chiffrée par mot de passe et restauration. Il gère l'identité et les accès, jamais les données médicales. Connexion par nom et mot de passe. Comptes médecin et administrateur séparés : chacun n'ouvre que son espace. Le premier compte créé est administrateur ; il crée ensuite les autres comptes, ou accepte les demandes faites avec « Créer un compte » sur les écrans de connexion médecin et admin ; la réponse s'affiche sur l'écran de connexion du navigateur qui a fait la demande. Seuls des totaux anonymes y figurent.
 
-**Limites de ces aides** : ce sont des règles choisies pour le projet, sans validation clinique. Il n'y a pas de probabilité de progression, car le projet
-n'a pas de données de suivi. L'œdème maculaire n'est pas diagnostiqué. La mesure des lésions n'a pas été comparée à des annotations d'experts : elle
+**Limites de ces aides** : ce sont des règles choisies pour le projet, sans validation clinique. Le risque de progression est une moyenne de groupe publiée,
+pas une probabilité personnelle : le projet n'a pas de données de suivi. L'œdème maculaire n'est pas diagnostiqué. La mesure des lésions n'a pas été comparée à des annotations d'experts : elle
 confond parfois des cicatrices de laser avec des lésions et manque les microanévrismes. Les traductions sont à relire.
 
 ## Tests

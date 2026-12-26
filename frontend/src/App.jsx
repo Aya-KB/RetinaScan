@@ -11,7 +11,6 @@ import { LANGS, setLang } from "./lang.js";
 export default function App() {
   const [page, setPage] = useState("patient");
   const [visited, setVisited] = useState({});      // un espace n'est chargé qu'à sa première ouverture
-  const [ctxPatient, setCtxPatient] = useState(null);
   const [ctxDoctor, setCtxDoctor] = useState(null);
   const [users, setUsers] = useState({});          // compte ouvert dans chaque espace : l'assistant repart de zéro quand il change
   const [target, setTarget] = useState(null);      // dossier à ouvrir depuis l'assistant
@@ -45,10 +44,10 @@ export default function App() {
           ))}
         </div>
       </nav>
-      <div className="space" lang={lang} dir={rtl} style={{ display: page === "patient" ? "block" : "none" }}><PatientSpace onContext={setCtxPatient} onUser={user("patient")} /></div>
+      <div className="space" lang={lang} dir={rtl} style={{ display: page === "patient" ? "block" : "none" }}><PatientSpace onUser={user("patient")} /></div>
       {visited.doctor && <div className="space screen-only" style={{ display: page === "doctor" ? "block" : "none" }}><DoctorSpace active={page === "doctor"} onContext={setCtxDoctor} onUser={user("doctor")} target={target} /></div>}
       {visited.admin && <div className="space screen-only" style={{ display: page === "admin" ? "block" : "none" }}><AdminSpace active={page === "admin"} /></div>}
-      {page !== "admin" && <Chatbot key={`${page}-${lang}-${users[page]}`} mode={page} ctx={page === "patient" ? ctxPatient : ctxDoctor} onOpen={(id) => setTarget({ id })} />}
+      {page !== "admin" && <Chatbot key={`${page}-${lang}-${users[page]}`} mode={page} ctx={page === "doctor" ? ctxDoctor : null} onOpen={(id) => setTarget({ id })} />}
     </>
   );
 }

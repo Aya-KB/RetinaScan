@@ -198,7 +198,7 @@ export function NewExamForm({ patient, onCreated }) {
 }
 
 // ------------------------------------------------------------------ évolution et tableau des examens
-export function Evolution({ exams, onPick, picked }) {      // onPick : points cliquables (espace patient)
+export function Evolution({ exams }) {      // onPick : points cliquables (espace patient)
   const [wide, setWide] = useState(window.innerWidth);      // dessin adapté à l'écran : textes lisibles, rien de coupé
   useEffect(() => {
     const on = () => setWide(window.innerWidth);
@@ -226,19 +226,18 @@ export function Evolution({ exams, onPick, picked }) {      // onPick : points c
           <g key={eye}>
             {list.length > 1 && <polyline className="trace" pathLength="1" fill="none" stroke={EYE_COLOR[eye]} strokeWidth="2" points={list.map((p) => `${x(p.t)},${y(p.g)}`).join(" ")} />}
             {list.map((p) => (
-              <circle key={p.e.id} cx={x(p.t)} cy={y(p.g)} r={picked === p.e.id ? 10 : onPick ? 8 : 6} className={onPick ? "pt" : undefined} role={onPick && "button"} tabIndex={onPick && 0}
-                aria-label={onPick && tr("Voir l'examen du {d}", { d: dFr(p.e.exam_date) })} onClick={onPick && (() => onPick(p.e.id))} onKeyDown={onPick && ((k) => k.key === "Enter" && onPick(p.e.id))} stroke={EYE_COLOR[eye]} strokeWidth="2.5" fill={finalOf(p.e).reviewed ? EYE_COLOR[eye] : "#fff"}>
+              <circle key={p.e.id} cx={x(p.t)} cy={y(p.g)} r={6} stroke={EYE_COLOR[eye]} strokeWidth="2.5" fill={finalOf(p.e).reviewed ? EYE_COLOR[eye] : "#fff"}>
                 <title>{`${dFr(p.e.exam_date)} · ${tr(eye)} · ${tr("degré {n}", { n: p.g })} ${tr(finalOf(p.e).reviewed ? "(validé)" : "(IA, non validé)")}`}</title>
               </circle>
             ))}
           </g>
         ))}
-        <text x={L} y={H - 8} fontSize="12" fill="#5a5e7d">{dFr(new Date(t0).toISOString().slice(0, 10))}</text>
-        <text x={W - R} y={H - 8} fontSize="12" fill="#5a5e7d" textAnchor="end">{t1 === t0 ? "" : dFr(new Date(t1).toISOString().slice(0, 10))}</text>
+        <text x={L} y={H - 8} fontSize="12" fill="#5a5e7d">{dFr(pts.find((p) => p.t === t0).e.exam_date)}</text>
+        <text x={W - R} y={H - 8} fontSize="12" fill="#5a5e7d" textAnchor="end">{t1 === t0 ? "" : dFr(pts.find((p) => p.t === t1).e.exam_date)}</text>
       </svg>
       <p className="muted small">
         {Object.keys(groups).map((eye) => <span key={eye} className="leg"><i style={{ background: EYE_COLOR[eye] }} />{eye}</span>)}
-        Point plein : résultat validé par un médecin ; point creux : résultat de l'IA non validé.
+        {pts.some((p) => !finalOf(p.e).reviewed) && "Point plein : résultat validé par un médecin ; point creux : résultat de l'IA non validé."}
       </p>
     </div>
   );

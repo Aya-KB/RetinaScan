@@ -33,9 +33,10 @@ def test_doctor_life_cycle(admin):
     assert d.post("/api/auth/password", json=dict(current="faux", new="nouveaumotdepasse")).status_code == 400
     assert d.post("/api/auth/password", json=dict(current=login["password"], new="nouveaumotdepasse")).status_code == 200
     assert d.get("/api/patients").status_code == 200
-    for url in ("overview", "doctors", "accounts", "journal", "backup"):     # un médecin n'est pas administrateur
+    for url in ("overview", "doctors", "accounts", "journal"):     # un médecin n'est pas administrateur
         assert d.get(f"/api/admin/{url}").status_code == 401
         assert other().get(f"/api/admin/{url}").status_code == 401
+    assert d.post("/api/admin/backup", json=dict(password="motdepasse-long")).status_code == 401
     assert d.patch(f"/api/admin/doctors/{did}", json=dict(name="Pirate")).status_code == 401
     admin.patch(f"/api/admin/doctors/{did}", json=dict(active=False))
     assert d.get("/api/patients").status_code == 401                        # session fermée tout de suite
@@ -61,6 +62,7 @@ def test_doctor_and_admin_are_separate(admin):
     assert c.get("/api/auth/status").json()["user"] is None and c.get("/api/auth/status?space=admin").json()["user"]["name"] == "Admin Test"
     new = c.post("/api/admin/patients", json=dict(code="ADMIN-2")).json()     # il crée un accès sans ouvrir le dossier
     assert new["username"] == "ADMIN-2" and new["password"]
+    assert c.post("/api/admin/patients", json=dict(code="ADMIN-3", diabetes="Type 2")).status_code == 422      # ni saisir une donnée médicale
     assert c.post("/api/auth/login", json=doc).status_code == 200 and c.get("/api/patients").status_code == 200
     c.post("/api/auth/logout")
     assert c.get("/api/patients").status_code == 401 and c.get("/api/admin/overview").status_code == 200
@@ -119,17 +121,22 @@ def test_accounts_journal_overview(admin):
     password = admin.post(f"/api/patients/{pid}/access").json()["password"]
     assert row()["username"] == "ADMIN-1" and row()["must_change"]
     before = admin.get("/api/admin/overview").json()
-    admin.delete(f"/api/patients/{pid}")
+    admin.post(f"/api/patients/{pid}/archive")
     after = admin.get("/api/admin/overview").json()
     assert (after["patients"], after["accounts"]) == (before["patients"] - 1, before["accounts"] - 1) and len(after["days"]) == 14
     lines = admin.get("/api/admin/journal").json()
-    assert lines[0]["action"] == "Patient supprimé" and "ADMIN-1" in lines[0]["detail"]
+    assert lines[0]["action"] == "Dossier archivé" and "ADMIN-1" in lines[0]["detail"]
     assert password not in str(lines)
 
 
 def test_backup(admin, tmp_path):
-    r = admin.get("/api/admin/backup")
-    z = zipfile.ZipFile(io.BytesIO(r.content))
+    from api import vault
+    assert admin.post("/api/admin/backup", json=dict(password="court")).status_code == 422
+    raw = admin.post("/api/admin/backup", json=dict(password="motdepasse-long")).content
+    assert raw.startswith(vault.MAGIC) and b"SQLite" not in raw and b"clinic.db" not in raw
+    out = io.BytesIO()
+    vault.decrypt(io.BytesIO(raw), out, "motdepasse-long")
+    z = zipfile.ZipFile(out)
     assert z.testzip() is None
     z.extract("clinic.db", tmp_path)
     con = sqlite3.connect(tmp_path / "clinic.db")
@@ -139,13 +146,34 @@ def test_backup(admin, tmp_path):
     assert admin.get("/api/admin/overview").status_code == 200               # la vraie base garde ses sessions
 
 
+@pytest.mark.parametrize("size", (0, 1, 2 ** 20 - 1, 2 ** 20, 2 ** 20 + 1, 3 * 2 ** 20))
+def test_encryption(size):
+    """Aller-retour à toutes les tailles limites ; fichier modifié, coupé, réordonné ou mauvais mot de passe : refusé."""
+    from api import vault
+    data, enc = os.urandom(size), io.BytesIO()
+    vault.encrypt(io.BytesIO(data), enc, "bon mot de passe")
+    raw, out = enc.getvalue(), io.BytesIO()
+    vault.decrypt(io.BytesIO(raw), out, "bon mot de passe")
+    assert out.getvalue() == data
+    head, block = len(vault.MAGIC) + 23, vault.BLOCK + vault.TAG
+    bad = [(raw, "autre"), (raw[:-1] + bytes([raw[-1] ^ 1]), "bon mot de passe"), (raw[:-1], "bon mot de passe"), (raw[:20], "bon mot de passe")]
+    if size > 2 * vault.BLOCK:
+        bad += [(raw[:head + 2 * block], "bon mot de passe"),                # dernier bloc retiré
+                (raw[:head] + raw[head + block:head + 2 * block] + raw[head:head + block] + raw[head + 2 * block:], "bon mot de passe")]
+    for r, p in bad:
+        with pytest.raises(vault.BadBackup):
+            vault.decrypt(io.BytesIO(r), io.BytesIO(), p)
+
+
 def test_old_database_is_upgraded(tmp_path):
     """Une base créée avant l'espace admin garde ses comptes, actifs."""
     con = sqlite3.connect(tmp_path / "clinic.db")
     con.executescript("""CREATE TABLE doctors(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
       salt BLOB NOT NULL, pw_hash TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+      CREATE TABLE patients(id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT, birth_year INTEGER, diabetes TEXT, created_by INTEGER, created_at TEXT NOT NULL);
+      INSERT INTO patients(code, created_at) VALUES ('VIEUX', '2026-01-01');
       INSERT INTO doctors VALUES (1, 'ancien', 'Dr Ancien', x'00', 'x', 1, '2026-01-01');""")
     con.close()
-    code = "import api.clinic as k\nwith k.db() as c: \n r = c.execute('SELECT * FROM doctors').fetchone()\n print(r['username'], r['active'], r['must_change'], len(k._by_name(c, 'Dr Ancien')))"
+    code = "import api.clinic as k\nwith k.db() as c: \n r = c.execute('SELECT * FROM doctors').fetchone()\n print(r['username'], r['active'], r['must_change'], len(k._by_name(c, 'Dr Ancien')), c.execute('SELECT COUNT(*) FROM live_patients').fetchone()[0])"
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=dict(os.environ, PFA_CLINIC_DIR=str(tmp_path)))
-    assert r.stdout.strip() == "ancien 1 0 1", r.stderr
+    assert r.stdout.strip() == "ancien 1 0 1 1", r.stderr

@@ -1,10 +1,9 @@
 """Espace patient : chaque patient a son compte et sa session, et ne voit que SON dossier.
-L'accès est créé par le médecin. Seuls les examens validés ou corrigés sont visibles (jamais un résultat d'IA non vérifié,
-ni les commentaires internes)."""
+L'accès est créé par le médecin. Seuls les examens validés ou corrigés par un médecin sont visibles : tant
+qu'un examen est en attente, aucun résultat de l'IA ne lui est envoyé, seulement la date, l'œil et l'état de la demande."""
 import hashlib
 import hmac
 import secrets
-import shutil
 import sqlite3
 import time
 
@@ -13,7 +12,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from api.followup import patient_followup
-from api.clinic import FAILS, FILES, _exam_brief, _hash, create_exam, current_doctor, db, log, now, schema, settings
+from api.clinic import FAILS, FILES, _hash, create_exam, current_doctor, db, log, now, schema, settings
 
 router = APIRouter(prefix="/api")
 COOKIE = "pfa_patient"
@@ -43,7 +42,7 @@ def current_patient(request: Request):
     if token:
         with db() as c:
             row = c.execute("SELECT a.* FROM patient_sessions s JOIN patient_accounts a ON a.patient_id = s.patient_id "
-                            "WHERE s.token_hash = ? AND s.expires_at > ? AND a.active = 1", (_digest(token), time.time())).fetchone()
+                            "JOIN live_patients p ON p.id = a.patient_id WHERE s.token_hash = ? AND s.expires_at > ? AND a.active = 1", (_digest(token), time.time())).fetchone()
     if row is None:
         raise HTTPException(401, "Connexion requise.")
     return row
@@ -68,7 +67,7 @@ def create_access(pid: int, doc=Depends(current_doctor)):
     """Crée ou réinitialise l'accès. Le mot de passe provisoire n'est renvoyé qu'une fois."""
     password, salt = secrets.token_urlsafe(8), secrets.token_bytes(16)
     with db() as c:
-        p = c.execute("SELECT code FROM patients WHERE id = ?", (pid,)).fetchone()
+        p = c.execute("SELECT code FROM live_patients WHERE id = ?", (pid,)).fetchone()
         if p is None:
             raise HTTPException(404, "Patient introuvable.")
         c.execute("DELETE FROM patient_accounts WHERE patient_id = ?", (pid,))      # ferme aussi ses sessions
@@ -141,6 +140,8 @@ def login(body: Login, response: Response):
         FAILS.pop(key, None)
         if not a["active"]:
             raise HTTPException(403, "Ce compte est désactivé. Contactez votre médecin.")
+        if c.execute("SELECT 1 FROM live_patients WHERE id = ?", (a["patient_id"],)).fetchone() is None:
+            raise HTTPException(403, "Votre dossier est archivé. Contactez votre médecin.")
         log(c, a["username"], "Connexion patient")
         _open(response, c, a["patient_id"])
     return dict(ok=True)
@@ -183,15 +184,15 @@ def change_password(body: Change, response: Response, a=Depends(current_patient)
 @router.get("/portal/record")
 def record(a=Depends(ready_patient)):
     with db() as c:
-        p = c.execute("SELECT code, name, birth_year, diabetes, diabetes_since FROM patients WHERE id = ?", (a["patient_id"],)).fetchone()
+        p = c.execute("SELECT code, name, birth_year, diabetes, diabetes_since FROM live_patients WHERE id = ?", (a["patient_id"],)).fetchone()
         exams = c.execute("SELECT e.id, e.exam_date, e.eye, e.status, e.final_detected, e.final_grade, e.reviewed_at, d.name AS reviewed_by "
-                          "FROM exams e LEFT JOIN doctors d ON d.id = e.reviewed_by WHERE e.patient_id = ? "
+                          "FROM live_exams e LEFT JOIN doctors d ON d.id = e.reviewed_by WHERE e.patient_id = ? "
                           "ORDER BY e.exam_date DESC, e.id DESC", (a["patient_id"],)).fetchall()
     with db() as c:      # messages du médecin : commentaire de validation et commentaires de l'examen
         notes = c.execute("SELECT m.exam_id, m.text, m.created_at, d.name AS doctor FROM ("
                           "SELECT exam_id, doctor_id, comment AS text, created_at FROM reviews WHERE comment != '' "
                           "UNION ALL SELECT exam_id, doctor_id, text, created_at FROM comments) m "
-                          "JOIN doctors d ON d.id = m.doctor_id JOIN exams e ON e.id = m.exam_id "
+                          "JOIN doctors d ON d.id = m.doctor_id JOIN live_exams e ON e.id = m.exam_id "
                           "WHERE e.patient_id = ? AND e.status != 'pending' ORDER BY m.created_at", (a["patient_id"],)).fetchall()
     exams = [dict(e, messages=[dict(n) for n in notes if n["exam_id"] == e["id"]]) for e in exams]
     return dict(patient=dict(p), clinic=settings()["clinic_name"], followup=patient_followup(a["patient_id"]), waiting=sum(e["status"] == "pending" for e in exams),
@@ -201,20 +202,24 @@ def record(a=Depends(ready_patient)):
 @router.get("/portal/exams/{eid}/image")
 def image(eid: int, a=Depends(ready_patient)):
     with db() as c:
-        ok = c.execute("SELECT 1 FROM exams WHERE id = ? AND patient_id = ? AND status != 'pending'", (eid, a["patient_id"])).fetchone()
+        ok = c.execute("SELECT 1 FROM live_exams WHERE id = ? AND patient_id = ? AND status != 'pending'", (eid, a["patient_id"])).fetchone()
     found = list((FILES / str(eid)).glob("original.*")) if ok else []
     if not found:
         raise HTTPException(404, "Image introuvable.")
     return FileResponse(found[0], headers={"Cache-Control": "no-store"})
 
 
-# ------------------------------------------------------------------ suivi personnel : le patient ajoute et compare ses images
-# Ces résultats viennent de l'IA tant qu'aucun médecin ne les a validés : l'interface le signale toujours.
+# ------------------------------------------------------------------ demandes du patient : envoyer une image, suivre son état, la retirer
 @router.get("/portal/timeline")
 def timeline(a=Depends(ready_patient)):
     with db() as c:
-        rows = c.execute("SELECT * FROM exams WHERE patient_id = ? ORDER BY exam_date, id", (a["patient_id"],)).fetchall()
-    return [dict(_exam_brief(r), mine=r["created_by"] is None) for r in rows]
+        rows = c.execute("SELECT * FROM live_exams WHERE patient_id = ? ORDER BY exam_date, id", (a["patient_id"],)).fetchall()
+    out = []
+    for r in rows:
+        done = r["status"] != "pending"            # avant l'avis du médecin : aucun résultat, même estimé
+        out.append(dict(id=r["id"], eye=r["eye"], exam_date=r["exam_date"], status=r["status"], mine=r["created_by"] is None,
+                        final_detected=bool(r["final_detected"]) if done else None, final_grade=r["final_grade"] if done else None))
+    return out
 
 
 @router.post("/portal/timeline")
@@ -226,20 +231,19 @@ async def add_exam(file: UploadFile = File(...), eye: str = Form("Non précisé"
 @router.get("/portal/timeline/{eid}/image")
 def timeline_image(eid: int, a=Depends(ready_patient)):
     with db() as c:
-        ok = c.execute("SELECT 1 FROM exams WHERE id = ? AND patient_id = ?", (eid, a["patient_id"])).fetchone()
+        ok = c.execute("SELECT 1 FROM live_exams WHERE id = ? AND patient_id = ?", (eid, a["patient_id"])).fetchone()
     found = list((FILES / str(eid)).glob("original.*")) if ok else []
     if not found:
         raise HTTPException(404, "Image introuvable.")
     return FileResponse(found[0], headers={"Cache-Control": "no-store"})
 
 
-@router.delete("/portal/timeline/{eid}")
-def delete_exam(eid: int, a=Depends(ready_patient)):
-    """Le patient ne supprime que ses propres ajouts, et pas après la validation d'un médecin."""
+@router.post("/portal/timeline/{eid}/withdraw")
+def withdraw_exam(eid: int, a=Depends(ready_patient)):
+    """Le patient retire une image qu'il a envoyée, tant que le médecin n'a pas répondu. Elle est archivée, pas supprimée."""
     with db() as c:
-        done = c.execute("DELETE FROM exams WHERE id = ? AND patient_id = ? AND created_by IS NULL AND status = 'pending'",
-                         (eid, a["patient_id"])).rowcount
+        done = c.execute("UPDATE exams SET archived_at = ?, archived_by = 'Patient' WHERE id = ? AND patient_id = ? AND created_by IS NULL "
+                         "AND status = 'pending' AND archived_at IS NULL", (now(), eid, a["patient_id"])).rowcount
     if not done:
         raise HTTPException(404, "Examen introuvable ou déjà validé.")
-    shutil.rmtree(FILES / str(eid), ignore_errors=True)
     return dict(ok=True)

@@ -59,6 +59,9 @@ CREATE TABLE IF NOT EXISTS measures(id INTEGER PRIMARY KEY, patient_id INTEGER N
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY, patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
   kind TEXT NOT NULL, detail TEXT, created_at TEXT NOT NULL, read_at TEXT);
 CREATE TABLE IF NOT EXISTS alert_acks(key TEXT PRIMARY KEY, doctor TEXT NOT NULL, at TEXT NOT NULL);
+-- un dossier n'est jamais supprimé, il est archivé : toute l'application lit ces vues, sauf l'écran des archives
+CREATE VIEW IF NOT EXISTS live_patients AS SELECT * FROM patients WHERE archived_at IS NULL;
+CREATE VIEW IF NOT EXISTS live_exams AS SELECT * FROM exams WHERE archived_at IS NULL AND patient_id IN (SELECT id FROM live_patients);
 """
 
 
@@ -94,7 +97,9 @@ def apply_schemas(items=None):
 
 
 schema(SCHEMA, (("doctors", "active", "INTEGER NOT NULL DEFAULT 1"), ("doctors", "must_change", "INTEGER NOT NULL DEFAULT 0"),
-                ("doctors", "last_login", "TEXT"), ("doctors", "pending", "INTEGER NOT NULL DEFAULT 0"), ("patients", "diabetes_since", "INTEGER"), ("journal", "alert", "INTEGER NOT NULL DEFAULT 0")))
+                ("doctors", "last_login", "TEXT"), ("doctors", "pending", "INTEGER NOT NULL DEFAULT 0"), ("patients", "diabetes_since", "INTEGER"),
+                ("patients", "archived_at", "TEXT"), ("patients", "archived_by", "TEXT"), ("exams", "archived_at", "TEXT"), ("exams", "archived_by", "TEXT"),
+                ("journal", "alert", "INTEGER NOT NULL DEFAULT 0")))
 
 
 def now():
@@ -353,11 +358,11 @@ def _exam_brief(r):
 def list_patients(doc=Depends(current_doctor)):
     with db() as c:
         rows = c.execute("""SELECT p.*, COUNT(e.id) AS exams_count, COALESCE(SUM(e.status = 'pending'), 0) AS pending
-                            FROM patients p LEFT JOIN exams e ON e.patient_id = p.id GROUP BY p.id ORDER BY p.code""").fetchall()
+                            FROM live_patients p LEFT JOIN live_exams e ON e.patient_id = p.id GROUP BY p.id ORDER BY p.code""").fetchall()
         out = []
         for r in rows:
             d = dict(r)
-            last = c.execute("SELECT * FROM exams WHERE patient_id = ? ORDER BY exam_date DESC, id DESC LIMIT 1", (r["id"],)).fetchone()
+            last = c.execute("SELECT * FROM live_exams WHERE patient_id = ? ORDER BY exam_date DESC, id DESC LIMIT 1", (r["id"],)).fetchone()
             d["last"] = _exam_brief(last) if last else None
             out.append(d)
     return out
@@ -370,32 +375,72 @@ def create_patient(body: PatientIn, doc=Depends(current_doctor)):
             cur = c.execute("INSERT INTO patients(code, name, birth_year, diabetes, diabetes_since, created_by, created_at) VALUES (?,?,?,?,?,?,?)",
                             (body.code.strip(), body.name or None, body.birth_year, body.diabetes or None, body.diabetes_since, doc["id"], now()))
         except sqlite3.IntegrityError:
-            raise HTTPException(409, "Un patient porte déjà cet identifiant.")
-        return dict(c.execute("SELECT * FROM patients WHERE id = ?", (cur.lastrowid,)).fetchone())
+            raise HTTPException(409, "Un patient porte déjà cet identifiant (vérifiez aussi les archives).")
+        return dict(c.execute("SELECT * FROM live_patients WHERE id = ?", (cur.lastrowid,)).fetchone())
 
 
 @router.get("/patients/{pid}")
 def get_patient(pid: int, doc=Depends(current_doctor)):
     with db() as c:
-        p = c.execute("SELECT * FROM patients WHERE id = ?", (pid,)).fetchone()
+        p = c.execute("SELECT * FROM live_patients WHERE id = ?", (pid,)).fetchone()
         if p is None:
             raise HTTPException(404, "Patient introuvable.")
-        exams = c.execute("SELECT * FROM exams WHERE patient_id = ? ORDER BY exam_date, id", (pid,)).fetchall()
+        exams = c.execute("SELECT * FROM live_exams WHERE patient_id = ? ORDER BY exam_date, id", (pid,)).fetchall()
     return dict(patient=dict(p), exams=[_exam_brief(e) for e in exams])
 
 
-@router.delete("/patients/{pid}")
-def delete_patient(pid: int, doc=Depends(current_doctor)):
+# ----------------------------------------------------------------------------- archives : rien n'est supprimé
+@router.get("/archives")
+def archives(doc=Depends(current_doctor)):
     with db() as c:
-        ids = [r["id"] for r in c.execute("SELECT id FROM exams WHERE patient_id = ?", (pid,)).fetchall()]
-        p = c.execute("SELECT code FROM patients WHERE id = ?", (pid,)).fetchone()
+        p = c.execute("SELECT p.id, p.code, p.name, p.archived_at, p.archived_by, (SELECT COUNT(*) FROM exams e WHERE e.patient_id = p.id) AS exams_count "
+                      "FROM patients p WHERE p.archived_at IS NOT NULL ORDER BY p.archived_at DESC, p.id DESC").fetchall()
+        e = c.execute("SELECT e.id, e.exam_date, e.eye, e.archived_at, e.archived_by, p.code, p.name FROM exams e JOIN live_patients p ON p.id = e.patient_id "
+                      "WHERE e.archived_at IS NOT NULL ORDER BY e.archived_at DESC, e.id DESC").fetchall()
+    return dict(patients=[dict(x) for x in p], exams=[dict(x) for x in e])
+
+
+@router.post("/patients/{pid}/archive")
+def archive_patient(pid: int, doc=Depends(current_doctor)):
+    """Le dossier quitte les listes et l'accès du patient est suspendu ; données et images sont conservées."""
+    with db() as c:
+        p = c.execute("SELECT code FROM live_patients WHERE id = ?", (pid,)).fetchone()
         if p is None:
             raise HTTPException(404, "Patient introuvable.")
-        c.execute("DELETE FROM patients WHERE id = ?", (pid,))
-        log(c, doc["name"], "Patient supprimé", f"{p['code']}, {len(ids)} examen(s)")
-    for i in ids:
-        shutil.rmtree(FILES / str(i), ignore_errors=True)
-    return dict(ok=True, exams_deleted=len(ids))
+        c.execute("UPDATE patients SET archived_at = ?, archived_by = ? WHERE id = ?", (now(), doc["name"], pid))
+        c.execute("DELETE FROM patient_sessions WHERE patient_id = ?", (pid,))
+        log(c, doc["name"], "Dossier archivé", p["code"])
+    return dict(ok=True)
+
+
+@router.post("/patients/{pid}/restore")
+def restore_patient(pid: int, doc=Depends(current_doctor)):
+    with db() as c:
+        p = c.execute("SELECT code FROM patients WHERE id = ? AND archived_at IS NOT NULL", (pid,)).fetchone()
+        if p is None:
+            raise HTTPException(404, "Dossier archivé introuvable.")
+        c.execute("UPDATE patients SET archived_at = NULL, archived_by = NULL WHERE id = ?", (pid,))
+        log(c, doc["name"], "Dossier restauré", p["code"])
+    return dict(ok=True)
+
+
+@router.post("/exams/{eid}/archive")
+def archive_exam(eid: int, doc=Depends(current_doctor)):
+    with db() as c:
+        if c.execute("SELECT 1 FROM live_exams WHERE id = ?", (eid,)).fetchone() is None:
+            raise HTTPException(404, "Examen introuvable.")
+        c.execute("UPDATE exams SET archived_at = ?, archived_by = ? WHERE id = ?", (now(), doc["name"], eid))
+        log(c, doc["name"], "Examen archivé", f"Examen n° {eid}")
+    return dict(ok=True)
+
+
+@router.post("/exams/{eid}/restore")
+def restore_exam(eid: int, doc=Depends(current_doctor)):
+    with db() as c:
+        if c.execute("UPDATE exams SET archived_at = NULL, archived_by = NULL WHERE id = ? AND archived_at IS NOT NULL", (eid,)).rowcount == 0:
+            raise HTTPException(404, "Examen archivé introuvable.")
+        log(c, doc["name"], "Examen restauré", f"Examen n° {eid}")
+    return dict(ok=True)
 
 
 # ----------------------------------------------------------------------------- examens
@@ -437,16 +482,10 @@ def compute_lesions(img_rgb):
     return info
 
 
-@router.post("/lesions")
-async def lesions_public(file: UploadFile = File(...)):
-    """Analyse rapide (sans stockage) : zones d'attention et candidats pour la page de démonstration."""
-    return compute_lesions((await read_image(file))[1])
-
-
 def exam_insight(c, e):
     """Incertitude, priorité, évolution et macula d'un examen."""
     ai, info = json.loads(e["ai_json"]), json.loads(e["lesions_json"] or "null")
-    rows = c.execute("SELECT * FROM exams WHERE patient_id = ? AND eye = ? AND (exam_date < ? OR (exam_date = ? AND id <= ?)) ORDER BY exam_date, id",
+    rows = c.execute("SELECT * FROM live_exams WHERE patient_id = ? AND eye = ? AND (exam_date < ? OR (exam_date = ? AND id <= ?)) ORDER BY exam_date, id",
                      (e["patient_id"], e["eye"], e["exam_date"], e["exam_date"], e["id"])).fetchall()
     prog = next((p for p in insight.progression(rows) if p["new_id"] == e["id"]), None)
     h = c.execute("SELECT hba1c FROM measures WHERE patient_id = ? AND hba1c IS NOT NULL ORDER BY day DESC, id DESC LIMIT 1", (e["patient_id"],)).fetchone()
@@ -455,10 +494,10 @@ def exam_insight(c, e):
 
 
 def _exam_full(c, eid: int):
-    e = c.execute("SELECT * FROM exams WHERE id = ?", (eid,)).fetchone()
+    e = c.execute("SELECT * FROM live_exams WHERE id = ?", (eid,)).fetchone()
     if e is None:
         raise HTTPException(404, "Examen introuvable.")
-    p = c.execute("SELECT * FROM patients WHERE id = ?", (e["patient_id"],)).fetchone()
+    p = c.execute("SELECT * FROM live_patients WHERE id = ?", (e["patient_id"],)).fetchone()
     comments = c.execute("SELECT m.id, m.text, m.created_at, d.name AS doctor FROM comments m JOIN doctors d ON d.id = m.doctor_id "
                          "WHERE m.exam_id = ? ORDER BY m.id", (eid,)).fetchall()
     reviews = c.execute("SELECT r.id, r.action, r.final_detected, r.final_grade, r.comment, r.created_at, d.name AS doctor FROM reviews r "
@@ -479,7 +518,7 @@ async def create_exam(pid: int, file: UploadFile = File(...), eye: str = Form("N
         raise HTTPException(400, "Œil invalide.")
     exam_date = _valid_date(exam_date)
     with db() as c:
-        if c.execute("SELECT 1 FROM patients WHERE id = ?", (pid,)).fetchone() is None:
+        if c.execute("SELECT 1 FROM live_patients WHERE id = ?", (pid,)).fetchone() is None:
             raise HTTPException(404, "Patient introuvable.")
     raw, img = await read_image(file)
     await file.seek(0)
@@ -520,7 +559,7 @@ async def create_exam(pid: int, file: UploadFile = File(...), eye: str = Form("N
 def list_exams(doc=Depends(current_doctor)):
     """Tous les examens (le plus récent d'abord), avec le patient : tableau de bord, validation, comptes rendus."""
     with db() as c:
-        rows = c.execute("SELECT e.*, p.code AS p_code, p.name AS p_name FROM exams e JOIN patients p ON p.id = e.patient_id "
+        rows = c.execute("SELECT e.*, p.code AS p_code, p.name AS p_name FROM live_exams e JOIN live_patients p ON p.id = e.patient_id "
                          "ORDER BY e.exam_date DESC, e.id DESC").fetchall()
         out = []
         for r in rows:
@@ -540,19 +579,11 @@ def exam_image(eid: int, kind: str, doc=Depends(current_doctor)):
     if kind not in ("raw", "original", "gradcam", "occlusion"):
         raise HTTPException(404, "Image inconnue.")
     found = list((FILES / str(eid)).glob(f"{kind}.*"))
-    if not found:
+    with db() as c:
+        live = c.execute("SELECT 1 FROM live_exams WHERE id = ?", (eid,)).fetchone()
+    if not found or not live:
         raise HTTPException(404, "Image introuvable.")
     return FileResponse(found[0], headers={"Cache-Control": "private, max-age=3600"})
-
-
-@router.delete("/exams/{eid}")
-def delete_exam(eid: int, doc=Depends(current_doctor)):
-    with db() as c:
-        if c.execute("DELETE FROM exams WHERE id = ?", (eid,)).rowcount == 0:
-            raise HTTPException(404, "Examen introuvable.")
-        log(c, doc["name"], "Examen supprimé", f"Examen n° {eid}")
-    shutil.rmtree(FILES / str(eid), ignore_errors=True)
-    return dict(ok=True)
 
 
 # ----------------------------------------------------------------------------- validation et commentaires
@@ -570,7 +601,7 @@ class CommentIn(BaseModel):
 @router.post("/exams/{eid}/review")
 def review_exam(eid: int, body: ReviewIn, doc=Depends(current_doctor)):
     with db() as c:
-        e = c.execute("SELECT * FROM exams WHERE id = ?", (eid,)).fetchone()
+        e = c.execute("SELECT * FROM live_exams WHERE id = ?", (eid,)).fetchone()
         if e is None:
             raise HTTPException(404, "Examen introuvable.")
         same = bool(e["ai_detected"]) == body.final_detected and e["ai_grade"] == body.final_grade
@@ -597,7 +628,7 @@ def review_exam(eid: int, body: ReviewIn, doc=Depends(current_doctor)):
 @router.post("/exams/{eid}/comments")
 def add_comment(eid: int, body: CommentIn, doc=Depends(current_doctor)):
     with db() as c:
-        e = c.execute("SELECT patient_id, status, exam_date FROM exams WHERE id = ?", (eid,)).fetchone()
+        e = c.execute("SELECT patient_id, status, exam_date FROM live_exams WHERE id = ?", (eid,)).fetchone()
         if e is None:
             raise HTTPException(404, "Examen introuvable.")
         if e["status"] != "pending":              # avant la validation, le patient ne voit pas encore les commentaires

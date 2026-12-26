@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 
 import cv2
 import torch
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -20,6 +20,7 @@ from src.metrics import apply_temperature
 from src.model import target_layer
 from src.quality import quality
 from src.utils import get_device, load_run
+from api.clinic import current_doctor, router as clinic_router
 
 
 
@@ -81,7 +82,8 @@ def health():
 
 
 @app.post("/api/predict")
-async def predict_image(file: UploadFile = File(...)):
+async def predict_image(file: UploadFile = File(...), doc=Depends(current_doctor)):
+    """Résultat brut de l'IA, sans enregistrement : réservé aux médecins, un patient ne reçoit que des avis validés."""
     if "binary" not in MODELS:
         raise HTTPException(503, "Aucun modèle binaire trouvé : entraînez d'abord un modèle (voir README).")
     _, img = await read_image(file)
@@ -149,7 +151,6 @@ def threshold_info():
 
 
 # Espace médecin (comptes, patients, examens, validation, commentaires, localisation)
-from api.clinic import router as clinic_router
 app.include_router(clinic_router)
 
 

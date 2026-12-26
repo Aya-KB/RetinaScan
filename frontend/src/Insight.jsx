@@ -50,6 +50,23 @@ export function LesionTable({ stats }) {
   );
 }
 
+// Risque de progression : chiffres publiés pour un groupe, jamais présentés comme une probabilité personnelle
+function Prognosis({ p }) {
+  if (!p) return null;
+  return (
+    <div className="card">
+      <h3>Risque de progression</h3>
+      <p>{p.percent == null ? <>{p.eye} : degré {p.grade}, <b>stade proliférant déjà atteint</b>.</>
+        : <>{p.eye} : degré {p.grade}, {p.name}. Dans l'étude, <b>{num(p.percent.toFixed(1))} %</b> des yeux partis de ce degré sont passés au stade proliférant en 5 ans.</>}
+        {!p.reviewed && " Le degré vient de l'IA et n'est pas encore validé."}</p>
+      <ul className="risk" aria-label="Passage au stade proliférant en 5 ans, selon le degré de départ">
+        {p.scale.map((s) => <li key={s.grade} className={s.grade === p.grade ? "on" : ""}><span>Degré {s.grade}</span><i style={{ width: `${s.percent}%` }} /><b>{num(s.percent.toFixed(1))} %</b></li>)}
+      </ul>
+      <p className="muted small">Moyenne observée sur 50 254 yeux suivis dans 19 hôpitaux britanniques, pas une probabilité pour ce patient. À lire avec les facteurs ci-dessous. Source : <a href={p.source.url} target="_blank" rel="noreferrer">{p.source.name}</a>.</p>
+    </div>
+  );
+}
+
 // Dossier du patient : image + données cliniques réunies
 export function ClinicalCard({ pid, version, fail }) {
   const [d, setD] = useState(null);
@@ -61,6 +78,7 @@ export function ClinicalCard({ pid, version, fail }) {
   const save = async (e) => { e.preventDefault(); try { show(await api(`/patients/${pid}/clinical`, json("PUT", { diabetes_since: since ? Number(since) : null }))); } catch (x) { fail(x); } };
   return (
     <>
+      <Prognosis p={d.prognosis} />
       <div className="card">
         <div className="sec-row"><h3>Facteurs de progression</h3>{f.level && <span className="st-badge" style={{ "--s": f.present >= 3 ? "#b3342a" : f.present ? "#d9962b" : "#2e8b6a" }}>{f.level}</span>}</div>
         <p>{f.level ? `${f.present} facteur(s) présent(s) sur ${f.known} renseigné(s).` : `Seulement ${f.known} facteur(s) renseigné(s) sur ${f.total} : complétez les données pour obtenir une synthèse.`}</p>
@@ -70,7 +88,7 @@ export function ClinicalCard({ pid, version, fail }) {
             <tbody>{f.rows.map((r) => { const [color, label] = state(r); return <tr key={r.key}><td>{r.label}</td><td>{r.value || "–"}{r.date && <small>{dFr(r.date)}</small>}</td><td><span className="st-badge" style={{ "--s": color }}>{label}</span></td><td className="why">{r.why}</td></tr>; })}</tbody>
           </table>
         </div>
-        <p className="muted small">Cette synthèse réunit l'image et les données cliniques et compte les facteurs connus. Ce n'est pas une probabilité : prédire un risque demande des données de suivi que le projet n'a pas.</p>
+        <p className="muted small">Cette synthèse réunit l'image et les données cliniques et compte les facteurs connus. Ce n'est pas une probabilité personnelle : la calculer demande des données de suivi que le projet n'a pas.</p>
       </div>
       <div className="card">
         <h3>Mesures cliniques</h3>
@@ -90,7 +108,7 @@ export function Alerts({ list, onChange, onExam, onRecord, fail }) {
   const ack = async (a) => { try { onChange(await api("/alerts/ack", json("POST", { key: a.key }))); } catch (e) { fail(e); } };
   return (
     <>
-      <div className="phead"><div><h2>Alertes</h2><p className="muted">Aggravations, contrôles manqués et résultats à voir en premier, recalculés à chaque visite.</p></div></div>
+      <div className="phead"><div><h2>Alertes</h2><p className="muted">Aggravations et résultats à voir en premier, recalculés à chaque visite. Les contrôles en retard sont dans « Suivi des contrôles ».</p></div></div>
       {!list.length ? <p className="empty-state">Aucune alerte à traiter.</p> : (
         <ul className="alerts">
           {list.map((a) => (

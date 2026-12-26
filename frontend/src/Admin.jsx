@@ -277,11 +277,14 @@ function System({ fail, onRestored }) {
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState(null);
   const [word, setWord] = useState("");
+  const [key, setKey] = useState({ a: "", b: "" });      // mot de passe de la sauvegarde, jamais enregistré
+  const [open, setOpen] = useState("");                  // mot de passe pour restaurer
   const [err, setErr] = useState(null);
+  const [bad, setBad] = useState(null);
   const input = useRef(null);
   const restore = async (e) => {
     e.preventDefault(); setErr(null); setBusy(true);
-    const body = new FormData(); body.append("file", file);
+    const body = new FormData(); body.append("file", file); body.append("password", open);
     try {
       const r = await api("/admin/restore", { method: "POST", body });
       window.alert(`Sauvegarde restaurée. L'état précédent est gardé dans outputs/clinic/${r.aside}. Reconnectez-vous.`);
@@ -289,15 +292,18 @@ function System({ fail, onRestored }) {
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
   useEffect(() => { Promise.all([api("/health"), api("/admin/models"), api("/admin/overview")]).then(([h, m, o]) => setS({ h, m, o })).catch(fail); }, []);
-  const save = async () => {
+  const save = async (e) => {
+    e.preventDefault(); setBad(null);
+    if (key.a.length < 10) return setBad("10 caractères minimum.");
+    if (key.a !== key.b) return setBad("Les deux mots de passe ne correspondent pas.");
     setBusy(true);
     try {
-      const r = await fetch("/api/admin/backup");
+      const r = await fetch("/api/admin/backup", json("POST", { password: key.a }));
       if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).detail || "Sauvegarde impossible."), { status: r.status });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(await r.blob());
-      a.download = `retinascan_${new Date().toLocaleDateString("sv")}.zip`;
-      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      a.download = `retinascan_${new Date().toLocaleDateString("sv")}.retina`;
+      a.click(); setKey({ a: "", b: "" }); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
   if (!s) return <Loading />;
@@ -316,17 +322,23 @@ function System({ fail, onRestored }) {
           );
         })}
       </div>
-      <div className="card">
-        <h3>Sauvegarde</h3>
+      <form className="card stack" onSubmit={save}>
+        <h3>Sauvegarde chiffrée</h3>
         <dl className="sys"><div><dt>Données enregistrées</dt><dd>{size(s.o.storage)}</dd></div><div><dt>Calcul</dt><dd>{s.h.device === "cpu" ? "Processeur" : "Carte graphique"}</dd></div></dl>
-        <p className="muted">Une archive ZIP avec la base et toutes les images. Elle contient des données de santé : gardez-la en lieu sûr et ne la mettez pas sur GitHub.</p>
-        <button className="primary auto" disabled={busy} onClick={save}>{busy ? "Patientez…" : "Télécharger la sauvegarde"}</button>
-      </div>
+        <p className="muted">La base et toutes les images, dans un fichier illisible sans le mot de passe choisi ici. Notez-le bien : il n'est enregistré nulle part et ne peut pas être retrouvé.</p>
+        <div className="two">
+          <label>Mot de passe de la sauvegarde<input type="password" autoComplete="new-password" maxLength="128" value={key.a} onChange={(e) => setKey({ ...key, a: e.target.value })} /></label>
+          <label>Confirmer<input type="password" autoComplete="new-password" maxLength="128" value={key.b} onChange={(e) => setKey({ ...key, b: e.target.value })} /></label>
+        </div>
+        {bad && <p className="error" role="alert">{bad}</p>}
+        <button className="primary auto" disabled={busy || !key.a}>{busy ? "Patientez…" : "Télécharger la sauvegarde"}</button>
+      </form>
       <form className="card" onSubmit={restore}>
         <h3>Restauration</h3>
         <p className="muted">Remplace tous les comptes, dossiers et images par ceux d'une sauvegarde. L'état actuel est mis de côté sur cet ordinateur, et tout le monde devra se reconnecter.</p>
-        <input ref={input} type="file" accept=".zip" hidden onChange={(e) => { setFile(e.target.files[0] || null); setErr(null); setWord(""); }} />
+        <input ref={input} type="file" accept=".retina,.zip" hidden onChange={(e) => { setFile(e.target.files[0] || null); setErr(null); setWord(""); }} />
         <div className="actions"><button type="button" className="secondary auto" onClick={() => input.current.click()}>Choisir une sauvegarde</button><span>{file ? file.name : "Aucun fichier choisi"}</span></div>
+        {file && !file.name.endsWith(".zip") && <label>Mot de passe de la sauvegarde<input className="short" type="password" autoComplete="off" value={open} onChange={(e) => setOpen(e.target.value)} /></label>}
         {file && <label>Pour confirmer, écrivez RESTAURER<input className="short" value={word} onChange={(e) => setWord(e.target.value)} autoComplete="off" /></label>}
         {err && <p className="error" role="alert">{err}</p>}
         {file && <button className="primary auto danger" disabled={busy || word.trim() !== "RESTAURER"}>{busy ? "Restauration…" : "Restaurer cette sauvegarde"}</button>}

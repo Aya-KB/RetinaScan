@@ -28,7 +28,7 @@ SOON_DAYS = 30
 
 def _suggest(c, pid):
     """Date proposée d'après le dernier examen validé de chaque œil : on retient l'échéance la plus proche."""
-    rows = c.execute("SELECT eye, exam_date, final_detected, final_grade FROM exams WHERE patient_id = ? AND status != 'pending' "
+    rows = c.execute("SELECT eye, exam_date, final_detected, final_grade FROM live_exams WHERE patient_id = ? AND status != 'pending' "
                      "ORDER BY exam_date, id", (pid,)).fetchall()
     best = None
     for r in {r["eye"]: r for r in rows}.values():
@@ -44,7 +44,7 @@ def _state(c, pid, f):
     """overdue / soon / planned ; received si un nouvel examen est arrivé depuis ; none si rien n'est programmé."""
     if f is None:
         return "none"
-    if c.execute("SELECT 1 FROM exams WHERE patient_id = ? AND id > ? AND exam_date >= ?",
+    if c.execute("SELECT 1 FROM live_exams WHERE patient_id = ? AND id > ? AND exam_date >= ?",
                  (pid, f["last_exam_id"], f["created_at"][:10])).fetchone():
         return "received"
     left = (dt.date.fromisoformat(f["due_date"]) - dt.date.today()).days
@@ -70,7 +70,7 @@ class FollowupIn(BaseModel):
 
 
 def _need_patient(c, pid):
-    if c.execute("SELECT 1 FROM patients WHERE id = ?", (pid,)).fetchone() is None:
+    if c.execute("SELECT 1 FROM live_patients WHERE id = ?", (pid,)).fetchone() is None:
         raise HTTPException(404, "Patient introuvable.")
 
 
@@ -87,7 +87,7 @@ def set_followup(pid: int, body: FollowupIn, doc=Depends(current_doctor)):
         raise HTTPException(400, "La date du prochain contrôle ne peut pas être dans le passé.")
     with db() as c:
         _need_patient(c, pid)
-        last = c.execute("SELECT COALESCE(MAX(id), 0) FROM exams WHERE patient_id = ?", (pid,)).fetchone()[0]
+        last = c.execute("SELECT COALESCE(MAX(id), 0) FROM live_exams WHERE patient_id = ?", (pid,)).fetchone()[0]
         c.execute("INSERT OR REPLACE INTO followups VALUES (?,?,?,?,?,?)",
                   (pid, body.due_date.isoformat(), body.note.strip() or None, last, doc["id"], now()))
         notify(c, pid, "followup", body.due_date.isoformat())
@@ -107,7 +107,7 @@ def list_followups(doc=Depends(current_doctor)):
     """Patients à suivre : contrôle programmé, ou au moins un examen validé."""
     out = []
     with db() as c:
-        for p in c.execute("SELECT id, code, name FROM patients ORDER BY code").fetchall():
+        for p in c.execute("SELECT id, code, name FROM live_patients ORDER BY code").fetchall():
             x = _full(c, p["id"])
             if x["followup"] or x["suggestion"]:
                 out.append(dict(x, patient_id=p["id"], code=p["code"], name=p["name"]))
@@ -125,14 +125,14 @@ def wilson(k, n, z=1.96):
 
 
 def _reviewed(c):
-    return c.execute("SELECT * FROM exams WHERE status != 'pending' ORDER BY id").fetchall()
+    return c.execute("SELECT * FROM live_exams WHERE status != 'pending' ORDER BY id").fetchall()
 
 
 @router.get("/monitoring")
 def monitoring(doc=Depends(current_doctor)):
     with db() as c:
         rows = _reviewed(c)
-        pending = c.execute("SELECT COUNT(*) FROM exams WHERE status = 'pending'").fetchone()[0]
+        pending = c.execute("SELECT COUNT(*) FROM live_exams WHERE status = 'pending'").fetchone()[0]
     count = lambda ai, med: sum(r["ai_detected"] == ai and r["final_detected"] == med for r in rows)
     tp, fp, fn, tn = count(1, 1), count(1, 0), count(0, 1), count(0, 0)
     graded = [r for r in rows if r["ai_grade"] is not None and r["final_grade"] is not None]

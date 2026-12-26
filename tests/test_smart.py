@@ -72,6 +72,7 @@ def test_clinical_factors(client, case):
     r = client.get(f"/api/patients/{case}/clinical").json()
     f = r["factors"]
     assert (f["present"], f["known"], f["level"]) == (5, 5, "surveillance renforcée")
+    assert (r["prognosis"]["grade"], r["prognosis"]["percent"], r["prognosis"]["reviewed"]) == (3, 45.5, True)
     assert r["progression"][0]["change"] == 2 and r["progression"][0]["reviewed"]
     bad = [dict(hba1c=50), dict(systolic=120), dict(systolic=80, diastolic=90), {}, dict(hba1c=7, day=(TODAY + dt.timedelta(1)).isoformat())]
     assert all(client.post(f"/api/patients/{case}/measures", json=dict(dict(day=TODAY.isoformat()), **b)).status_code == 422 for b in bad)
@@ -80,9 +81,9 @@ def test_clinical_factors(client, case):
 def test_alerts(client, case):
     mine = lambda rows: {a["key"].split(":")[0]: a["key"] for a in rows if a["patient_id"] == case}
     a = mine(client.get("/api/alerts").json())
-    assert {"worse", "overdue", "hba1c"} <= set(a)
+    assert {"worse", "hba1c"} <= set(a)
     left = mine(client.post("/api/alerts/ack", json=dict(key=a["worse"])).json())
-    assert "worse" not in left and "overdue" in left
+    assert "worse" not in left and "hba1c" in left
     assert client.post("/api/alerts/ack", json=dict(key="worse:999999")).status_code == 404
 
 
@@ -235,9 +236,9 @@ def test_restore(client):
     """En dernier : remplace la base. Une archive refusée ne change rien ; une bonne archive ramène l'état sauvegardé."""
     pid = patient(client, "AVANT-SAUVEGARDE")
     e = exam(client, pid)
-    good = client.get("/api/admin/backup").content
+    good = client.post("/api/admin/backup", json=dict(password="motdepasse-long")).content
     later = patient(client, "APRES-SAUVEGARDE")
-    send = lambda raw: client.post("/api/admin/restore", files=dict(file=("s.zip", raw, "application/zip")))
+    send = lambda raw, key="": client.post("/api/admin/restore", files=dict(file=("s.zip", raw, "application/zip")), data=dict(password=key))
 
     def archive(**files):
         b = io.BytesIO()
@@ -248,7 +249,9 @@ def test_restore(client):
     assert all(send(x).status_code == 400 for x in (b"rien", archive(a="1"), archive(**{"clinicDOTdb": "pas une base"}),
                                                     archive(**{"clinicDOTdb": "x", "files__DOTDOT__DOTDOT__pirate": "x"})))
     assert client.get(f"/api/patients/{later}").status_code == 200
-    r = send(good)
+    assert send(good).status_code == send(good, "mauvais mot de passe").status_code == send(good[:-5], "motdepasse-long").status_code == 400
+    assert client.get(f"/api/patients/{later}").status_code == 200
+    r = send(good, "motdepasse-long")
     assert r.status_code == 200, r.text
     assert client.get("/api/patients").status_code == 401                    # il faut se reconnecter
     login_both(client)

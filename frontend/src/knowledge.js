@@ -127,7 +127,7 @@ export const ENTRIES = [
   {
     id: "app_lesions", title: "Comment sont localisées les zones suspectes ?",
     keys: ["localisation", "localise", "localisees", "localiser", "detectees", "detecte", "detection", "detecter", "zones d attention", "zone suspecte", "zones suspectes", "candidats", "detection des lesions", "detecter les lesions", "ou sont les lesions"],
-    text: "L'onglet « Lésions » propose deux choses différentes :\n• Les zones d'attention (cadres A1, A2…) : ce sont les régions les plus influentes pour le modèle (issues de Grad-CAM). Elles indiquent où il regarde, pas ce qu'il y voit.\n• Les candidats expérimentaux (cercles jaunes et cyan) : des taches claires ou sombres repérées par un traitement d'image classique. Cette méthode n'est pas validée : elle peut marquer des vaisseaux ou manquer de vraies lésions.\n\nIl ne s'agit donc pas d'une détection de lésions validée ; celle-ci demanderait un modèle entraîné sur des images annotées lésion par lésion.",
+    text: "Dans l'espace médecin, la vue des lésions montre deux choses différentes :\n• Les zones d'attention (cadres A1, A2…) : ce sont les régions les plus influentes pour le modèle (issues de Grad-CAM). Elles indiquent où il regarde, pas ce qu'il y voit.\n• Les candidats expérimentaux (cercles jaunes et cyan) : des taches claires ou sombres repérées par un traitement d'image classique. Cette méthode n'est pas validée : elle peut marquer des vaisseaux ou manquer de vraies lésions.\n\nIl ne s'agit donc pas d'une détection de lésions validée ; celle-ci demanderait un modèle entraîné sur des images annotées lésion par lésion.",
     next: ["lesions_types", "app_cartes", "app_fiable"],
   },
   {
@@ -146,7 +146,7 @@ export const ENTRIES = [
     id: "resultat", title: "Que signifie le résultat affiché ?",
     keys: ["mon resultat", "ce resultat", "resultat affiche", "que signifie le resultat", "mon degre", "ce degre", "mon score", "interpreter", "que veut dire mon", "analyse actuelle", "le resultat"],
     text: (ctx) => {
-      if (!ctx) return "Aucune analyse n'est affichée pour le moment. Analysez une image (onglet « Analyse rapide ») ou ouvrez un examen dans l'espace médecin, puis reposez-moi la question.";
+      if (!ctx) return "Vos résultats apparaissent dans « Mes résultats » après la validation de votre médecin. Connectez-vous, puis demandez-moi « Explique mon dernier résultat ».";
       const lines = [`Résultat affiché : ${ctx.detected ? "des signes de rétinopathie sont détectés" : "aucun signe de rétinopathie n'est détecté"} (score ${Math.round(ctx.score * 100)} %).`];
       if (ctx.idx == null) lines.push("Le degré de gravité n'est pas disponible.");
       else if (ctx.discordant) lines.push(`Les deux modèles ne concordent pas (détection « ${ctx.detected ? "malade" : "sain"} », stade estimé « ${NAMES[ctx.idx]} ») : le degré n'est pas déterminé et un avis spécialisé est nécessaire.`);

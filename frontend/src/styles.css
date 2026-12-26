@@ -373,3 +373,7 @@ details > summary { cursor: pointer; } .card details > summary { font-weight: 56
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } .flow { display: none; } }
 @media print { body { background: #fff; } .screen-only { display: none !important; } .print-only { display: block; } @page { margin: 14mm; } }
+/* risque de progression (chiffres publiés) et sauvegarde chiffrée */
+.card ul.risk { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .card .risk li { margin: 0; display: grid; grid-template-columns: 70px 1fr 64px; gap: 12px; align-items: center; color: var(--muted); }
+.risk i { height: 10px; border-radius: 5px; background: #c9cbe3; min-width: 4px; } .risk b { text-align: right; font-weight: 560; } .risk .on { color: var(--ink); } .risk .on i { background: var(--cobalt); } .risk .on b { font-weight: 700; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; max-width: 640px; } .stack > .auto { justify-self: start; align-self: flex-start; }

@@ -89,6 +89,25 @@ def progression(exams):
     return out
 
 
+# ------------------------------------------------------------------ risque de progression : chiffres publiés, par degré
+# Part des yeux passés au stade proliférant en 5 ans selon le degré de départ : cohorte de 50 254 yeux, 19 hôpitaux britanniques.
+# Lee CS et al., American Journal of Ophthalmology, 2017, doi 10.1016/j.ajo.2017.05.020. C'est une moyenne de groupe, pas une
+# probabilité personnelle : le projet n'a pas de données de suivi pour entraîner ou vérifier un modèle individuel.
+FIVE_YEARS = {0: 2.2, 1: 13.0, 2: 27.2, 3: 45.5}
+FIVE_YEARS_SOURCE = dict(name="Lee et al., American Journal of Ophthalmology, 2017", url="https://doi.org/10.1016/j.ajo.2017.05.020")
+
+
+def prognosis(exams):
+    """Œil le plus atteint au dernier examen connu, et risque observé dans la cohorte pour ce degré."""
+    last = {e["eye"]: e for e in exams if grade_of(e) is not None}
+    if not last:
+        return None
+    e = max(last.values(), key=grade_of)
+    g = grade_of(e)
+    return dict(grade=g, name=NAMES[g], eye=e["eye"], reviewed=e["status"] != "pending", percent=FIVE_YEARS.get(g),
+                scale=[dict(grade=k, percent=v) for k, v in FIVE_YEARS.items()], source=FIVE_YEARS_SOURCE)
+
+
 # ------------------------------------------------------------------ données cliniques
 def factors(patient, measures, exams):
     """Facteurs associés à la rétinopathie présents dans le dossier. On les COMPTE ; on n'annonce aucune probabilité."""
