@@ -1,3 +1,4 @@
+import { tr } from "./lang.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { GRADES, reducedMotion } from "./shared.js";
 
@@ -130,7 +131,7 @@ export default function Retina({ stage = 0, className = "" }) {
       fill={cls === "blot" ? `url(#${id}blot)` : undefined} className={`lesion ${cls} ${on ? "on" : ""}`} style={{ transitionDelay: `${on ? i * 0.05 : 0}s` }} />
   ));
   return (
-    <div className={`retina ${className}`} role="img" aria-label={`Illustration d'un fond d'œil, stade ${stage} : ${GRADES[stage].name}`}>
+    <div className={`retina ${className}`} role="img" aria-label={tr("Illustration d'un fond d'œil, stade {n} : {s}", { n: stage, s: tr(GRADES[stage].name) })}>
       <canvas ref={back} /><canvas ref={front} className="vessels" />
       <svg viewBox="0 0 600 600" aria-hidden="true">
         <defs><radialGradient id={`${id}blot`}><stop offset=".3" stopColor="#5e0b0b" stopOpacity=".95" /><stop offset=".7" stopColor="#6b0d0d" stopOpacity=".72" /><stop offset="1" stopColor="#7d1410" stopOpacity="0" /></radialGradient></defs>

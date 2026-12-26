@@ -1,20 +1,23 @@
 """Espace administrateur : comptes des médecins, accès des patients, journal d'activité, sauvegarde.
 Il ne renvoie aucune image ni aucun résultat médical (sauf la sauvegarde, qui est une copie complète des données)."""
 import datetime as dt
+import hashlib
+import json
 import secrets
 import shutil
 import sqlite3
 import tempfile
 import zipfile
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
-from api.clinic import DB, FILES, SetupIn, _create_doctor, _hash, current_admin, db, log, now
+from api.clinic import BASE, DB, FILES, SetupIn, _by_name, _create_doctor, _hash, apply_schemas, current_admin, db, log, name_key, now, settings
 
 router = APIRouter(prefix="/api/admin")
 
@@ -25,6 +28,7 @@ class DoctorIn(BaseModel):
 
 
 class DoctorPatch(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=80)
     is_admin: Optional[bool] = None
     active: Optional[bool] = None
 
@@ -38,7 +42,14 @@ def overview(doc=Depends(current_admin)):
         per_day = dict(c.execute("SELECT substr(created_at, 1, 10), COUNT(*) FROM exams WHERE created_at >= ? GROUP BY 1", (days[0],)).fetchall())
         out = dict(doctors=one("SELECT COUNT(*) FROM doctors WHERE active = 1"), disabled=one("SELECT COUNT(*) FROM doctors WHERE active = 0"),
                    patients=one("SELECT COUNT(*) FROM patients"), accounts=one("SELECT COUNT(*) FROM patient_accounts"),
-                   exams=one("SELECT COUNT(*) FROM exams"), pending=one("SELECT COUNT(*) FROM exams WHERE status = 'pending'"))
+                   exams=one("SELECT COUNT(*) FROM exams"), pending=one("SELECT COUNT(*) FROM exams WHERE status = 'pending'"),
+                   validated=one("SELECT COUNT(*) FROM exams WHERE status = 'validated'"), corrected=one("SELECT COUNT(*) FROM exams WHERE status = 'corrected'"),
+                   alerts=one("SELECT COUNT(*) FROM journal WHERE alert = 1"))
+        # degré du médecin s'il existe, sinon celui de l'IA ; total anonyme, sans lien avec un patient
+        g = dict(c.execute("SELECT CASE WHEN status = 'pending' THEN ai_grade WHEN final_grade IS NULL AND final_detected = 0 THEN 0 ELSE final_grade END AS g, COUNT(*) "
+                           "FROM exams GROUP BY g").fetchall())
+        out["grades"], out["no_grade"] = [g.get(i, 0) for i in range(5)], g.get(None, 0)
+        out["reports"] = out["validated"] + out["corrected"]
     files = [p.stat().st_size for p in FILES.rglob("*") if p.is_file()] if FILES.exists() else []
     return dict(out, days=[dict(day=d, exams=per_day.get(d, 0)) for d in days], storage=DB.stat().st_size + sum(files))
 
@@ -88,6 +99,18 @@ def reset_doctor(did: int, doc=Depends(current_admin)):
 def update_doctor(did: int, body: DoctorPatch, doc=Depends(current_admin)):
     """Désactivation plutôt que suppression : les validations déjà signées par le médecin restent traçables."""
     with db() as c:
+        if body.name is not None:                 # le nom seul peut être modifié sur son propre compte
+            row, name = c.execute("SELECT * FROM doctors WHERE id = ?", (did,)).fetchone(), " ".join(body.name.split())
+            if row is None:
+                raise HTTPException(404, "Compte introuvable.")
+            if len(name_key(name)) < 2:
+                raise HTTPException(400, "Indiquez un nom complet.")
+            if any(r["id"] != did for r in _by_name(c, name)):
+                raise HTTPException(409, "Un compte porte déjà ce nom : ajoutez le prénom.")
+            c.execute("UPDATE doctors SET name = ?, username = ? WHERE id = ?", (name, name_key(name), did))
+            log(c, doc["name"], "Compte renommé", f"{row['name']} devient {name}")
+        if body.active is None and body.is_admin is None:
+            return dict(ok=True)
         row = _other(c, did, doc)
         if body.active is not None and body.active != bool(row["active"]):
             c.execute("UPDATE doctors SET active = ? WHERE id = ?", (int(body.active), did))
@@ -104,9 +127,48 @@ def update_doctor(did: int, body: DoctorPatch, doc=Depends(current_admin)):
 @router.get("/accounts")
 def list_accounts(doc=Depends(current_admin)):
     with db() as c:
-        rows = c.execute("SELECT p.id, p.code, p.name, a.username, a.must_change, a.created_at FROM patients p "
+        rows = c.execute("SELECT p.id, p.code, p.name, a.username, a.must_change, a.active, a.created_at FROM patients p "
                          "LEFT JOIN patient_accounts a ON a.patient_id = p.id ORDER BY p.code").fetchall()
-    return [dict(r, must_change=bool(r["must_change"])) for r in rows]
+    return [dict(r, must_change=bool(r["must_change"]), active=bool(r["active"])) for r in rows]
+
+
+class AccountPatch(BaseModel):
+    active: bool
+
+
+@router.patch("/accounts/{pid}")
+def update_account(pid: int, body: AccountPatch, doc=Depends(current_admin)):
+    with db() as c:
+        a = c.execute("SELECT username FROM patient_accounts WHERE patient_id = ?", (pid,)).fetchone()
+        if a is None:
+            raise HTTPException(404, "Ce patient n'a pas d'accès.")
+        c.execute("UPDATE patient_accounts SET active = ? WHERE patient_id = ?", (int(body.active), pid))
+        if not body.active:
+            c.execute("DELETE FROM patient_sessions WHERE patient_id = ?", (pid,))
+        log(c, doc["name"], "Accès patient réactivé" if body.active else "Accès patient désactivé", a["username"])
+    return dict(ok=True)
+
+
+class PatientPatch(BaseModel):
+    code: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.\- ]+$")
+    name: Optional[str] = Field(default=None, max_length=80)
+
+
+@router.patch("/patients/{pid}")
+def update_patient(pid: int, body: PatientPatch, doc=Depends(current_admin)):
+    """Identité seulement. L'identifiant de connexion, s'il existe, ne change pas."""
+    with db() as c:
+        p, code = c.execute("SELECT code FROM patients WHERE id = ?", (pid,)).fetchone(), body.code.strip()
+        if p is None:
+            raise HTTPException(404, "Patient introuvable.")
+        if not code:
+            raise HTTPException(400, "L'identifiant est obligatoire.")
+        try:
+            c.execute("UPDATE patients SET code = ?, name = ? WHERE id = ?", (code, (body.name or "").strip() or None, pid))
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "Un patient porte déjà cet identifiant.")
+        log(c, doc["name"], "Patient modifié", p["code"] if p["code"] == code else f"{p['code']} devient {code}")
+    return dict(ok=True)
 
 
 # ----------------------------------------------------------------------------- journal et sauvegarde
@@ -143,3 +205,113 @@ def backup(doc=Depends(current_admin)):
         raise
     return FileResponse(tmp / "backup.zip", media_type="application/zip", filename=f"retinascan_{now()[:10]}.zip",
                         headers={"Cache-Control": "no-store"}, background=BackgroundTask(shutil.rmtree, tmp, ignore_errors=True))
+
+
+MAX_BACKUP = 2 * 2 ** 30
+
+
+@router.post("/restore")
+def restore(file: UploadFile = File(...), doc=Depends(current_admin)):
+    """Remplace toutes les données par celles d'une sauvegarde. L'archive est contrôlée AVANT, et l'état actuel est mis de côté."""
+    tmp = Path(tempfile.mkdtemp(prefix="retinascan_"))
+    try:
+        try:
+            z = zipfile.ZipFile(file.file)
+            items = z.infolist()
+            if sum(i.file_size for i in items) > MAX_BACKUP:
+                raise HTTPException(413, "Archive trop volumineuse (2 Go maximum).")
+            ok = lambda n: n == "clinic.db" or (n.startswith("files/") and ".." not in n and "\\" not in n and ":" not in n)
+            if "clinic.db" not in z.namelist() or not all(ok(i.filename) for i in items):
+                raise HTTPException(400, "Ce fichier n'est pas une sauvegarde RetinaScan.")
+            z.extractall(tmp)
+        except zipfile.BadZipFile:
+            raise HTTPException(400, "Ce fichier n'est pas une archive ZIP lisible.")
+        src = sqlite3.connect(tmp / "clinic.db")
+        try:
+            good = src.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            src.execute("SELECT id FROM exams LIMIT 1")
+            src.execute("SELECT id FROM patients LIMIT 1")
+            admins = src.execute("SELECT COUNT(*) FROM doctors WHERE is_admin = 1").fetchone()[0]
+            if not good or not admins:
+                raise HTTPException(400, "Sauvegarde abîmée ou sans administrateur : rien n'a été changé.")
+            aside = BASE / f"avant_restauration_{dt.datetime.now():%Y%m%d_%H%M%S}"
+            aside.mkdir()
+            live, keep = sqlite3.connect(DB, timeout=10), sqlite3.connect(aside / "clinic.db")
+            try:
+                live.backup(keep)
+                staged = aside / "nouveau"           # copie complète d'abord : un disque plein n'abîme pas l'état actuel
+                (tmp / "files").mkdir(exist_ok=True)
+                shutil.copytree(tmp / "files", staged)
+                if FILES.exists():
+                    shutil.move(str(FILES), str(aside / "files"))
+                shutil.move(str(staged), str(FILES))
+                src.backup(live)
+            finally:
+                live.close()
+                keep.close()
+        except sqlite3.DatabaseError:
+            raise HTTPException(400, "Base de données illisible : rien n'a été changé.")
+        finally:
+            src.close()
+        apply_schemas()
+        with db() as c:
+            log(c, doc["name"], "Sauvegarde restaurée", f"État précédent gardé dans {aside.name}", alert=True)
+        return dict(ok=True, aside=aside.name)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+# ----------------------------------------------------------------------------- notifications, réglages, modèles
+@router.get("/alerts")
+def alerts(doc=Depends(current_admin)):
+    """À signaler : erreurs techniques, connexions bloquées, restaurations."""
+    from api import main as M
+    out = [dict(id=0, at=now(), action="Modèle absent", detail=t, actor="Système") for t in ("binary", "multiclass") if t not in M.MODELS]
+    with db() as c:
+        return out + [dict(r) for r in c.execute("SELECT id, at, actor, action, detail FROM journal WHERE alert = 1 ORDER BY id DESC LIMIT 100")]
+
+
+@router.delete("/alerts")
+def clear_alerts(doc=Depends(current_admin)):
+    """Marque les notifications comme lues ; les lignes restent dans le journal."""
+    with db() as c:
+        c.execute("UPDATE journal SET alert = 0 WHERE alert = 1")
+    return dict(ok=True)
+
+
+class SettingsIn(BaseModel):
+    clinic_name: str = Field(max_length=80)
+    session_hours: int = Field(ge=1, le=24)
+    allow_register: bool
+    llm_model: str = Field(default="", max_length=80, pattern=r"^[A-Za-z0-9_.:/-]*$")
+
+
+@router.get("/settings")
+def get_settings(doc=Depends(current_admin)):
+    return settings()
+
+
+@router.put("/settings")
+def put_settings(body: SettingsIn, doc=Depends(current_admin)):
+    with db() as c:
+        c.executemany("INSERT OR REPLACE INTO settings VALUES (?,?)", [(k, json.dumps(v)) for k, v in body.model_dump().items()])
+        log(c, doc["name"], "Paramètres modifiés")
+    return settings()
+
+
+@lru_cache
+def _fingerprint(path, mtime):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:10]
+
+
+@router.get("/models")
+def models(doc=Depends(current_admin)):
+    """Version de chaque modèle servi : date et empreinte du fichier de poids."""
+    from api import main as M
+    from src.config import RUNS_DIR
+    out = {}
+    for task, m in M.MODELS.items():
+        p = RUNS_DIR / m["name"] / "best.pt"
+        t = p.stat().st_mtime
+        out[task] = dict(name=m["name"], arch=m["cfg"]["arch"], threshold=m["thr"], date=dt.date.fromtimestamp(t).isoformat(), version=_fingerprint(str(p), t))
+    return out

@@ -8,7 +8,8 @@ from contextlib import asynccontextmanager
 
 import cv2
 import torch
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.images import read_image
@@ -150,3 +151,15 @@ def threshold_info():
 # Espace médecin (comptes, patients, examens, validation, commentaires, localisation)
 from api.clinic import router as clinic_router
 app.include_router(clinic_router)
+
+
+@app.exception_handler(Exception)
+def technical_error(request: Request, exc: Exception):
+    """Une erreur imprévue est signalée à l'administrateur (sans donnée médicale : seulement l'adresse et le type d'erreur)."""
+    from api.clinic import db, log
+    try:
+        with db() as c:
+            log(c, "Système", "Erreur technique", f"{type(exc).__name__} sur {request.method} {request.url.path}", alert=True)
+    except Exception as e:
+        print("[journal] écriture impossible :", e)
+    return JSONResponse(dict(detail="Erreur technique : l'administrateur est prévenu."), status_code=500)

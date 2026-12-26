@@ -5,6 +5,8 @@ import { FollowupCard } from "./Followup.jsx";
 import { Gauge, Severity, Loading, FilePick, Grade, EyeThumb } from "./ui.jsx";
 import { RetinaStages } from "./Retina.jsx";
 import Workspace from "./Workspace.jsx";
+import { ExamInsight, LesionTable } from "./Insight.jsx";
+import { locale, tr } from "./lang.js";
 
 const EYES = ["Non précisé", "Œil droit", "Œil gauche"];
 const DIABETES = ["Non précisé", "Type 1", "Type 2", "Gestationnel", "Autre"];
@@ -12,8 +14,8 @@ const STATUS = { pending: "À valider", validated: "Validé", corrected: "Corrig
 const STATUS_COLOR = { pending: "#d9962b", validated: "#2e8b6a", corrected: "#2b3fd6" };
 const EYE_COLOR = { "Œil droit": "#2b3fd6", "Œil gauche": "#a02c86", "Non précisé": "#5a5e7d" };
 const today = () => new Date().toISOString().slice(0, 10);
-export const dFr = (iso) => (iso ? new Date(iso.length === 10 ? iso + "T00:00:00" : iso).toLocaleDateString("fr-FR") : "–");
-export const dtFr = (iso) => (iso ? new Date(iso).toLocaleString("fr-FR") : "–");
+export const dFr = (iso) => (iso ? new Date(iso.length === 10 ? iso + "T00:00:00" : iso).toLocaleDateString(locale()) : "–");
+export const dtFr = (iso) => (iso ? new Date(iso).toLocaleString(locale()) : "–");
 
 // Résultat de référence d'un examen : celui du médecin s'il existe, sinon celui de l'IA (non validé)
 export function finalOf(e) {
@@ -25,15 +27,15 @@ export const gradeLabel = (g, discordant) => (g == null ? (discordant ? "incerta
 // Évolution entre deux examens (a = le plus ancien, b = le plus récent)
 export function evolution(a, b) {
   const x = finalOf(a), y = finalOf(b);
-  const note = x.reviewed && y.reviewed ? "" : " (inclut des résultats IA non validés)";
+  const out = (text, tone, n) => ({ text: tr(text, { n }) + (x.reviewed && y.reviewed ? "" : ` ${tr("(inclut des résultats IA non validés)")}`), tone });
   if (x.grade == null || y.grade == null) {
-    if (x.detected !== y.detected) return { text: (y.detected ? "Apparition de signes de rétinopathie" : "Disparition des signes détectés") + note, tone: y.detected ? "worse" : "better" };
-    return { text: "Évolution non évaluable : degré indisponible" + note, tone: "unknown" };
+    if (x.detected !== y.detected) return y.detected ? out("Apparition de signes de rétinopathie", "worse") : out("Disparition des signes détectés", "better");
+    return out("Évolution non évaluable : degré indisponible", "unknown");
   }
   const d = y.grade - x.grade;
-  if (d > 0) return { text: `Aggravation de ${d} degré${d > 1 ? "s" : ""}${note}`, tone: "worse" };
-  if (d < 0) return { text: `Amélioration de ${-d} degré${d < -1 ? "s" : ""}${note}`, tone: "better" };
-  return { text: `Degré stable${note}`, tone: "same" };
+  if (d > 0) return out(d > 1 ? "Aggravation de {n} degrés" : "Aggravation de 1 degré", "worse", d);
+  if (d < 0) return out(d < -1 ? "Amélioration de {n} degrés" : "Amélioration de 1 degré", "better", -d);
+  return out("Degré stable", "same");
 }
 
 export function Warnings({ list }) {
@@ -111,14 +113,14 @@ export function AuthForm({ status, onDone, admin = false }) {
 }
 
 export function NewPatientForm({ onCreated, onCancel }) {
-  const [f, setF] = useState({ code: "", name: "", birth_year: "", diabetes: "Non précisé" });
+  const [f, setF] = useState({ code: "", name: "", birth_year: "", diabetes: "Non précisé", since: "" });
   const [err, setErr] = useState(null);
   const submit = async (e) => {
     e.preventDefault(); setErr(null);
     if (!f.code.trim()) return setErr("L'identifiant est obligatoire.");
     try {
       const p = await api("/patients", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: f.code.trim(), name: f.name.trim() || null, birth_year: f.birth_year ? Number(f.birth_year) : null, diabetes: f.diabetes === "Non précisé" ? null : f.diabetes }) });
+        body: JSON.stringify({ code: f.code.trim(), name: f.name.trim() || null, birth_year: f.birth_year ? Number(f.birth_year) : null, diabetes: f.diabetes === "Non précisé" ? null : f.diabetes, diabetes_since: f.since ? Number(f.since) : null }) });
       onCreated(p);
     } catch (x) { setErr(x.message.includes("pattern") ? "Identifiant : lettres, chiffres, espace, point, tiret ou souligné." : x.message); }
   };
@@ -131,6 +133,7 @@ export function NewPatientForm({ onCreated, onCancel }) {
       <div className="row2">
         <label>Année de naissance<input type="number" min="1900" max="2100" value={f.birth_year} onChange={set("birth_year")} /></label>
         <label>Diabète<select value={f.diabetes} onChange={set("diabetes")}>{DIABETES.map((d) => <option key={d}>{d}</option>)}</select></label>
+        <label>Diabétique depuis (année)<input type="number" min="1920" max={new Date().getFullYear()} value={f.since} onChange={set("since")} /></label>
       </div>
       {err && <p className="error">{err}</p>}
       <div className="row2"><button className="primary">Créer</button><button type="button" className="secondary" onClick={onCancel}>Annuler</button></div>
@@ -170,7 +173,7 @@ export function NewExamForm({ patient, onCreated }) {
 }
 
 // ------------------------------------------------------------------ évolution et tableau des examens
-export function Evolution({ exams }) {
+export function Evolution({ exams, onPick, picked }) {      // onPick : points cliquables (espace patient)
   const [wide, setWide] = useState(window.innerWidth);      // dessin adapté à l'écran : textes lisibles, rien de coupé
   useEffect(() => {
     const on = () => setWide(window.innerWidth);
@@ -179,7 +182,7 @@ export function Evolution({ exams }) {
   }, []);
   const pts = exams.map((e) => ({ e, t: new Date(e.exam_date + "T00:00:00").getTime(), g: finalOf(e).grade })).filter((p) => p.g != null);
   if (!pts.length) return <p className="muted">Aucun degré disponible pour tracer l'évolution.</p>;
-  const W = wide <= 720 ? 340 : wide <= 1240 ? 640 : 1000, H = 220, L = 92, R = 16, T = 14, B = 34;
+  const W = wide <= 720 ? 340 : wide <= 1240 ? 640 : 1000, H = 220, L = 104, R = 16, T = 14, B = 34;
   const t0 = Math.min(...pts.map((p) => p.t)), t1 = Math.max(...pts.map((p) => p.t));
   const x = (t) => (t1 === t0 ? (L + W - R) / 2 : L + 16 + ((t - t0) / (t1 - t0)) * (W - L - R - 32));
   const y = (g) => T + ((4 - g) / 4) * (H - T - B);
@@ -191,15 +194,16 @@ export function Evolution({ exams }) {
         {GRADES.map((g, i) => (
           <g key={g.name}>
             <line x1={L} x2={W - R} y1={y(i)} y2={y(i)} stroke="#d9daea" strokeDasharray="3 3" />
-            <text x={L - 8} y={y(i) + 4} textAnchor="end" fontSize="12" fill="#5a5e7d">{i} · {g.name.replace("Pas de rétinopathie", "Aucune")}</text>
+            <text x={L - 8} y={y(i) + 4} textAnchor="end" fontSize="12" fill="#5a5e7d">{`${i} · ${tr(g.name.replace("Pas de rétinopathie", "Aucune"))}`}</text>
           </g>
         ))}
         {Object.entries(groups).map(([eye, list]) => (
           <g key={eye}>
             {list.length > 1 && <polyline className="trace" pathLength="1" fill="none" stroke={EYE_COLOR[eye]} strokeWidth="2" points={list.map((p) => `${x(p.t)},${y(p.g)}`).join(" ")} />}
             {list.map((p) => (
-              <circle key={p.e.id} cx={x(p.t)} cy={y(p.g)} r="6" stroke={EYE_COLOR[eye]} strokeWidth="2.5" fill={finalOf(p.e).reviewed ? EYE_COLOR[eye] : "#fff"}>
-                <title>{`${dFr(p.e.exam_date)} · ${eye} · degré ${p.g}${finalOf(p.e).reviewed ? " (validé)" : " (IA, non validé)"}`}</title>
+              <circle key={p.e.id} cx={x(p.t)} cy={y(p.g)} r={picked === p.e.id ? 10 : onPick ? 8 : 6} className={onPick ? "pt" : undefined} role={onPick && "button"} tabIndex={onPick && 0}
+                aria-label={onPick && tr("Voir l'examen du {d}", { d: dFr(p.e.exam_date) })} onClick={onPick && (() => onPick(p.e.id))} onKeyDown={onPick && ((k) => k.key === "Enter" && onPick(p.e.id))} stroke={EYE_COLOR[eye]} strokeWidth="2.5" fill={finalOf(p.e).reviewed ? EYE_COLOR[eye] : "#fff"}>
+                <title>{`${dFr(p.e.exam_date)} · ${tr(eye)} · ${tr("degré {n}", { n: p.g })} ${tr(finalOf(p.e).reviewed ? "(validé)" : "(IA, non validé)")}`}</title>
               </circle>
             ))}
           </g>
@@ -355,8 +359,8 @@ export function ExamDetail({ id, onChanged, onContext, onUnauthorized }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
   const [kind, setKind] = useState("original");
-  const [showAtt, setShowAtt] = useState(true);
-  const [showCand, setShowCand] = useState(false);
+  const [showAtt, setShowAtt] = useState(false);
+  const [showCand, setShowCand] = useState(true);
   const [note, setNote] = useState("");
   const load = () => api(`/exams/${id}`).then((d) => { setData(d); setErr(null); }).catch((e) => (e.status === 401 ? onUnauthorized() : setErr(e.message)));
   useEffect(() => { setData(null); setKind("original"); load(); }, [id]);
@@ -388,18 +392,19 @@ export function ExamDetail({ id, onChanged, onContext, onUnauthorized }) {
         <div className="film">
           <div className="tabs-l" role="tablist">
             {KINDS.map(([k, l]) => <button key={k} className={kind === k ? "active" : ""} onClick={() => setKind(k)}>{l}</button>)}
-            <button className={kind === "zones" ? "active" : ""} onClick={() => setKind("zones")}>Zones</button>
+            <button className={kind === "zones" ? "active" : ""} onClick={() => setKind("zones")}>Lésions</button>
           </div>
           <div className="exam-img">
             {kind === "zones"
-              ? <LesionsImage src={`/api/exams/${id}/image/original`} lesions={data.lesions} showAtt={showAtt} showCand={showCand} />
+              ? <LesionsImage src={`/api/exams/${id}/image/original`} lesions={data.lesions} macula={data.insight.macula} showAtt={showAtt} showCand={showCand} />
               : <img key={kind} src={`/api/exams/${id}/image/${kind}`} alt={`Examen, vue ${kind}`} />}
           </div>
-          {kind === "zones" && <div><LesionsControls lesions={data.lesions} showAtt={showAtt} setShowAtt={setShowAtt} showCand={showCand} setShowCand={setShowCand} /></div>}
+          {kind === "zones" && <div><LesionTable stats={data.insight.lesions} /><LesionsControls lesions={data.lesions} showAtt={showAtt} setShowAtt={setShowAtt} showCand={showCand} setShowCand={setShowCand} /></div>}
           {kind !== "zones" && <p className="muted small">« Image d'origine » : fichier envoyé, sans traitement. Les cartes montrent ce qui influence le modèle, pas une preuve de lésion.</p>}
         </div>
         <div>
           <AiResult ai={ai} s={s} status={data.status} />
+          <ExamInsight x={data.insight} onZones={() => setKind("zones")} />
           <Warnings list={[...ai.quality.warnings, ...cautionsOf(ai)]} />
           {data.status !== "pending" && (
             <div className="final">
@@ -438,10 +443,10 @@ export function ExamDetail({ id, onChanged, onContext, onUnauthorized }) {
   );
 }
 
-export default function DoctorSpace({ onContext, active }) {
+export default function DoctorSpace({ onContext, onUser, target, active }) {      // target : dossier demandé depuis l'assistant
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
-  const load = () => api("/auth/status").then((s) => { setStatus(s); setError(null); })
+  const load = () => api("/auth/status").then((s) => { setStatus(s); onUser(s.user && !s.user.must_change ? s.user.id : null); setError(null); })
     .catch((e) => setError(e.status === 404 ? "L'espace médecin nécessite la mise à jour de l'API (voir les instructions d'installation)." : "L'API ne répond pas. Lancez-la (uvicorn api.main:app --port 8000)."));
   useEffect(() => { if (active) load(); }, [active]);      // la session est commune avec l'espace admin
   const logout = async (expired) => { if (!expired) await api("/auth/logout", { method: "POST" }).catch(() => {}); load(); };
@@ -449,5 +454,5 @@ export default function DoctorSpace({ onContext, active }) {
   if (!status) return <Loading />;
   if (!status.user) return <AuthForm status={status} onDone={load} />;
   if (status.user.must_change) return <div className="gate"><div className="mini-form"><DoctorPassword forced onDone={load} onCancel={() => logout(false)} /></div></div>;
-  return <Workspace key={status.user.id} user={status.user} onLogout={logout} onContext={onContext} />;
+  return <Workspace key={status.user.id} user={status.user} target={target} onLogout={logout} onContext={onContext} />;
 }

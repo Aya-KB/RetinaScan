@@ -56,7 +56,7 @@ export function FollowupCard({ pid, version, onChanged, fail }) {
         <button className="primary auto" disabled={!date || busy}>{f ? "Mettre à jour" : "Programmer"}</button>
         {f && <button type="button" className="link danger" disabled={busy} onClick={() => send("DELETE")}>Annuler le contrôle</button>}
       </div>
-      <p className="muted small">Délais inspirés des recommandations ICO 2017, en l'absence d'œdème maculaire (non détecté par cette application). Le médecin décide.</p>
+      <p className="muted small">Délais inspirés des recommandations ICO 2017, en l'absence d'œdème maculaire (que cette application ne diagnostique pas). Le médecin décide.</p>
     </form>
   );
 }

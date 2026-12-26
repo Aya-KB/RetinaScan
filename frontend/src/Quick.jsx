@@ -4,6 +4,7 @@ import { LesionsImage, LesionsControls } from "./Lesions.jsx";
 import { Warnings } from "./Doctor.jsx";
 import { Gauge, Severity, Icon, Scan } from "./ui.jsx";
 import Retina from "./Retina.jsx";
+import { locale, tr } from "./lang.js";
 
 const VIEWS = [
   { id: "original", label: "Image" },
@@ -41,19 +42,19 @@ function Conclusion({ res, a, modified }) {
     <div className="conclusion" style={{ "--s": t.color }}>
       <div className="concl-head">
         <h2>Résultat</h2>
-        <span className="st-badge">Priorité : {t.triage}</span>
+        <span className="st-badge">{tr("Priorité : {p}", { p: tr(t.triage) })}</span>
       </div>
       <p className="headline">{a.detected ? "Signes de rétinopathie détectés" : "Pas de rétinopathie détectée"}</p>
       <Gauge value={res.probability} threshold={a.thr} color={a.detected ? "var(--alert)" : "var(--clear)"} />
       {a.probs && (
         <p className="grade">
-          {a.discordant ? "Degré non déterminé" : <>Degré <b>{a.idx}</b> / 4 · {GRADES[a.idx].name}</>}
+          {a.discordant ? "Degré non déterminé" : <>Degré <b>{a.idx}</b> / 4 · {tr(GRADES[a.idx].name)}</>}
         </p>
       )}
       {a.probs && <><p className="muted small">Probabilité de chaque degré selon le second modèle</p><Severity idx={a.discordant ? null : a.idx} probs={a.probs} /></>}
       {a.discordant && (
         <p className="discord">
-          Attention : les deux modèles ne concordent pas (détection « {a.detected ? "malade" : "sain"} », stade estimé « {GRADES[a.idx].name} »).
+          {tr("Attention : les deux modèles ne concordent pas (détection « {d} », stade estimé « {s} »).", { d: tr(a.detected ? "malade" : "sain"), s: tr(GRADES[a.idx].name) })}
         </p>
       )}
       {modified && <p className="discord">Seuil de décision modifié (mode expert) : ce réglage n'a pas été validé.</p>}
@@ -70,11 +71,11 @@ function ThresholdPanel({ res, customThr, setCustomThr, info }) {
     <details className="expert">
       <summary>Mode expert : seuil de décision</summary>
       <div className="expert-body">
-        <label>Seuil : <b>{val.toFixed(2)}</b>
+        <label>{tr("Seuil")} : <b>{val.toFixed(2)}</b>
           <input type="range" min="0.05" max="0.99" step="0.01" value={val} onChange={(e) => setCustomThr(Number(e.target.value))} />
         </label>
         <div className="presets">
-          <button className="link" onClick={() => setCustomThr(null)}>seuil de validation ({res.threshold.toFixed(2)})</button>
+          <button className="link" onClick={() => setCustomThr(null)}>{tr("seuil de validation")} ({res.threshold.toFixed(2)})</button>
           <button className="link" onClick={() => setCustomThr(0.5)}>seuil 0,50</button>
         </div>
         {rows.length > 0 && (
@@ -178,10 +179,9 @@ function Viewer({ res, preview, loading, view, setView, lesions, lesLoading, les
         <div className="viewer-foot">
           <div className="legend"><span>influence faible</span><i /><span>influence forte</span></div>
           <p>
-            Accord entre les deux méthodes :{" "}
             {res.agreement.pearson === null
-              ? "non calculable (une des cartes est uniforme, l'explication est peu informative). "
-              : `corrélation ${res.agreement.pearson.toFixed(2).replace(".", ",")}, recouvrement des zones les plus chaudes ${pct(res.agreement.iou_top20, 0)}. `}
+              ? tr("Accord entre les deux méthodes : non calculable, une des cartes est uniforme.")
+              : tr("Accord entre les deux méthodes : corrélation {a}, recouvrement des zones les plus chaudes {b}.", { a: res.agreement.pearson.toFixed(2), b: pct(res.agreement.iou_top20, 0) })}{" "}
             Un accord entre méthodes ne prouve pas que l'explication est juste : ces cartes montrent ce qui influence le modèle, pas une preuve clinique. Vérifiez toujours les lésions sur l'image.
           </p>
         </div>
@@ -197,11 +197,11 @@ function History({ items, customThr, sort, setSort, sel, toggleSel, onOpen, onCl
   const chips = [...GRADES, REVIEW].filter((g) => rated.some((r) => r.t.triage === g.triage));
   return (
     <div className="history">
-      <div className="history-head"><h3>Analyses de la session ({items.length})</h3><button className="link" onClick={onClear}>effacer</button></div>
+      <div className="history-head"><h3>{tr("Analyses de la session ({n})", { n: items.length })}</h3><button className="link" onClick={onClear}>effacer</button></div>
       <div className="chips" aria-label="Synthèse par priorité">
         {chips.map((g) => (
           <span key={g.triage} className="chip" style={{ borderColor: g.color, color: g.color }}>
-            {g.triage} <b>{rated.filter((r) => r.t.triage === g.triage).length}</b>
+            <span>{g.triage}</span> <b>{rated.filter((r) => r.t.triage === g.triage).length}</b>
           </span>
         ))}
       </div>
@@ -217,8 +217,8 @@ function History({ items, customThr, sort, setSort, sel, toggleSel, onOpen, onCl
             <button onClick={() => onOpen(it)} title="Rouvrir cette analyse">
               <img src={it.res.images.original} alt="" />
               <span>
-                <b>{it.patient.id || it.label}</b> · {it.patient.eye}<br />
-                <small>{it.date} · {a.probs ? (a.discordant ? "degré incertain" : `degré ${a.idx}`) : a.detected ? "malade" : "sain"}</small>
+                <b>{it.patient.id || it.label}</b> · {tr(it.patient.eye)}<br />
+                <small>{it.date} · {a.probs ? (a.discordant ? tr("degré incertain") : tr("degré {n}", { n: a.idx })) : tr(a.detected ? "malade" : "sain")}</small>
               </span>
               <em style={{ color: t.color, borderColor: t.color }}>{t.triage}</em>
             </button>
@@ -243,19 +243,19 @@ function Compare({ items, customThr, onClose }) {
             const a = k === 0 ? ax : ay, t = triageOf(a);
             return (
               <div className="cmp-col" key={it.id} style={{ "--c": t.color }}>
-                <h3>{it.patient.id || it.label} · {it.patient.eye}</h3>
-                <p className="muted small">{it.date}{k === 0 ? " (plus ancienne)" : " (plus récente)"}</p>
+                <h3>{it.patient.id || it.label} · {tr(it.patient.eye)}</h3>
+                <p className="muted small">{it.date} {tr(k === 0 ? "(plus ancienne)" : "(plus récente)")}</p>
                 <img src={it.res.images.original} alt="" />
                 <p className="verdict">{a.detected ? "Signes de rétinopathie" : "Pas de rétinopathie"}</p>
                 <p>Degré : {gradeText(a)}</p>
-                <p className="muted">Score {pct(it.res.probability)} · priorité <b>{t.triage}</b></p>
+                <p className="muted">{tr("Score {p}", { p: pct(it.res.probability) })} · {tr(t.triage)}</p>
                 {it.notes && <p className="note">{it.notes}</p>}
               </div>
             );
           })}
         </div>
         <p className="muted small">
-          {diff === null ? "Écart de degré non calculable (degré non disponible ou incertain). " : `Écart de degré entre l'analyse la plus récente et la plus ancienne : ${diff > 0 ? "+" : ""}${diff}. `}
+          {diff === null ? tr("Écart de degré non calculable (degré non disponible ou incertain).") : tr("Écart de degré entre l'analyse la plus récente et la plus ancienne : {n}.", { n: `${diff > 0 ? "+" : ""}${diff}` })}{" "}
           Comparaison indicative : elle n'a de sens que pour des images de qualité comparable, et ne remplace pas un suivi clinique.
         </p>
       </div>
@@ -267,21 +267,21 @@ function Report({ res, a, patient, date, elapsed, notes, modified }) {
   return (
     <section className="print-only report">
       <h1>Compte rendu d'analyse : dépistage de la rétinopathie diabétique</h1>
-      <p className="muted">Prototype de recherche, non destiné à un usage clinique · {date}</p>
+      <p className="muted">{tr("Prototype de recherche, non destiné à un usage clinique")} · {date}</p>
       <table className="rtable">
         <tbody>
           <tr><th>Identifiant patient</th><td>{patient.id || "non renseigné"}</td><th>Œil</th><td>{patient.eye}</td></tr>
-          <tr><th>Détection</th><td>{a.detected ? "Signes de rétinopathie" : "Pas de rétinopathie"} (score {pct(res.probability)})</td><th>Seuil</th><td>{pct(a.thr, 0)}{modified ? " (modifié, non validé)" : ""}</td></tr>
-          <tr><th>Degré estimé</th><td colSpan="3">{gradeText(a)}{a.conf && !a.discordant ? ` (fiabilité ${a.conf})` : ""}</td></tr>
+          <tr><th>Détection</th><td>{tr(a.detected ? "Signes de rétinopathie" : "Pas de rétinopathie")} ({tr("Score {p}", { p: pct(res.probability) })})</td><th>Seuil</th><td>{pct(a.thr, 0)}{modified ? ` ${tr("(modifié, non validé)")}` : ""}</td></tr>
+          <tr><th>Degré estimé</th><td colSpan="3">{gradeText(a)}{a.conf && !a.discordant ? ` (${tr("fiabilité {c}", { c: tr(a.conf) })})` : ""}</td></tr>
           <tr><th>Priorité (aide au tri)</th><td colSpan="3">{triageOf(a).triage}</td></tr>
-          <tr><th>Qualité d'image</th><td colSpan="3">Netteté {res.quality.sharpness} · luminosité {res.quality.brightness}{res.quality.warnings.length ? " · " + res.quality.warnings.join(" ") : ""}</td></tr>
+          <tr><th>Qualité d'image</th><td colSpan="3">{tr("Netteté {a} · luminosité {b}", { a: res.quality.sharpness, b: res.quality.brightness })}{res.quality.warnings.length ? " · " + res.quality.warnings.map((w) => tr(w)).join(" ") : ""}</td></tr>
           {cautionsOf(res).length > 0 && <tr><th>Prudence</th><td colSpan="3">{cautionsOf(res).join(" ")}</td></tr>}
         </tbody>
       </table>
       <p><b>Orientation indicative :</b> {adviceFor(a)} À confirmer par un ophtalmologue.</p>
       {res.stage && (
         <table className="rtable">
-          <thead><tr>{res.stage.probs.map((s) => <th key={s.label}>{s.label}</th>)}</tr></thead>
+          <thead><tr>{res.stage.probs.map((s, i) => <th key={s.label}>{GRADES[i].name}</th>)}</tr></thead>
           <tbody><tr>{res.stage.probs.map((s) => <td key={s.label}>{(s.p * 100).toFixed(0)} %</td>)}</tr></tbody>
         </table>
       )}
@@ -292,7 +292,7 @@ function Report({ res, a, patient, date, elapsed, notes, modified }) {
         <figure><img src={res.images.occlusion} alt="" /><figcaption>Occlusion</figcaption></figure>
       </div>
       <p className="muted small">
-        Les cartes montrent ce qui influence le modèle, pas une preuve clinique. Analyse réalisée en {elapsed != null ? elapsed.toFixed(1) : "–"} s.
+        Les cartes montrent ce qui influence le modèle, pas une preuve clinique. 
         Ce document ne remplace pas l'avis d'un professionnel de santé.
       </p>
     </section>
@@ -375,7 +375,7 @@ export default function Quick({ onContext }) {
     const r = await fetch("/api/predict", { method: "POST", body });
     const j = await r.json();
     if (!r.ok) throw new Error(j.detail || "Erreur du serveur.");
-    return { id: Date.now() + Math.random(), file: f, lesions: null, res: j, patient: { ...patient }, label: f.name, date: new Date().toLocaleString("fr-FR"), elapsed: (performance.now() - t0) / 1000, notes: "" };
+    return { id: Date.now() + Math.random(), file: f, lesions: null, res: j, patient: { ...patient }, label: f.name, date: new Date().toLocaleString(locale()), elapsed: (performance.now() - t0) / 1000, notes: "" };
   };
 
   const analyse = async () => {
@@ -393,7 +393,7 @@ export default function Quick({ onContext }) {
       setProgress({ done: i + 1, total: files.length, failed });
     }
     if (last) show(last);
-    if (failed) setError(`${failed} image(s) en échec : ${msg}`);
+    if (failed) setError(`${tr("{n} image(s) en échec :", { n: failed })} ${tr(msg)}`);
     setLoading(false);
   };
 
@@ -417,7 +417,7 @@ export default function Quick({ onContext }) {
             <p className="muted">Ce résultat n'est pas vérifié par un médecin : ce n'est pas un diagnostic. Les images restent sur cet ordinateur.</p>
           </div>
           <span className={`status ${server ? "on" : server === false ? "off" : ""}`}>
-            {server === null ? "Connexion…" : server ? `Prêt, ${Object.keys(server.models).length} modèle(s) chargé(s)` : "Serveur hors ligne"}
+            {server === null ? "Connexion…" : server ? tr("Prêt, {n} modèle(s) chargé(s)", { n: Object.keys(server.models).length }) : "Serveur hors ligne"}
           </span>
         </header>
 
@@ -425,7 +425,7 @@ export default function Quick({ onContext }) {
           <section className="side" aria-label="Analyse">
             <h2>Votre image</h2>
             <div className="patient">
-              <label>Identifiant
+              <label>Identifiant patient
                 <input type="text" value={patient.id} placeholder="ex. P-0042 (facultatif)" onChange={(e) => setPatient({ ...patient, id: e.target.value })} />
               </label>
               <label>Œil
@@ -446,10 +446,10 @@ export default function Quick({ onContext }) {
               <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => pick(e.target.files)} />
               <span className="thumb">{preview ? <img src={preview} alt="" /> : <Icon name="upload" />}</span>
               <p><b>{files.length === 1 ? files[0].name : preview ? "Changer d'image" : "Déposez une image de fond d'œil"}</b><small>{preview ? "Cliquez ou déposez une autre image" : "ou cliquez pour en choisir une ou plusieurs (JPG, PNG)"}</small></p>
-              {batch && <span className="dropcount">{files.length} images sélectionnées</span>}
+              {batch && <span className="dropcount">{tr("{n} images sélectionnées", { n: files.length })}</span>}
             </div>
             <button className="primary" disabled={!files.length || loading} onClick={analyse}>
-              {loading ? `Analyse ${Math.min(progress.done + 1, progress.total)} / ${progress.total}…` : batch ? `Analyser ${files.length} images (lot)` : "Analyser l'image"}
+              {loading ? `${tr("Analyse")} ${Math.min(progress.done + 1, progress.total)} / ${progress.total}…` : batch ? tr("Analyser {n} images (lot)", { n: files.length }) : "Analyser l'image"}
             </button>
             {loading && progress.total > 1 && <div className="progress"><i style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>}
             {error && <p className="error" role="alert">{error}</p>}
@@ -458,13 +458,13 @@ export default function Quick({ onContext }) {
               <div className="result">
                 <Conclusion res={res} a={a} modified={modified} />
                 <p className="muted small">
-                  {res.probability_calibrated != null ? `Probabilité calibrée : ${pct(res.probability_calibrated, 0)}, estimée sur le jeu APTOS.` : "Ce score n'est pas un risque calibré."}
+                  {res.probability_calibrated != null ? tr("Probabilité calibrée : {p}, estimée sur le jeu APTOS.", { p: pct(res.probability_calibrated, 0) }) : "Ce score n'est pas un risque calibré."}
                 </p>
-                {res.stage && <p className="muted small">Fiabilité du degré : <b>{a.conf}</b> ({pct(a.top, 0)} pour le degré en tête). Repères indicatifs : élevée à partir de 70 %, moyenne de 50 à 70 %.</p>}
+                {res.stage && <p className="muted small">{tr("Fiabilité du degré : {c} ({p} pour le degré en tête). Repères indicatifs : élevée à partir de 70 %, moyenne de 50 à 70 %.", { c: tr(a.conf), p: pct(a.top, 0) })}</p>}
                 <Warnings list={[...res.quality.warnings, ...cautionsOf(res)]} />
                 <p className="muted small">
-                  Netteté {res.quality.sharpness} · luminosité {res.quality.brightness}
-                  {elapsed != null && ` · analyse en ${elapsed.toFixed(1)} s`}
+                  {tr("Netteté {a} · luminosité {b}", { a: res.quality.sharpness, b: res.quality.brightness })}
+                  {elapsed != null && ` · ${tr("analyse en {n} s", { n: elapsed.toFixed(1) })}`}
                 </p>
                 <label className="notes">Mes notes (ajoutées au compte rendu)
                   <textarea rows="3" value={notes} placeholder="Observations, décision, suite à donner…" onChange={(e) => updateNotes(e.target.value)} />

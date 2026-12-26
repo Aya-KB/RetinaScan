@@ -9,12 +9,11 @@ import math
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from api.clinic import current_doctor, db, now
+from api.clinic import current_doctor, db, notify, now, schema
 
 router = APIRouter(prefix="/api")
 
-with db() as _c:
-    _c.executescript("""
+schema("""
     CREATE TABLE IF NOT EXISTS followups(patient_id INTEGER PRIMARY KEY REFERENCES patients(id) ON DELETE CASCADE,
       due_date TEXT NOT NULL, note TEXT, last_exam_id INTEGER NOT NULL, doctor_id INTEGER REFERENCES doctors(id), created_at TEXT NOT NULL);
     """)
@@ -91,6 +90,7 @@ def set_followup(pid: int, body: FollowupIn, doc=Depends(current_doctor)):
         last = c.execute("SELECT COALESCE(MAX(id), 0) FROM exams WHERE patient_id = ?", (pid,)).fetchone()[0]
         c.execute("INSERT OR REPLACE INTO followups VALUES (?,?,?,?,?,?)",
                   (pid, body.due_date.isoformat(), body.note.strip() or None, last, doc["id"], now()))
+        notify(c, pid, "followup", body.due_date.isoformat())
         return _full(c, pid)
 
 

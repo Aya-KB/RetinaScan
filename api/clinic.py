@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Resp
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from api import insight
 from api import lesions as L
 from api.images import read_image
 
@@ -50,6 +51,12 @@ CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY, exam_id INTEGER NOT N
 CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY, exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
   doctor_id INTEGER NOT NULL REFERENCES doctors(id), text TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS journal(id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS measures(id INTEGER PRIMARY KEY, patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  day TEXT NOT NULL, hba1c REAL, glycemia REAL, systolic INTEGER, diastolic INTEGER, by_patient INTEGER NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY, patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, detail TEXT, created_at TEXT NOT NULL, read_at TEXT);
+CREATE TABLE IF NOT EXISTS alert_acks(key TEXT PRIMARY KEY, doctor TEXT NOT NULL, at TEXT NOT NULL);
 """
 
 
@@ -66,21 +73,49 @@ def db():
         con.close()
 
 
-with db() as _c:
-    _c.executescript(SCHEMA)
-    _known = {r["name"] for r in _c.execute("PRAGMA table_info(doctors)")}      # bases créées avant l'espace admin
-    for _name, _type in (("active", "INTEGER NOT NULL DEFAULT 1"), ("must_change", "INTEGER NOT NULL DEFAULT 0"), ("last_login", "TEXT")):
-        if _name not in _known:
-            _c.execute(f"ALTER TABLE doctors ADD COLUMN {_name} {_type}")
+SCHEMAS = []
+
+
+def schema(sql, columns=()):
+    """Déclare des tables et des colonnes ajoutées après coup ; rejoué après une restauration d'une ancienne sauvegarde."""
+    SCHEMAS.append((sql, columns))
+    apply_schemas([(sql, columns)])
+
+
+def apply_schemas(items=None):
+    with db() as c:
+        for sql, columns in items or SCHEMAS:
+            c.executescript(sql)
+            for table, name, kind in columns:
+                if name not in {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}:
+                    c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+
+
+schema(SCHEMA, (("doctors", "active", "INTEGER NOT NULL DEFAULT 1"), ("doctors", "must_change", "INTEGER NOT NULL DEFAULT 0"),
+                ("doctors", "last_login", "TEXT"), ("patients", "diabetes_since", "INTEGER"), ("journal", "alert", "INTEGER NOT NULL DEFAULT 0")))
 
 
 def now():
     return dt.datetime.now().isoformat(timespec="seconds")
 
 
-def log(c, actor, action, detail=None):
-    """Journal d'activité lu par l'administrateur. Ne jamais y écrire de résultat médical ni de mot de passe."""
-    c.execute("INSERT INTO journal(at, actor, action, detail) VALUES (?,?,?,?)", (now(), actor, action, detail))
+def log(c, actor, action, detail=None, alert=False):
+    """Journal d'activité lu par l'administrateur (alert : à signaler). Ne jamais y écrire de résultat médical ni de mot de passe."""
+    c.execute("INSERT INTO journal(at, actor, action, detail, alert) VALUES (?,?,?,?,?)", (now(), actor, action, detail, int(alert)))
+
+
+SETTINGS = dict(clinic_name="", session_hours=SESSION_HOURS, allow_register=True, llm_model="")
+
+
+def settings():
+    with db() as c:
+        saved = {r["key"]: json.loads(r["value"]) for r in c.execute("SELECT * FROM settings")}
+    return {k: saved.get(k, v) for k, v in SETTINGS.items()}
+
+
+def notify(c, pid, kind, detail=None):
+    """Notification dans l'espace patient. Le texte est écrit par l'interface, dans la langue du patient."""
+    c.execute("INSERT INTO notifications(patient_id, kind, detail, created_at) VALUES (?,?,?,?)", (pid, kind, detail, now()))
 
 
 # ----------------------------------------------------------------------------- authentification
@@ -118,12 +153,12 @@ def current_admin(doc=Depends(current_doctor)):
 
 
 def _open_session(response: Response, doctor_id: int):
-    token = secrets.token_urlsafe(32)
+    token, hours = secrets.token_urlsafe(32), settings()["session_hours"]
     with db() as c:
         c.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
         c.execute("UPDATE doctors SET last_login = ? WHERE id = ?", (now(), doctor_id))
-        c.execute("INSERT INTO sessions VALUES (?, ?, ?)", (hashlib.sha256(token.encode()).hexdigest(), doctor_id, time.time() + SESSION_HOURS * 3600))
-    response.set_cookie(COOKIE, token, max_age=SESSION_HOURS * 3600, httponly=True, samesite="lax", path="/")
+        c.execute("INSERT INTO sessions VALUES (?, ?, ?)", (hashlib.sha256(token.encode()).hexdigest(), doctor_id, time.time() + hours * 3600))
+    response.set_cookie(COOKIE, token, max_age=hours * 3600, httponly=True, samesite="lax", path="/")
 
 
 class SetupIn(BaseModel):
@@ -207,7 +242,7 @@ def auth_login(body: LoginIn, response: Response):
         FAILS[key] = (count, time.time() + 60 if count >= 5 else 0)
         if count == 5:
             with db() as c:
-                log(c, "Inconnu", "Connexion bloquée après 5 échecs", body.name)
+                log(c, "Inconnu", "Connexion bloquée après 5 échecs", body.name, alert=True)
         raise HTTPException(401, "Nom ou mot de passe incorrect.")
     FAILS.pop(key, None)
     if not row["active"]:
@@ -250,6 +285,7 @@ class PatientIn(BaseModel):
     name: Optional[str] = Field(default=None, max_length=80)
     birth_year: Optional[int] = Field(default=None, ge=1900, le=2100)
     diabetes: Optional[str] = Field(default=None, max_length=40)
+    diabetes_since: Optional[int] = Field(default=None, ge=1920, le=2100)
 
 
 def _exam_brief(r):
@@ -277,8 +313,8 @@ def list_patients(doc=Depends(current_doctor)):
 def create_patient(body: PatientIn, doc=Depends(current_doctor)):
     with db() as c:
         try:
-            cur = c.execute("INSERT INTO patients(code, name, birth_year, diabetes, created_by, created_at) VALUES (?,?,?,?,?,?)",
-                            (body.code.strip(), body.name or None, body.birth_year, body.diabetes or None, doc["id"], now()))
+            cur = c.execute("INSERT INTO patients(code, name, birth_year, diabetes, diabetes_since, created_by, created_at) VALUES (?,?,?,?,?,?,?)",
+                            (body.code.strip(), body.name or None, body.birth_year, body.diabetes or None, body.diabetes_since, doc["id"], now()))
         except sqlite3.IntegrityError:
             raise HTTPException(409, "Un patient porte déjà cet identifiant.")
         return dict(c.execute("SELECT * FROM patients WHERE id = ?", (cur.lastrowid,)).fetchone())
@@ -353,6 +389,17 @@ async def lesions_public(file: UploadFile = File(...)):
     return compute_lesions((await read_image(file))[1])
 
 
+def exam_insight(c, e):
+    """Incertitude, priorité, évolution et macula d'un examen."""
+    ai, info = json.loads(e["ai_json"]), json.loads(e["lesions_json"] or "null")
+    rows = c.execute("SELECT * FROM exams WHERE patient_id = ? AND eye = ? AND (exam_date < ? OR (exam_date = ? AND id <= ?)) ORDER BY exam_date, id",
+                     (e["patient_id"], e["eye"], e["exam_date"], e["exam_date"], e["id"])).fetchall()
+    prog = next((p for p in insight.progression(rows) if p["new_id"] == e["id"]), None)
+    h = c.execute("SELECT hba1c FROM measures WHERE patient_id = ? AND hba1c IS NOT NULL ORDER BY day DESC, id DESC LIMIT 1", (e["patient_id"],)).fetchone()
+    return dict(uncertainty=insight.uncertainty(ai), macula=insight.macula(info), progression=prog,
+                priority=insight.priority(e, ai, info, bool(prog and prog["change"] > 0), h and h["hba1c"]) if e["status"] == "pending" else None)
+
+
 def _exam_full(c, eid: int):
     e = c.execute("SELECT * FROM exams WHERE id = ?", (eid,)).fetchone()
     if e is None:
@@ -363,9 +410,9 @@ def _exam_full(c, eid: int):
     reviews = c.execute("SELECT r.id, r.action, r.final_detected, r.final_grade, r.comment, r.created_at, d.name AS doctor FROM reviews r "
                         "JOIN doctors d ON d.id = r.doctor_id WHERE r.exam_id = ? ORDER BY r.id", (eid,)).fetchall()
     who = c.execute("SELECT name FROM doctors WHERE id = ?", (e["reviewed_by"],)).fetchone() if e["reviewed_by"] else None
-    out = _exam_brief(e)
+    out = dict(_exam_brief(e), insight=dict(exam_insight(c, e), lesions=insight.lesion_stats(json.loads(e["lesions_json"] or "null"))))
     out.update(created_at=e["created_at"], ai=json.loads(e["ai_json"]), lesions=json.loads(e["lesions_json"] or "null"),
-               reviewed_at=e["reviewed_at"], reviewed_by=who["name"] if who else None, patient=dict(p),
+               reviewed_at=e["reviewed_at"], reviewed_by=who["name"] if who else None, patient=dict(p), clinic=settings()["clinic_name"],
                comments=[dict(x) for x in comments],
                reviews=[dict(x, final_detected=bool(x["final_detected"])) for x in reviews])
     return out
@@ -421,7 +468,11 @@ def list_exams(doc=Depends(current_doctor)):
     with db() as c:
         rows = c.execute("SELECT e.*, p.code AS p_code, p.name AS p_name FROM exams e JOIN patients p ON p.id = e.patient_id "
                          "ORDER BY e.exam_date DESC, e.id DESC").fetchall()
-    return [dict(_exam_brief(r), code=r["p_code"], name=r["p_name"]) for r in rows]
+        out = []
+        for r in rows:
+            x = exam_insight(c, r) if r["status"] == "pending" else None
+            out.append(dict(_exam_brief(r), code=r["p_code"], name=r["p_name"], priority=x and x["priority"], uncertainty=x and x["uncertainty"]["level"]))
+    return out
 
 
 @router.get("/exams/{eid}")
@@ -485,14 +536,18 @@ def review_exam(eid: int, body: ReviewIn, doc=Depends(current_doctor)):
         c.execute("INSERT INTO reviews(exam_id, doctor_id, action, final_detected, final_grade, comment, created_at) VALUES (?,?,?,?,?,?,?)",
                   (eid, doc["id"], body.action, int(body.final_detected), body.final_grade, (body.comment or "").strip() or None, now()))
         log(c, doc["name"], "Examen validé" if status == "validated" else "Examen corrigé", f"Examen n° {eid}")
+        notify(c, e["patient_id"], "review", e["exam_date"])
         return _exam_full(c, eid)
 
 
 @router.post("/exams/{eid}/comments")
 def add_comment(eid: int, body: CommentIn, doc=Depends(current_doctor)):
     with db() as c:
-        if c.execute("SELECT 1 FROM exams WHERE id = ?", (eid,)).fetchone() is None:
+        e = c.execute("SELECT patient_id, status, exam_date FROM exams WHERE id = ?", (eid,)).fetchone()
+        if e is None:
             raise HTTPException(404, "Examen introuvable.")
+        if e["status"] != "pending":              # avant la validation, le patient ne voit pas encore les commentaires
+            notify(c, e["patient_id"], "comment", e["exam_date"])
         c.execute("INSERT INTO comments(exam_id, doctor_id, text, created_at) VALUES (?,?,?,?)", (eid, doc["id"], body.text.strip(), now()))
         return _exam_full(c, eid)
 
@@ -501,4 +556,5 @@ def add_comment(eid: int, body: CommentIn, doc=Depends(current_doctor)):
 from api.followup import router as followup_router   # noqa: E402
 from api.portal import router as portal_router       # noqa: E402
 from api.admin import router as admin_router         # noqa: E402
-router.routes.extend(portal_router.routes + followup_router.routes + admin_router.routes)
+from api.smart import router as smart_router         # noqa: E402
+router.routes.extend(portal_router.routes + followup_router.routes + admin_router.routes + smart_router.routes)

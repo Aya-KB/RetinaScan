@@ -13,18 +13,17 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from api.followup import patient_followup
-from api.clinic import FAILS, FILES, SESSION_HOURS, _exam_brief, _hash, create_exam, current_doctor, db, log, now
+from api.clinic import FAILS, FILES, _exam_brief, _hash, create_exam, current_doctor, db, log, now, schema, settings
 
 router = APIRouter(prefix="/api")
 COOKIE = "pfa_patient"
 
-with db() as _c:
-    _c.executescript("""
+schema("""
     CREATE TABLE IF NOT EXISTS patient_accounts(patient_id INTEGER PRIMARY KEY REFERENCES patients(id) ON DELETE CASCADE,
       username TEXT UNIQUE NOT NULL COLLATE NOCASE, salt BLOB NOT NULL, pw_hash TEXT NOT NULL, must_change INTEGER NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS patient_sessions(token_hash TEXT PRIMARY KEY,
       patient_id INTEGER NOT NULL REFERENCES patient_accounts(patient_id) ON DELETE CASCADE, expires_at REAL NOT NULL);
-    """)
+    """, (("patient_accounts", "active", "INTEGER NOT NULL DEFAULT 1"),))
 
 
 def _digest(token):
@@ -32,10 +31,10 @@ def _digest(token):
 
 
 def _open(response, c, pid):
-    token = secrets.token_urlsafe(32)
+    token, hours = secrets.token_urlsafe(32), settings()["session_hours"]
     c.execute("DELETE FROM patient_sessions WHERE expires_at < ?", (time.time(),))
-    c.execute("INSERT INTO patient_sessions VALUES (?,?,?)", (_digest(token), pid, time.time() + SESSION_HOURS * 3600))
-    response.set_cookie(COOKIE, token, max_age=SESSION_HOURS * 3600, httponly=True, samesite="lax", path="/")
+    c.execute("INSERT INTO patient_sessions VALUES (?,?,?)", (_digest(token), pid, time.time() + hours * 3600))
+    response.set_cookie(COOKIE, token, max_age=hours * 3600, httponly=True, samesite="lax", path="/")
 
 
 def current_patient(request: Request):
@@ -44,7 +43,7 @@ def current_patient(request: Request):
     if token:
         with db() as c:
             row = c.execute("SELECT a.* FROM patient_sessions s JOIN patient_accounts a ON a.patient_id = s.patient_id "
-                            "WHERE s.token_hash = ? AND s.expires_at > ?", (_digest(token), time.time())).fetchone()
+                            "WHERE s.token_hash = ? AND s.expires_at > ? AND a.active = 1", (_digest(token), time.time())).fetchone()
     if row is None:
         raise HTTPException(401, "Connexion requise.")
     return row
@@ -74,7 +73,7 @@ def create_access(pid: int, doc=Depends(current_doctor)):
             raise HTTPException(404, "Patient introuvable.")
         c.execute("DELETE FROM patient_accounts WHERE patient_id = ?", (pid,))      # ferme aussi ses sessions
         try:
-            c.execute("INSERT INTO patient_accounts VALUES (?,?,?,?,1,?)", (pid, p["code"], salt, _hash(password, salt), now()))
+            c.execute("INSERT INTO patient_accounts(patient_id, username, salt, pw_hash, must_change, created_at) VALUES (?,?,?,?,1,?)", (pid, p["code"], salt, _hash(password, salt), now()))
         except sqlite3.IntegrityError:
             raise HTTPException(409, "Un autre patient utilise déjà cet identifiant (majuscules ignorées).")
         log(c, doc["name"], "Accès patient créé ou réinitialisé", p["code"])
@@ -111,13 +110,15 @@ class Register(BaseModel):
 @router.post("/portal/register")
 def register(body: Register, response: Response):
     """Nouvel utilisateur : crée toujours un NOUVEAU dossier (impossible de s'approprier un dossier existant)."""
+    if not settings()["allow_register"]:
+        raise HTTPException(403, "La création de compte est fermée : demandez un accès à votre médecin.")
     salt = secrets.token_bytes(16)
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         if c.execute("SELECT 1 FROM patients WHERE code = ? COLLATE NOCASE", (body.username,)).fetchone():
             raise HTTPException(409, "Cet identifiant est déjà utilisé.")
         pid = c.execute("INSERT INTO patients(code, name, created_at) VALUES (?,?,?)", (body.username, body.name.strip(), now())).lastrowid
-        c.execute("INSERT INTO patient_accounts VALUES (?,?,?,?,0,?)", (pid, body.username, salt, _hash(body.password, salt), now()))
+        c.execute("INSERT INTO patient_accounts(patient_id, username, salt, pw_hash, must_change, created_at) VALUES (?,?,?,?,0,?)", (pid, body.username, salt, _hash(body.password, salt), now()))
         _open(response, c, pid)
     return dict(ok=True)
 
@@ -133,8 +134,14 @@ def login(body: Login, response: Response):
         a = c.execute("SELECT * FROM patient_accounts WHERE username = ?", (name,)).fetchone()
         if a is None or not hmac.compare_digest(_hash(body.password, a["salt"]), a["pw_hash"]):
             FAILS[key] = (count + 1, time.time() + 60 if count + 1 >= 5 else 0)
+            if count + 1 == 5:
+                log(c, "Inconnu", "Connexion bloquée après 5 échecs", name, alert=True)
+                c.commit()                     # l'erreur levée ci-dessous annulerait l'écriture
             raise HTTPException(401, "Identifiant ou mot de passe incorrect.")
         FAILS.pop(key, None)
+        if not a["active"]:
+            raise HTTPException(403, "Ce compte est désactivé. Contactez votre médecin.")
+        log(c, a["username"], "Connexion patient")
         _open(response, c, a["patient_id"])
     return dict(ok=True)
 
@@ -154,7 +161,7 @@ def status(request: Request):
     try:
         a = current_patient(request)
     except HTTPException:
-        return dict(user=None)
+        return dict(user=None, register=settings()["allow_register"])
     return dict(user=dict(username=a["username"], must_change=bool(a["must_change"])))
 
 
@@ -176,7 +183,7 @@ def change_password(body: Change, response: Response, a=Depends(current_patient)
 @router.get("/portal/record")
 def record(a=Depends(ready_patient)):
     with db() as c:
-        p = c.execute("SELECT code, name, birth_year, diabetes FROM patients WHERE id = ?", (a["patient_id"],)).fetchone()
+        p = c.execute("SELECT code, name, birth_year, diabetes, diabetes_since FROM patients WHERE id = ?", (a["patient_id"],)).fetchone()
         exams = c.execute("SELECT e.id, e.exam_date, e.eye, e.status, e.final_detected, e.final_grade, e.reviewed_at, d.name AS reviewed_by "
                           "FROM exams e LEFT JOIN doctors d ON d.id = e.reviewed_by WHERE e.patient_id = ? "
                           "ORDER BY e.exam_date DESC, e.id DESC", (a["patient_id"],)).fetchall()
@@ -187,7 +194,7 @@ def record(a=Depends(ready_patient)):
                           "JOIN doctors d ON d.id = m.doctor_id JOIN exams e ON e.id = m.exam_id "
                           "WHERE e.patient_id = ? AND e.status != 'pending' ORDER BY m.created_at", (a["patient_id"],)).fetchall()
     exams = [dict(e, messages=[dict(n) for n in notes if n["exam_id"] == e["id"]]) for e in exams]
-    return dict(patient=dict(p), followup=patient_followup(a["patient_id"]), waiting=sum(e["status"] == "pending" for e in exams),
+    return dict(patient=dict(p), clinic=settings()["clinic_name"], followup=patient_followup(a["patient_id"]), waiting=sum(e["status"] == "pending" for e in exams),
                 exams=[dict(e, final_detected=bool(e["final_detected"])) for e in exams if e["status"] != "pending"])
 
 

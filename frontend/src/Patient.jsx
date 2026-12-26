@@ -3,6 +3,9 @@ import { GRADES, api } from "./shared.js";
 import { dFr } from "./Doctor.jsx";
 import { buildReport, downloadReport } from "./report.js";
 import Quick from "./Quick.jsx";
+import Measures from "./Measures.jsx";
+import Notifications, { Reminder } from "./Notifications.jsx";
+import { tr } from "./lang.js";
 import PatientEvolution, { AddImage } from "./PatientEvolution.jsx";
 import { Loading } from "./ui.jsx";
 import Retina, { RetinaStages } from "./Retina.jsx";
@@ -13,7 +16,7 @@ function Field({ label, ...props }) {
   return <label>{label}<input required {...props} /></label>;
 }
 
-function Login({ onDone }) {
+function Login({ onDone, register }) {
   const [signup, setSignup] = useState(false);
   const [f, setF] = useState({ name: "", username: "", password: "", confirm: "" });
   const [err, setErr] = useState(null);
@@ -46,7 +49,7 @@ function Login({ onDone }) {
         {signup && <Field label="Confirmer le mot de passe" type="password" value={f.confirm} onChange={set("confirm")} autoComplete="new-password" />}
         {err && <p className="error" role="alert">{err}</p>}
         <button className="primary" disabled={busy}>{signup ? "Créer mon compte" : "Se connecter"}</button>
-        <button type="button" className="link" onClick={switchMode}>{signup ? "J'ai déjà un compte" : "Nouvel utilisateur ? Créer un compte"}</button>
+        {(register || signup) && <button type="button" className="link" onClick={switchMode}>{signup ? "J'ai déjà un compte" : "Nouvel utilisateur ? Créer un compte"}</button>}
       </form>
     </div>
   );
@@ -93,7 +96,7 @@ function Requests({ onLogout, onSent }) {
       <p className="muted small">1. Envoyez votre image. 2. Le médecin l'examine. 3. Son avis et le compte rendu apparaissent sur cette page.</p>
       <AddImage label="Envoyer au médecin" onAdded={() => { load(); onSent(); }} />
       {err && <p className="error" role="alert">{err}</p>}
-      {list.length > 0 && <ul className="my-imgs">{list.map((e) => <li key={e.id}><span>{dFr(e.exam_date)}, {e.eye}</span><span className={`state ${e.status}`}>{state[e.status]}</span></li>)}</ul>}
+      {list.length > 0 && <ul className="my-imgs">{list.map((e) => <li key={e.id}><span>{dFr(e.exam_date)}, {tr(e.eye)}</span><span className={`state ${e.status}`}>{state[e.status]}</span></li>)}</ul>}
       <p className="muted small">En cas de baisse soudaine de la vue ou de douleur, consultez sans attendre cette réponse.</p>
     </div>
   );
@@ -119,34 +122,35 @@ function Record({ onLogout }) {
   if (!data) return <Loading />;
   const { patient: p, exams, waiting, followup: next } = data;
   const last = exams[0];
-  const verdict = (e) => (e.final_detected ? "Signes de rétinopathie" : "Pas de signe de rétinopathie");
+  const verdict = (e) => tr(e.final_detected ? "Signes de rétinopathie" : "Pas de signe de rétinopathie");
   const open = async (e) => {
     try {
-      setReport({ id: e.id, name: `compte-rendu_${e.exam_date}.html`, html: await buildReport({ ...e, patient: p, reviews: [], comments: e.messages.map((m) => ({ doctor: m.doctor, created_at: m.created_at, text: m.text })), ai: {} }, true) });
+      setReport({ id: e.id, name: `compte-rendu_${e.exam_date}.html`, html: await buildReport({ ...e, patient: p, clinic: data.clinic, reviews: [], comments: e.messages.map((m) => ({ doctor: m.doctor, created_at: m.created_at, text: m.text })), ai: {} }, true) });
     } catch (x) { fail(x); }
   };
   return (
     <div className="portal">
       <header className="hero-band">
         <div>
-          <p>Dossier {p.code}{p.birth_year ? `, né(e) en ${p.birth_year}` : ""}{p.diabetes ? `, diabète : ${p.diabetes}` : ""}</p>
-          <h2>Bonjour {p.name || p.code}</h2>
-          <p className="lead">{last ? `Dernier avis reçu pour l'examen du ${dFr(last.exam_date)}.` : waiting > 0 ? "Votre médecin n'a pas encore rendu son avis." : "Envoyez une image pour demander un premier avis."}</p>
+          <p>{[tr("Dossier {c}", { c: p.code }), p.birth_year && tr("né(e) en {y}", { y: p.birth_year }), p.diabetes && tr("diabète : {d}", { d: tr(p.diabetes) })].filter(Boolean).join(", ")}</p>
+          <h2>{tr("Bonjour {n}", { n: p.name || p.code })}</h2>
+          <p className="lead">{last ? tr("Dernier avis reçu pour l'examen du {d}.", { d: dFr(last.exam_date) }) : waiting > 0 ? "Votre médecin n'a pas encore rendu son avis." : "Envoyez une image pour demander un premier avis."}</p>
         </div>
         <div className="eye"><Retina /></div>
       </header>
       <Requests onLogout={onLogout} onSent={load} />
-      {waiting > 0 && <p className="notice">{waiting} examen(s) en attente de validation par votre médecin.</p>}
+      {waiting > 0 && <p className="notice">{tr("{n} examen(s) en attente de validation par votre médecin.", { n: waiting })}</p>}
       {next && (
         <div className={`next-visit ${next.state}`}>
-          <b>{next.state === "overdue" ? "Contrôle en retard" : "Prochain contrôle"} : {dFr(next.due_date)}</b>
-          <p>{next.state === "overdue" ? "Prenez rendez-vous dès que possible." : "Un contrôle régulier est important même si vous voyez bien."}{next.note ? ` Consigne : ${next.note}` : ""}</p>
+          <b>{tr(next.state === "overdue" ? "Contrôle en retard" : "Prochain contrôle")} : {dFr(next.due_date)}</b>
+          <p>{next.state === "overdue" ? "Prenez rendez-vous dès que possible." : "Un contrôle régulier est important même si vous voyez bien."}{next.note ? ` ${tr("Consigne :")} ${next.note}` : ""}</p>
+          <a className="link" href="/api/portal/followup.ics" download>Ajouter à mon agenda</a>
         </div>
       )}
       {last ? (
         <div className="p-last" style={{ "--g": last.final_grade != null ? GRADES[last.final_grade].color : "var(--cobalt)" }}>
-          <p className="muted">Dernier résultat validé, examen du {dFr(last.exam_date)} ({last.eye})</p>
-          <h3>{verdict(last)}{last.final_grade ? `\u00a0: forme ${GRADES[last.final_grade].name.toLowerCase()}` : ""}</h3>
+          <p className="muted">{tr("Dernier résultat validé, examen du {d}", { d: dFr(last.exam_date) })} ({tr(last.eye)})</p>
+          <h3>{verdict(last)}{last.final_grade ? `, ${tr(GRADES[last.final_grade].name).toLowerCase()}` : ""}</h3>
           <p>{last.final_grade != null ? GRADES[last.final_grade].advice : last.final_detected ? "Un avis ophtalmologique est recommandé." : GRADES[0].advice}</p>
           <Messages list={last.messages} />
         </div>
@@ -155,11 +159,11 @@ function Record({ onLogout }) {
       <div className="p-cards">
         {exams.map((e) => (
           <article key={e.id}>
-            <img src={`/api/portal/exams/${e.id}/image`} alt={`Fond d'œil du ${dFr(e.exam_date)}`} />
+            <img src={`/api/portal/exams/${e.id}/image`} alt={tr("Examen du {d}", { d: dFr(e.exam_date) })} />
             <div>
-              <b>{dFr(e.exam_date)}, {e.eye}</b>
-              <p>{verdict(e)}{e.final_grade != null ? `, degré ${e.final_grade} / 4` : ""}</p>
-              <p className="muted small">Vérifié par {e.reviewed_by}</p>
+              <b>{dFr(e.exam_date)}, {tr(e.eye)}</b>
+              <p>{verdict(e)}{e.final_grade != null ? `, ${tr("degré {n}", { n: e.final_grade })} / 4` : ""}</p>
+              <p className="muted small">{tr("Vérifié par {n}", { n: e.reviewed_by })}</p>
               <Messages list={e.messages} />
               <button className="secondary" onClick={() => open(e)}>Voir le compte rendu</button>
             </div>
@@ -180,32 +184,64 @@ function Record({ onLogout }) {
   );
 }
 
-export default function PatientSpace({ onContext }) {
+// Mesures saisies par le patient ou par son médecin
+function MyMeasures({ onLogout }) {
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState(null);
+  const fail = (e) => (e.status === 401 ? onLogout() : setErr(e.message));
+  useEffect(() => { api("/portal/measures").then(setRows).catch(fail); }, []);
+  if (!rows) return err ? <p className="error doc-msg">{err}</p> : <Loading />;
+  return (
+    <div className="portal">
+      <div className="phead"><div><h2>Mes mesures</h2><p className="muted">Notez vos résultats d'analyses et votre tension. Votre médecin les voit dans votre dossier.</p></div></div>
+      <div className="card">
+        <Measures patient rows={rows} onAdd={async (m) => setRows(await post("/portal/measures", m))}
+          onDelete={async (id) => { if (window.confirm(tr("Supprimer cette mesure ?"))) try { setRows(await api(`/portal/measures/${id}`, { method: "DELETE" })); } catch (e) { fail(e); } }} />
+        <p className="muted small">Les valeurs à atteindre sont personnelles : elles se fixent avec votre médecin.</p>
+      </div>
+    </div>
+  );
+}
+
+const TABS = [["analyse", "Analyse"], ["record", "Avis du médecin"], ["evolution", "Mon évolution"], ["measures", "Mes mesures"], ["notes", "Notifications"]];
+
+export default function PatientSpace({ onContext, onUser }) {
   const [status, setStatus] = useState(null);
   const [err, setErr] = useState(null);
   const [tab, setTab] = useState("analyse");
-  const load = () => api("/portal/status").then(setStatus).catch(() => setErr("L'espace patient ne répond pas. Relancez l'API."));
+  const [notes, setNotes] = useState(null);      // notifications et rappel de contrôle
+  const load = () => api("/portal/status").then((s) => { setStatus(s); onUser?.(s.user?.username ?? null); }).catch(() => setErr("L'espace patient ne répond pas. Relancez l'API."));
   useEffect(() => { load(); }, []);
+  const name = status?.user && !status.user.must_change ? status.user.username : null;
+  const loadNotes = () => api("/portal/notifications").then(setNotes).catch((e) => { if (e.status === 401) { setNotes(null); load(); } });
+  useEffect(() => {
+    setNotes(null);
+    if (!name) return;
+    loadNotes();
+    const t = setInterval(loadNotes, 30000);
+    return () => clearInterval(t);
+  }, [name]);
   const logout = async () => { await post("/portal/logout").catch(() => {}); setTab("analyse"); onContext?.(null); load(); };
   if (err) return <p className="error doc-msg">{err}</p>;
   if (!status) return <Loading />;
-  if (!status.user) return <Login onDone={load} />;
+  if (!status.user) return <Login onDone={load} register={status.register !== false} />;
   if (status.user.must_change) return <NewPassword onDone={load} onLogout={logout} />;
   return (
     <>
       <div className="p-bar screen-only">
         <div className="tabs-l">
-          <button className={tab === "analyse" ? "active" : ""} onClick={() => setTab("analyse")}>Analyse</button>
-          <button className={tab === "record" ? "active" : ""} onClick={() => setTab("record")}>Avis du médecin</button>
-          <button className={tab === "evolution" ? "active" : ""} onClick={() => setTab("evolution")}>Mon évolution</button>
+          {TABS.map(([k, label]) => <button key={k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}><span>{label}</span>{k === "notes" && notes?.unread > 0 && <i>{notes.unread}</i>}</button>)}
         </div>
         <span>{status.user.username} <button className="link" onClick={logout}>Se déconnecter</button></span>
       </div>
+      <div className="p-remind screen-only"><Reminder r={notes?.reminder} /></div>
       {/* l'analyse reste montée pour garder l'image et le résultat ; la déconnexion efface tout */}
       <div key={status.user.username} style={{ display: tab === "analyse" ? "block" : "none" }}>
         <Quick onContext={onContext} />
       </div>
       {tab === "evolution" && <div className="screen-only"><PatientEvolution onLogout={logout} /></div>}
+      {tab === "measures" && <div className="screen-only"><MyMeasures onLogout={logout} /></div>}
+      {tab === "notes" && notes && <div className="screen-only"><Notifications data={notes} onRead={loadNotes} go={setTab} /></div>}
       {tab === "record" && <div className="screen-only"><Record onLogout={logout} /></div>}
     </>
   );

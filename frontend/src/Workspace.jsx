@@ -4,13 +4,15 @@ import { NewPatientForm, NewExamForm, ExamDetail, StatusBadge, Evolution, ExamTa
 import { FollowupCard, Followups } from "./Followup.jsx";
 import Monitoring from "./Monitoring.jsx";
 import { Icon, CountUp, Donut, Grade, EyeThumb } from "./ui.jsx";
+import { Alerts, ClinicalCard, EXAMPLES, FOLLOW, Library, PriorityBadge, change } from "./Insight.jsx";
 import Retina from "./Retina.jsx";
 import { buildReport, downloadReport } from "./report.js";
 
 const SECTIONS = [["dashboard", "Tableau de bord"], ["patients", "Gestion des patients"], ["records", "Dossiers médicaux"],
-  ["exams", "Examens"], ["followups", "Suivi des contrôles"], ["reports", "Comptes rendus"], ["monitoring", "Performance de l'IA"]];
+  ["exams", "Examens"], ["alerts", "Alertes"], ["followups", "Suivi des contrôles"], ["reports", "Comptes rendus"], ["monitoring", "Performance de l'IA"], ["library", "Bibliothèque"]];
 
 const matches = (q, ...values) => values.some((v) => (v || "").toLowerCase().includes(q.trim().toLowerCase()));
+const byPriority = (a, b) => (b.priority?.score ?? 0) - (a.priority?.score ?? 0);
 const who = (x) => `${x.code}${x.name ? ` · ${x.name}` : ""}`;
 
 function Head({ title, text, children }) {
@@ -20,10 +22,11 @@ function Head({ title, text, children }) {
 // Liste d'examens commune au tableau de bord, à la validation et aux comptes rendus
 function ExamList({ exams, selected, onOpen, action, empty }) {
   if (!exams.length) return <p className="empty-state">{empty}</p>;
+  const ranked = exams.some((e) => e.priority);
   return (
     <div className="tablewrap">
       <table className="etable">
-        <thead><tr><th>Patient</th><th>Date</th><th>Œil</th><th>Degré</th><th>Statut</th><th /></tr></thead>
+        <thead><tr><th>Patient</th><th>Date</th><th>Œil</th><th>Degré</th>{ranked && <th>Priorité</th>}<th>Statut</th><th /></tr></thead>
         <tbody>
           {exams.map((e) => {
             const f = finalOf(e);
@@ -31,6 +34,7 @@ function ExamList({ exams, selected, onOpen, action, empty }) {
               <tr key={e.id} className={selected === e.id ? "on" : ""} onClick={() => onOpen(e)}>
                 <td><span className="with-eye"><EyeThumb id={e.id} />{who(e)}</span></td><td>{dFr(e.exam_date)}</td><td>{e.eye}</td>
                 <td><Grade g={f.grade} discordant={!f.reviewed && e.ai_discordant} note={f.reviewed ? null : "IA"} /></td>
+                {ranked && <td className="prio">{e.priority ? <><PriorityBadge p={e.priority} />{e.uncertainty === "élevée" && <small>Incertitude élevée</small>}</> : "–"}</td>}
                 <td><StatusBadge status={e.status} /></td>
                 <td><button className="link" onClick={(ev) => { ev.stopPropagation(); onOpen(e); }}>{action}</button></td>
               </tr>
@@ -43,15 +47,14 @@ function ExamList({ exams, selected, onOpen, action, empty }) {
 }
 
 // 1. Tableau de bord
-function Dashboard({ user, patients, exams, overdue, onExam, go }) {
+function Dashboard({ user, patients, exams, overdue, alerts, onExam, go }) {
   const pending = exams.filter((e) => e.status === "pending");
   const reviewed = exams.length - pending.length;
   const rate = exams.length ? Math.round((reviewed / exams.length) * 100) : 0;
-  const severe = pending.filter((e) => e.ai_grade >= 3).length;
   const counts = GRADES.map((_, i) => exams.filter((e) => finalOf(e).grade === i).length);
   const max = Math.max(1, ...counts);
   const kpis = [["Patients suivis", patients.length, "patients"], ["Examens réalisés", exams.length, "exams"],
-    ["En attente de validation", pending.length, "exams"], ["Sévères à vérifier", severe, "exams", true], ["Contrôles en retard", overdue, "followups", true]];
+    ["En attente de validation", pending.length, "exams"], ["Alertes à traiter", alerts, "alerts", true], ["Contrôles en retard", overdue, "followups", true]];
   return (
     <>
       <header className="hero-band">
@@ -81,7 +84,7 @@ function Dashboard({ user, patients, exams, overdue, onExam, go }) {
       </div>
       <div className="card">
         <h3>{pending.length ? "À relire en priorité" : "Derniers examens"}</h3>
-        <ExamList exams={pending.length ? [...pending].sort((a, b) => (b.ai_grade ?? 3.5) - (a.ai_grade ?? 3.5)).slice(0, 5) : exams.slice(0, 5)} onOpen={onExam} action={pending.length ? "Examiner" : "Ouvrir"} empty="Aucun examen pour le moment." />
+        <ExamList exams={pending.length ? [...pending].sort(byPriority).slice(0, 5) : exams.slice(0, 5)} onOpen={onExam} action={pending.length ? "Examiner" : "Ouvrir"} empty="Aucun examen pour le moment." />
       </div>
     </>
   );
@@ -91,12 +94,25 @@ function Dashboard({ user, patients, exams, overdue, onExam, go }) {
 function Patients({ patients, onOpen, onCreated }) {
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
+  const [found, setFound] = useState(null);      // réponse de la recherche en langage naturel
+  const [err, setErr] = useState(null);
+  const search = async (text) => {
+    if (!text.trim()) return;
+    setErr(null);
+    try { setFound(await api(`/search?q=${encodeURIComponent(text)}`)); } catch (e) { setFound(null); setErr(e.message); }
+  };
   const list = patients.filter((p) => matches(q, p.code, p.name));
   return (
     <>
       <Head title="Gestion des patients" text="Ajouter, rechercher et consulter les patients."><button className="primary auto" onClick={() => setAdding(true)}>Ajouter un patient</button></Head>
       {adding && <NewPatientForm onCancel={() => setAdding(false)} onCreated={(p) => { setAdding(false); onCreated(p); }} />}
-      <input className="search" placeholder="Rechercher par identifiant ou nom" aria-label="Rechercher un patient" value={q} onChange={(e) => setQ(e.target.value)} />
+      <form className="ask" onSubmit={(e) => { e.preventDefault(); search(q); }}>
+        <input placeholder="Un nom, ou une demande : patients avec aggravation et sans rendez-vous" aria-label="Rechercher un patient" value={q} onChange={(e) => { setQ(e.target.value); setFound(null); setErr(null); }} />
+        <button className="secondary auto" disabled={!q.trim()}>Chercher dans les dossiers</button>
+      </form>
+      {!q && <div className="chips-q">{EXAMPLES.map((x) => <button key={x} onClick={() => { setQ(x); search(x); }}>{x}</button>)}</div>}
+      {err && <p className="notice" role="status">{err}</p>}
+      {found ? <Found r={found} onOpen={onOpen} /> : <>
       {list.length === 0 ? <p className="empty-state">{patients.length ? "Aucun patient ne correspond." : "Aucun patient. Ajoutez le premier."}</p> : (
         <div className="tablewrap">
           <table className="etable">
@@ -110,6 +126,28 @@ function Patients({ patients, onOpen, onCreated }) {
                 </tr>
               ))}
             </tbody>
+          </table>
+        </div>
+      )}</>}
+    </>
+  );
+}
+
+// Résultat d'une recherche en langage naturel : les critères compris sont toujours affichés
+function Found({ r, onOpen }) {
+  return (
+    <>
+      <p className="understood">{r.rows.length} dossier(s). Critères compris : {r.filters.map((x) => <b key={x}>{x}</b>)}</p>
+      {!r.rows.length ? <p className="empty-state">Aucun patient ne remplit tous ces critères.</p> : (
+        <div className="tablewrap">
+          <table className="etable">
+            <thead><tr><th>Patient</th><th>Degré</th><th>Évolution</th><th>HbA1c</th><th>Contrôle</th><th /></tr></thead>
+            <tbody>{r.rows.map((x) => (
+              <tr key={x.patient_id} onClick={() => onOpen(x.patient_id)}>
+                <td>{who(x)}</td><td><Grade g={x.grade} note={x.unreviewed ? "à valider" : null} /></td><td data-l="Évolution">{x.change == null ? "–" : change(x.change)}</td>
+                <td data-l="HbA1c">{x.hba1c == null ? "–" : `${String(x.hba1c).replace(".", ",")} %`}</td><td data-l="Contrôle">{FOLLOW[x.state] || "–"}{x.due ? <small>{dFr(x.due)}</small> : ""}</td>
+                <td><button className="link" onClick={(e) => { e.stopPropagation(); onOpen(x.patient_id); }}>Ouvrir le dossier</button></td>
+              </tr>))}</tbody>
           </table>
         </div>
       )}
@@ -169,7 +207,7 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
         <>
           <Head title={who(p)} text={`Dossier créé le ${dFr(p.created_at)}`}><button className="link danger" onClick={remove}>Supprimer le patient</button></Head>
           <dl className="infos">
-            {[["Année de naissance", p.birth_year || "–"], ["Diabète", p.diabetes || "Non précisé"], ["Examens", exams.length],
+            {[["Année de naissance", p.birth_year || "–"], ["Diabète", p.diabetes || "Non précisé"], ["Diabétique depuis", p.diabetes_since || "–"], ["Examens", exams.length],
               ["Dernier score IA", exams.length ? pct(exams[exams.length - 1].ai_probability) : "–"]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
           </dl>
           {exams.length > 0 && <FollowupCard key={`f${p.id}`} pid={p.id} version={version} onChanged={refresh} fail={fail} />}
@@ -182,6 +220,8 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
               {exams.length >= 2 && (<><h3 className="sec">Comparer deux dates</h3><CompareExams key={`${p.id}-${exams.length}`} exams={exams} /></>)}
             </>
           )}
+          <h3 className="sec">Données cliniques</h3>
+          <ClinicalCard key={`c${p.id}`} pid={p.id} version={version} fail={fail} />
         </>
       )}
     </>
@@ -192,6 +232,7 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
 function Validation({ patients, exams, examId, setExamId, patientId, setPatientId, refresh, onContext, expired, fail }) {
   const [filter, setFilter] = useState("pending");
   const list = exams.filter((e) => filter === "all" || (filter === "pending" ? e.status === "pending" : e.status !== "pending"));
+  if (filter === "pending") list.sort(byPriority);
   const patient = patients.find((p) => p.id === patientId);
   const remove = async () => {
     if (!window.confirm("Supprimer cet examen et ses images ? Cette action est définitive.")) return;
@@ -210,6 +251,7 @@ function Validation({ patients, exams, examId, setExamId, patientId, setPatientI
       <div className="tabs-l">
         {[["pending", "À valider"], ["done", "Validés ou corrigés"], ["all", "Tous"]].map(([k, l]) => <button key={k} className={filter === k ? "active" : ""} onClick={() => setFilter(k)}>{l}</button>)}
       </div>
+      {filter === "pending" && list.length > 0 && <p className="muted small">Classés par priorité : degré estimé, macula, incertitude, aggravation, HbA1c et attente. Cet ordre est une aide, il n'a pas été validé cliniquement.</p>}
       <ExamList exams={list} selected={examId} onOpen={(e) => setExamId(e.id)} action="Examiner" empty="Aucun examen dans cette liste." />
       {examId && (
         <>
@@ -255,7 +297,7 @@ function Reports({ exams, fail }) {
   );
 }
 
-export default function Workspace({ user, onLogout, onContext }) {
+export default function Workspace({ user, target, onLogout, onContext }) {
   const [section, setSection] = useState("dashboard");
   const [patients, setPatients] = useState([]);
   const [exams, setExams] = useState([]);
@@ -263,14 +305,16 @@ export default function Workspace({ user, onLogout, onContext }) {
   const [examId, setExamId] = useState(null);
   const [version, setVersion] = useState(0);
   const [overdue, setOverdue] = useState(0);   // contrôles en retard
+  const [alerts, setAlerts] = useState([]);
   const [err, setErr] = useState(null);
   const fail = (e) => (e.status === 401 ? onLogout(true) : setErr(e.status === 405 || e.status === 404 ? `${e.message} : vérifiez que l'API a été relancée.` : e.message));
-  const loadLists = () => Promise.all([api("/patients"), api("/exams"), api("/followups")])
-    .then(([p, x, f]) => { setPatients(p); setExams(x); setOverdue(f.filter((y) => y.state === "overdue").length); setErr(null); }).catch(fail);
+  const loadLists = () => Promise.all([api("/patients"), api("/exams"), api("/followups"), api("/alerts")])
+    .then(([p, x, f, a]) => { setPatients(p); setExams(x); setAlerts(a); setOverdue(f.filter((y) => y.state === "overdue").length); setErr(null); }).catch(fail);
   const refresh = () => { setVersion((v) => v + 1); loadLists(); };
   useEffect(refresh, [section]);
   useEffect(() => { if (onContext && (section !== "exams" || !examId)) onContext(null); }, [section, examId]);
   const openRecord = (id) => { setPatientId(id); setSection("records"); };
+  useEffect(() => { if (target) openRecord(target.id); }, [target]);
   const openExam = (e) => { setExamId(e.id); setPatientId(e.patient_id); setSection("exams"); };
   const pending = exams.filter((e) => e.status === "pending").length;
   return (
@@ -279,7 +323,7 @@ export default function Workspace({ user, onLogout, onContext }) {
         <nav className="sidenav" aria-label="Espace médecin" style={{ "--i": SECTIONS.findIndex(([k]) => k === section) }}>
           {SECTIONS.map(([k, label]) => (
             <button key={k} className={section === k ? "on" : ""} aria-current={section === k ? "page" : undefined} onClick={() => setSection(k)}>
-              <Icon name={k} /><span>{label}</span>{k === "exams" && pending > 0 && <i>{pending}</i>}{k === "followups" && overdue > 0 && <i title="Contrôles en retard">{overdue}</i>}
+              <Icon name={k} /><span>{label}</span>{k === "exams" && pending > 0 && <i>{pending}</i>}{k === "followups" && overdue > 0 && <i title="Contrôles en retard">{overdue}</i>}{k === "alerts" && alerts.length > 0 && <i className="hot">{alerts.length}</i>}
             </button>
           ))}
         </nav>
@@ -287,12 +331,14 @@ export default function Workspace({ user, onLogout, onContext }) {
       </aside>
       <section className="pmain" key={section}>
         {err && <p className="error" role="alert">{err}</p>}
-        {section === "dashboard" && <Dashboard user={user} patients={patients} exams={exams} overdue={overdue} onExam={openExam} go={setSection} />}
+        {section === "dashboard" && <Dashboard user={user} patients={patients} exams={exams} overdue={overdue} alerts={alerts.length} onExam={openExam} go={setSection} />}
         {section === "patients" && <Patients patients={patients} onOpen={openRecord} onCreated={(p) => { refresh(); openRecord(p.id); }} />}
         {section === "records" && <Records patients={patients} patientId={patientId} setPatientId={setPatientId} version={version} onExam={openExam} refresh={loadLists} fail={fail}
           onNewExam={(id) => { setPatientId(id); setExamId(null); setSection("exams"); }} onDeleted={() => { setPatientId(null); setExamId(null); refresh(); }} />}
         {section === "exams" && <Validation patients={patients} exams={exams} examId={examId} setExamId={setExamId} patientId={patientId} setPatientId={setPatientId}
           refresh={refresh} onContext={onContext} expired={() => onLogout(true)} fail={fail} />}
+        {section === "alerts" && <Alerts list={alerts} onChange={setAlerts} onExam={openExam} onRecord={openRecord} fail={fail} />}
+        {section === "library" && <Library fail={fail} />}
         {section === "followups" && <Followups onOpen={openRecord} fail={fail} />}
         {section === "monitoring" && <Monitoring fail={fail} onExam={(id) => { const e = exams.find((x) => x.id === id); if (e) openExam(e); }} />}
         {section === "reports" && <Reports exams={exams} fail={fail} />}

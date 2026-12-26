@@ -1,3 +1,4 @@
+import { Learning } from "./Insight.jsx";
 import { useEffect, useState } from "react";
 import { GRADES, pct, api } from "./shared.js";
 import { Loading, CountUp } from "./ui.jsx";
@@ -91,6 +92,7 @@ export default function Monitoring({ onExam, fail }) {
           <p className="muted small">Le médecin voit la proposition de l'IA avant de décider, ce qui peut l'influencer : cet accord est sans doute surestimé et ne remplace pas une évaluation en aveugle.</p>
         </>
       )}
+      <Learning fail={fail} />
       <h3 className="sec">Résultats des modèles sur le jeu de test</h3>
       {Object.keys(info).length === 0 ? <p className="empty-state">Aucun modèle chargé.</p> : <div className="dash even">{Object.entries(info).map(([t, m]) => <TestCard key={t} task={t} m={m} />)}</div>}
       <div className="card">
@@ -100,7 +102,8 @@ export default function Monitoring({ onExam, fail }) {
           <li>Dans ce jeu, malades et sujets sains n'ont pas été photographiés avec les mêmes appareils : ces scores sont probablement optimistes.</li>
           <li>Les stades légers sont les plus difficiles à détecter.</li>
           <li>Les images floues, sombres ou très compressées dégradent les résultats.</li>
-          <li>L'œdème maculaire diabétique et les autres maladies de l'œil ne sont pas recherchés.</li>
+          <li>L'œdème maculaire n'est pas diagnostiqué : une règle expérimentale signale seulement des taches claires près de la macula. Les autres maladies de l'œil ne sont pas recherchées.</li>
+          <li>L'incertitude, la priorité, les alertes et la mesure des lésions suivent des règles du projet, sans validation clinique.</li>
         </ul>
       </div>
     </>

@@ -1,3 +1,5 @@
+import { getLang, tr } from "./lang.js";
+
 // Échelle de gravité (0 à 4), orientation indicative et niveau de priorité (tri) associés à chaque degré
 export const GRADES = [
   { name: "Pas de rétinopathie", color: "#2e8b6a", triage: "Routine", rank: 1, advice: "Aucun signe détecté par le modèle. Le dépistage de routine reste à poursuivre selon les recommandations médicales." },
@@ -10,7 +12,7 @@ export const REVIEW = { triage: "À vérifier", rank: 4.5, color: "#8a6d1f" };  
 export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 // Espace insécable avant la ponctuation double : jamais de « ? » ou de « : » seul en début de ligne
 export const fr = (s) => s.replace(/ ([?!:;»])/g, "\u00a0$1").replace(/« /g, "«\u00a0");
-export const pct = (x, d = 1) => (x == null || Number.isNaN(x) ? "–" : `${(x * 100).toFixed(d).replace(".", ",")}\u00a0%`);
+export const pct = (x, d = 1) => (x == null || Number.isNaN(x) ? "–" : getLang() === "fr" ? `${(x * 100).toFixed(d).replace(".", ",")}\u00a0%` : `${(x * 100).toFixed(d)}%`);
 
 // Combine le verdict binaire (malade ou non) et le stade (0 à 4) ; le seuil peut être modifié en mode expert
 export function summarize(res, customThr = null) {
@@ -27,7 +29,7 @@ export function summarize(res, customThr = null) {
 // Signaux d'incertitude à montrer avec le résultat (champs absents des anciens examens : ignorés)
 export function cautionsOf(res) {
   const out = [], s = res.stability;
-  if (s && s.agree < s.n) out.push(`Résultat instable : en tournant l'image, la décision reste la même dans ${s.agree} cas sur ${s.n} (score de ${pct(s.min, 0)} à ${pct(s.max, 0)}).`);
+  if (s && s.agree < s.n) out.push(tr("Résultat instable : en tournant l'image, la décision reste la même dans {a} cas sur {n} (score de {min} à {max}).", { a: s.agree, n: s.n, min: pct(s.min, 0), max: pct(s.max, 0) }));
   if (Math.abs(res.probability - res.threshold) < 0.05) out.push("Score très proche du seuil de décision : cas limite.");
   return out;
 }
@@ -39,8 +41,8 @@ export function triageOf(a) {
 }
 
 export function gradeText(a) {
-  if (!a.probs) return "non disponible";
-  return a.discordant ? "non déterminé (modèles discordants)" : `${a.idx} / 4 · ${GRADES[a.idx].name}`;
+  if (!a.probs) return tr("non disponible");
+  return a.discordant ? tr("non déterminé (modèles discordants)") : `${a.idx} / 4 · ${tr(GRADES[a.idx].name)}`;
 }
 
 export function adviceFor(a) {

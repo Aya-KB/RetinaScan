@@ -25,7 +25,11 @@ src/faithfulness.py    fiabilité des explications : suppression, insertion, has
 src/robustness.py      flou, obscurité, bruit, JPEG, faible contraste                   (R13)
 src/check_bias.py      la taille d'image (donc l'appareil) suffit-elle à deviner ?     (R13)
 api/main.py            API FastAPI (prédiction + explications)                          (R12)
-api/admin.py           espace admin : comptes, journal, sauvegarde
+api/admin.py           espace admin : comptes, journal, réglages, sauvegarde et restauration
+api/insight.py         règles lisibles : incertitude, priorité, macula, évolution, facteurs
+api/smart.py           assistant, recherche, alertes, mesures, notifications, bibliothèque
+api/corpus.py          fiches de l'assistant, avec leurs sources (fr, en, ar)
+src/feedback.py        réentraînement à partir des corrections des médecins
 api/followup.py        prochains contrôles, performance de l'IA face aux médecins
 frontend/              interface React (Vite)                                           (R12)
 outputs/               résultats générés (graphiques, métriques, modèles)
@@ -108,8 +112,21 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Prudence** : décision vérifiée sous 8 orientations, score proche du seuil, image floue ou qui n'est pas un fond d'oeil.
 - **Suivi des contrôles** : date proposée selon le degré validé (ICO 2017), patients en retard, rappel dans l'espace patient.
 - **Performance de l'IA** : sensibilité, spécificité et degré comparés aux décisions des médecins, export CSV sans identité.
-- **Espace admin** : comptes des médecins (mot de passe provisoire, désactivation), accès des patients, journal d'activité,
-  état des modèles, sauvegarde ZIP. Médecins et admin se connectent avec leur nom et leur mot de passe. Le premier compte créé est administrateur. Ces écrans n'affichent aucun résultat médical.
+- **Aide à la relecture** : examens classés par priorité avec les raisons, niveau d'incertitude, taches claires et sombres contournées et mesurées,
+  doute sur la macula, comparaison avec l'examen précédent.
+- **Données cliniques** : HbA1c, glycémie, tension et durée du diabète dans le temps, réunies avec le degré de l'image.
+- **Alertes** : aggravation, contrôle manqué, degré élevé, HbA1c en hausse. Elles s'affichent dans l'application (ni SMS ni courriel).
+- **Recherche en langage naturel** : « patients avec aggravation et sans rendez-vous ». Les critères compris sont toujours affichés.
+- **Assistant à deux modes** : simple pour le patient (son propre résultat seulement), clinique pour le médecin (dossiers et bibliothèque de PDF).
+  Il affiche les passages retrouvés et leur source. Avec un modèle Ollama local, réglé par l'admin, il les reformule.
+- **Apprentissage des corrections** : export sans identité, puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
+- **Espace patient** : français, anglais ou arabe ; rappels, notifications, fichier d'agenda, mesures, évolution, comptes rendus.
+- **Espace admin** : comptes des médecins et des patients, suivi des examens, version des modèles, notifications, réglages, journal,
+  sauvegarde et restauration. Connexion par nom et mot de passe. Le premier compte créé est administrateur. Seuls des totaux anonymes y figurent.
+
+**Limites de ces aides** : ce sont des règles choisies pour le projet, sans validation clinique. Il n'y a pas de probabilité de progression, car le projet
+n'a pas de données de suivi. L'œdème maculaire n'est pas diagnostiqué. La mesure des lésions n'a pas été comparée à des annotations d'experts : elle
+confond parfois des cicatrices de laser avec des lésions et manque les microanévrismes. Les traductions sont à relire.
 
 ## Tests
 ```bash

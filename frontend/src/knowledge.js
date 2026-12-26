@@ -161,15 +161,6 @@ export const ENTRIES = [
 
 const EMERGENCY = /(perte (soudaine|brutale|subite) de (la )?(vue|vision)|baisse (soudaine|brutale|subite) de (la )?(vue|vision)|je ne vois plus|rideau|voile noir|eclairs?|flash(s)? lumineux|douleur (forte |intense )?(a|dans|de) (l )?oeil|oeil rouge et douloureux)/;
 
-export const SUGGESTED = [
-  "Qu'est-ce que la rétinopathie diabétique ?",
-  "Quelle est la différence entre le stade léger et modéré ?",
-  "Quels sont les facteurs de risque ?",
-  "Pourquoi un suivi ophtalmologique est-il important ?",
-  "Comment prévenir les complications ?",
-  "Que signifie le résultat affiché ?",
-];
-
 const prepared = ENTRIES.map((e) => ({ ...e, nkeys: e.keys.map(norm), ntitle: norm(e.title).split(" ").filter((w) => !STOP.has(w)) }));
 
 function scoreOf(q, tokens, e) {

@@ -1,6 +1,7 @@
 // Petits éléments communs : icônes, compteurs animés, jauge, anneau, choix de fichier, balayage pendant l'analyse
 import { useEffect, useRef, useState } from "react";
 import { GRADES, pct, reducedMotion } from "./shared.js";
+import { tr } from "./lang.js";
 
 const ICONS = {
   dashboard: "M4 13h6V4H4zM14 20h6V4h-6zM4 20h6v-3H4z",
@@ -12,6 +13,9 @@ const ICONS = {
   monitoring: "M3.5 12.5h4l2.5-7 4 13 2.5-6h4",
   upload: "M12 16V4.5M7.5 9 12 4.5 16.5 9M4.5 15v4.5h15V15",
   chat: "M4 5h16v11.5h-9L6.5 20v-3.5H4z",
+  alerts: "M12 4a6 6 0 0 0-6 6v4l-1.500 3h15L18 14v-4a6 6 0 0 0-6-6zM10 20h4",
+  library: "M5 4.500h5a2 2 0 0 1 2 2V20a2 2 0 0 0-2-2H5zM19 4.500h-5a2 2 0 0 0-2 2V20a2 2 0 0 1 2-2h5z",
+  settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM9 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z",
   key: "M8 15.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.500h9M17.500 11.500v3.500M21 11.500v2.500",
   system: "M4 5h16v6H4zM4 13h16v6H4zM7.500 8h.01M7.500 16h.01",
   logout: "M14 4.5H5v15h9M10 12h10.5M17 8.5l3.5 3.5-3.5 3.5",
@@ -52,12 +56,12 @@ export function Gauge({ value, threshold, color }) {
   const [x1, y1] = at(72), [x2, y2] = at(98);
   return (
     <div className="gauge" style={{ "--c": color }}>
-      <svg viewBox="0 0 200 106" role="img" aria-label={`Score du modèle : ${pct(value)}, seuil de décision : ${pct(threshold, 0)}`}>
+      <svg viewBox="0 0 200 106" role="img" aria-label={tr("Score du modèle : {a}, seuil de décision : {b}", { a: pct(value), b: pct(threshold, 0) })}>
         <path d="M15 100A85 85 0 0 1 185 100" className="g-track" />
         <path d="M15 100A85 85 0 0 1 185 100" pathLength="100" className="g-value" style={{ strokeDasharray: `${value * 100} 200` }} />
         <line x1={x1} y1={y1} x2={x2} y2={y2} className="g-mark" />
       </svg>
-      <p><b><CountUp value={value} format={(v) => pct(v)} /></b><span>score du modèle, seuil à {pct(threshold, 0)}</span></p>
+      <p><b><CountUp value={value} format={(v) => pct(v)} /></b><span>{tr("score du modèle, seuil à {p}", { p: pct(threshold, 0) })}</span></p>
     </div>
   );
 }
@@ -113,7 +117,7 @@ export function Scan({ src, active, children }) {
   return (
     <div className={`scan ${active ? "active" : ""}`}>
       <div className="scan-img"><img src={src} alt="Fond d'œil à analyser" />{active && <i className="beam" />}</div>
-      {active ? <p role="status"><b>Analyse en cours, {s} s</b><span>Détection, degré de gravité et cartes d'explication. Comptez une dizaine de secondes par image sans carte graphique.</span></p> : children}
+      {active ? <p role="status"><b>{tr("Analyse en cours, {n} s", { n: s })}</b><span>Détection, degré de gravité et cartes d'explication. Comptez une dizaine de secondes par image sans carte graphique.</span></p> : children}
     </div>
   );
 }
