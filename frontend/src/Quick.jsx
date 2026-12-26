@@ -460,7 +460,7 @@ export default function Quick({ onContext }) {
                 <p className="muted small">
                   {res.probability_calibrated != null ? `Probabilité calibrée : ${pct(res.probability_calibrated, 0)}, estimée sur le jeu APTOS.` : "Ce score n'est pas un risque calibré."}
                 </p>
-                {res.stage && <p className="muted small">Fiabilité du degré : <b>{a.conf}</b> ({pct(a.top, 0)} pour le degré en tête). Repères indicatifs : élevée à partir de 70 %, moyenne de 50 à 70 %.</p>}
+                {res.stage && <p className="muted small">Fiabilité du degré : <b>{a.conf}</b> ({pct(a.top, 0)} pour le degré en tête). Repères indicatifs : élevée à partir de 70 %, moyenne de 50 à 70 %.</p>}
                 <Warnings list={[...res.quality.warnings, ...cautionsOf(res)]} />
                 <p className="muted small">
                   Netteté {res.quality.sharpness} · luminosité {res.quality.brightness}

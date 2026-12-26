@@ -104,8 +104,8 @@ function Patients({ patients, onOpen, onCreated }) {
             <tbody>
               {list.map((p) => (
                 <tr key={p.id} onClick={() => onOpen(p.id)}>
-                  <td><span className="with-eye"><EyeThumb id={p.last?.id} />{who(p)}</span></td><td>{p.birth_year || "–"}</td><td>{p.diabetes || "–"}</td>
-                  <td>{p.exams_count}{p.pending > 0 ? ` (${p.pending} à valider)` : ""}</td><td>{p.last ? dFr(p.last.exam_date) : "–"}</td>
+                  <td><span className="with-eye"><EyeThumb id={p.last?.id} />{who(p)}</span></td><td data-l="Naissance">{p.birth_year || "–"}</td><td data-l="Diabète">{p.diabetes || "–"}</td>
+                  <td data-l="Examens">{p.exams_count}{p.pending > 0 ? ` (${p.pending} à valider)` : ""}</td><td data-l="Dernier">{p.last ? dFr(p.last.exam_date) : "–"}</td>
                   <td><button className="link" onClick={(ev) => { ev.stopPropagation(); onOpen(p.id); }}>Ouvrir le dossier</button></td>
                 </tr>
               ))}
@@ -174,10 +174,9 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
           </dl>
           {exams.length > 0 && <FollowupCard key={`f${p.id}`} pid={p.id} version={version} onChanged={refresh} fail={fail} />}
           <PatientAccess key={p.id} pid={p.id} fail={fail} />
-          <button className="secondary auto" onClick={() => onNewExam(p.id)}>Ajouter un examen</button>
+          <div className="sec-row"><h3 className="sec">Historique et évolution</h3><button className="secondary auto" onClick={() => onNewExam(p.id)}>Ajouter un examen</button></div>
           {exams.length === 0 ? <p className="empty-state">Aucun examen dans ce dossier.</p> : (
             <>
-              <h3 className="sec">Historique et évolution</h3>
               <Evolution exams={exams} />
               <ExamTable exams={exams} onOpen={(id) => onExam({ id, patient_id: p.id })} />
               {exams.length >= 2 && (<><h3 className="sec">Comparer deux dates</h3><CompareExams key={`${p.id}-${exams.length}`} exams={exams} /></>)}

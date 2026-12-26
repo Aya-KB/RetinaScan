@@ -25,7 +25,7 @@ export default function App() {
     <>
       <nav className="mainnav screen-only" aria-label="Navigation principale">
         <span className="logo"><Logo /><span>RetinaScan<small>Dépistage de la rétinopathie diabétique</small></span></span>
-        <div className={`switch ${page}`}>
+        <div className={`switch at-${page}`}>
           {[["patient", "patient"], ["doctor", "médecin"], ["admin", "admin"]].map(([k, label]) => (
             <button key={k} className={page === k ? "active" : ""} aria-pressed={page === k} onClick={(e) => go(k, e)}><span>Espace </span><span>{label}</span></button>
           ))}

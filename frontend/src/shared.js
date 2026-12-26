@@ -8,7 +8,9 @@ export const GRADES = [
 ];
 export const REVIEW = { triage: "À vérifier", rank: 4.5, color: "#8a6d1f" };   // modèles discordants : on ne tranche pas
 export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-export const pct = (x, d = 1) => (x == null || Number.isNaN(x) ? "–" : `${(x * 100).toFixed(d).replace(".", ",")} %`);
+// Espace insécable avant la ponctuation double : jamais de « ? » ou de « : » seul en début de ligne
+export const fr = (s) => s.replace(/ ([?!:;»])/g, "\u00a0$1").replace(/« /g, "«\u00a0");
+export const pct = (x, d = 1) => (x == null || Number.isNaN(x) ? "–" : `${(x * 100).toFixed(d).replace(".", ",")}\u00a0%`);
 
 // Combine le verdict binaire (malade ou non) et le stade (0 à 4) ; le seuil peut être modifié en mode expert
 export function summarize(res, customThr = null) {

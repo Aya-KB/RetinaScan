@@ -47,7 +47,7 @@ code { background: var(--tint); padding: 2px 7px; border-radius: 6px; overflow-w
 .logo-mark { width: 38px; height: 38px; flex: none; transition: rotate .8s var(--ease); } .logo:hover .logo-mark { rotate: 24deg; }
 .switch { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--field-2); border-radius: 12px; padding: 4px; }
 .switch::before { content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / 3); background: #fff; border-radius: 9px; transition: translate .45s var(--ease); }
-.switch.doctor::before { translate: 100% 0; } .switch.admin::before { translate: 200% 0; }
+.switch.at-doctor::before { translate: 100% 0; } .switch.at-admin::before { translate: 200% 0; }
 .switch button { position: relative; border: 0; background: none; color: var(--on-field); min-height: 40px; padding: 0 18px; font-weight: 560; font-size: .94rem; white-space: pre; border-radius: 9px; transition: color .3s; }
 .switch button:hover { color: #fff; } .switch button.active { color: var(--ink); }
 .mainnav { view-transition-name: nav; }
@@ -284,7 +284,7 @@ form label:not(.filepick, .check), .pick, .notes, .cmp-pick label, .patient labe
 
 /* Espace patient */
 .p-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; max-width: 1360px; margin: 0 auto; padding: 18px 28px 0; font-size: .94rem; }
-.portal { max-width: 1120px; margin: 0 auto; padding: 28px 28px 110px; display: flex; flex-direction: column; gap: 22px; } .portal > * { animation: rise .55s var(--ease) backwards; } .portal > :nth-child(2) { animation-delay: .07s; } .portal > :nth-child(n+3) { animation-delay: .14s; }
+.portal { max-width: 1360px; margin: 0 auto; padding: 28px 28px 110px; display: flex; flex-direction: column; gap: 22px; } .portal > * { animation: rise .55s var(--ease) backwards; } .portal > :nth-child(2) { animation-delay: .07s; } .portal > :nth-child(n+3) { animation-delay: .14s; }
 .next-visit { padding: 18px 22px; border-radius: var(--r); background: #e5f5ee; color: #0f4c38; } .next-visit b { font-size: 1.12rem; } .next-visit.soon { background: #fdf3dc; color: #573a06; } .next-visit.overdue { background: #fdeeea; color: #6d2013; }
 .p-last { border-radius: var(--r); padding: 24px 26px; background: color-mix(in srgb, var(--g) 11%, #fff); display: grid; gap: 8px; } .p-last h3 { font-size: 1.6rem; color: color-mix(in srgb, var(--g) 62%, #000); }
 .p-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 20px; } .p-cards article { background: #fff; box-shadow: var(--lift); border-radius: 18px; overflow: hidden; transition: translate .3s var(--ease), box-shadow .3s; } .p-cards article:hover { translate: 0 -4px; box-shadow: 0 18px 34px -20px #12143a80; } .p-cards img { display: block; width: 100%; height: 210px; object-fit: contain; background: #05061c; } .p-cards article > div { padding: 16px 18px 18px; display: grid; gap: 6px; }
@@ -316,12 +316,14 @@ form label:not(.filepick, .check), .pick, .notes, .cmp-pick label, .patient labe
   .clinic { grid-template-rows: auto 1fr; } .plist { position: static; height: auto; padding: 4px 14px 10px; gap: 8px; } .sidenav { flex-direction: row; overflow-x: auto; } .sidenav::before { display: none; } .sidenav button { flex: none; } .sidenav button.on { background: var(--cobalt); } .who { border: 0; padding: 0 0 0 14px; } .who span { display: flex; gap: 8px; align-items: baseline; } .pmain { border-radius: 22px 22px 0 0; }
 }
 @media (max-width: 720px) {
-  .acts thead, .acts .opt { display: none; } .acts tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 16px; } .etable.acts td { padding: 0; white-space: normal; } .acts td:first-child, .acts td:last-child { flex-basis: 100%; }
+  .chat { right: 14px; bottom: 14px; } .chat-fab { height: 48px; padding: 0 14px; }
   .mainnav { height: auto; flex-wrap: wrap; padding: 10px 16px; } .logo small { display: none; } .switch { flex: 1; min-width: 270px; } .switch button span:first-child { display: none; } .switch button span { display: inline-block; } .switch button span::first-letter { text-transform: uppercase; } .columns.days div:nth-child(even) span { visibility: hidden; } .switch button { padding: 0 10px; }
   .stage-hero { padding: 24px 20px 64px; gap: 48px; } .stage-hero .eye { position: relative; inset: auto; translate: none; width: 100%; } .stage-text { max-width: none; } .marks span { font-size: .8rem; }
-  .app, .portal, .p-bar { padding-inline: 16px; } .kpis { grid-template-columns: 1fr 1fr; } .kpis button { border-top: 1px solid var(--line); } .kpis button:nth-child(-n+2) { border-top: 0; } .kpis button:nth-child(odd) { border-left: 0; }
-  .login form { padding: 28px 22px; } .etable td, .etable th { white-space: nowrap; padding: 13px 14px; } .columns span { min-height: 3em; text-align: center; } .scale li { font-size: .72rem; } .tabs-l button { padding: 0 12px; }
-  .evo { overflow-x: auto; } .evo svg { width: 520px; max-width: none; }
+  .app, .portal, .p-bar { padding-inline: 16px; } .kpis { grid-template-columns: 1fr 1fr; } .kpis button { border-top: 1px solid var(--line); } .kpis button:nth-child(-n+2) { border-top: 0; } .kpis button:nth-child(odd) { border-left: 0; } .kpis button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .login form { padding: 28px 22px; }
+  .etable thead, .etable .opt { display: none; } .etable tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 16px; }
+  .etable td, .etable.acts td { padding: 0; } .etable td:first-child, .etable td:last-child { flex-basis: 100%; } .etable td[data-l]::before { content: attr(data-l) "\00a0: "; color: var(--muted); }
+  .columns span { min-height: 3em; text-align: center; } .scale li { font-size: .72rem; } .tabs-l button { padding: 0 12px; }
   .hero-band { padding: 26px 22px; align-items: flex-start; min-height: 330px; } .hero-band > div:first-child { max-width: none; } .hero-band .eye { width: 320px; top: auto; bottom: -190px; margin: 0; }
   .row2, .cmp, .cmp-grid, .add-img, .newexam-form, .ai .verdict { grid-template-columns: minmax(0, 1fr); } .screen { min-height: 340px; } .columns { gap: 6px; font-size: .8rem; } .columns div { font-size: .78rem; } .dash.even { grid-template-columns: minmax(0, 1fr); } .card, .compare, .evo, .mini-form, .newexam { padding: 18px 16px; } .card .tablewrap { margin-inline: -16px; width: calc(100% + 32px); }
 }

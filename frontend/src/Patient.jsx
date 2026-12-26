@@ -146,7 +146,7 @@ function Record({ onLogout }) {
       {last ? (
         <div className="p-last" style={{ "--g": last.final_grade != null ? GRADES[last.final_grade].color : "var(--cobalt)" }}>
           <p className="muted">Dernier résultat validé, examen du {dFr(last.exam_date)} ({last.eye})</p>
-          <h3>{verdict(last)}{last.final_grade ? ` : forme ${GRADES[last.final_grade].name.toLowerCase()}` : ""}</h3>
+          <h3>{verdict(last)}{last.final_grade ? `\u00a0: forme ${GRADES[last.final_grade].name.toLowerCase()}` : ""}</h3>
           <p>{last.final_grade != null ? GRADES[last.final_grade].advice : last.final_detected ? "Un avis ophtalmologique est recommandé." : GRADES[0].advice}</p>
           <Messages list={last.messages} />
         </div>

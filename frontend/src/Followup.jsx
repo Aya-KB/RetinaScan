@@ -85,8 +85,8 @@ export function Followups({ onOpen, fail }) {
               {rows.map((x) => (
                 <tr key={x.patient_id} onClick={() => onOpen(x.patient_id)}>
                   <td>{x.code}{x.name ? ` · ${x.name}` : ""}</td>
-                  <td>{x.followup ? dFr(x.followup.due_date) : `proposé : ${dFr(x.suggestion.due_date)}`}</td>
-                  <td><StateBadge state={x.state} /></td><td>{x.followup?.note || "–"}</td>
+                  <td data-l="Contrôle">{x.followup ? dFr(x.followup.due_date) : `proposé : ${dFr(x.suggestion.due_date)}`}</td>
+                  <td><StateBadge state={x.state} /></td><td data-l="Consigne">{x.followup?.note || "–"}</td>
                   <td><button className="link" onClick={(e) => { e.stopPropagation(); onOpen(x.patient_id); }}>Ouvrir le dossier</button></td>
                 </tr>
               ))}

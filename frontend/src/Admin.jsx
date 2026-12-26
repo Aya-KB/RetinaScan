@@ -33,7 +33,7 @@ function Lines({ rows }) {
     <div className="tablewrap">
       <table className="etable flat">
         <thead><tr><th>Action</th><th>Détail</th><th>Par</th><th>Date</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.id}><td>{r.action}</td><td>{r.detail || "–"}</td><td>{r.actor}</td><td>{dtFr(r.at)}</td></tr>)}</tbody>
+        <tbody>{rows.map((r) => <tr key={r.id}><td>{r.action}</td><td data-l="Détail">{r.detail || "–"}</td><td data-l="Par">{r.actor}</td><td>{dtFr(r.at)}</td></tr>)}</tbody>
       </table>
     </div>
   );

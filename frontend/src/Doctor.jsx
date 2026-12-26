@@ -173,9 +173,15 @@ export function NewExamForm({ patient, onCreated }) {
 
 // ------------------------------------------------------------------ évolution et tableau des examens
 export function Evolution({ exams }) {
+  const [wide, setWide] = useState(window.innerWidth);      // dessin adapté à l'écran : textes lisibles, rien de coupé
+  useEffect(() => {
+    const on = () => setWide(window.innerWidth);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
   const pts = exams.map((e) => ({ e, t: new Date(e.exam_date + "T00:00:00").getTime(), g: finalOf(e).grade })).filter((p) => p.g != null);
   if (!pts.length) return <p className="muted">Aucun degré disponible pour tracer l'évolution.</p>;
-  const W = 560, H = 200, L = 92, R = 16, T = 14, B = 34;
+  const W = wide <= 720 ? 340 : wide <= 1240 ? 640 : 1000, H = 220, L = 92, R = 16, T = 14, B = 34;
   const t0 = Math.min(...pts.map((p) => p.t)), t1 = Math.max(...pts.map((p) => p.t));
   const x = (t) => (t1 === t0 ? (L + W - R) / 2 : L + 16 + ((t - t0) / (t1 - t0)) * (W - L - R - 32));
   const y = (g) => T + ((4 - g) / 4) * (H - T - B);
@@ -187,7 +193,7 @@ export function Evolution({ exams }) {
         {GRADES.map((g, i) => (
           <g key={g.name}>
             <line x1={L} x2={W - R} y1={y(i)} y2={y(i)} stroke="#d9daea" strokeDasharray="3 3" />
-            <text x={L - 8} y={y(i) + 4} textAnchor="end" fontSize="11" fill="#5a5e7d">{i} · {g.name.replace("Pas de rétinopathie", "Aucune")}</text>
+            <text x={L - 8} y={y(i) + 4} textAnchor="end" fontSize="12" fill="#5a5e7d">{i} · {g.name.replace("Pas de rétinopathie", "Aucune")}</text>
           </g>
         ))}
         {Object.entries(groups).map(([eye, list]) => (
@@ -200,8 +206,8 @@ export function Evolution({ exams }) {
             ))}
           </g>
         ))}
-        <text x={L} y={H - 8} fontSize="11" fill="#5a5e7d">{dFr(new Date(t0).toISOString().slice(0, 10))}</text>
-        <text x={W - R} y={H - 8} fontSize="11" fill="#5a5e7d" textAnchor="end">{t1 === t0 ? "" : dFr(new Date(t1).toISOString().slice(0, 10))}</text>
+        <text x={L} y={H - 8} fontSize="12" fill="#5a5e7d">{dFr(new Date(t0).toISOString().slice(0, 10))}</text>
+        <text x={W - R} y={H - 8} fontSize="12" fill="#5a5e7d" textAnchor="end">{t1 === t0 ? "" : dFr(new Date(t1).toISOString().slice(0, 10))}</text>
       </svg>
       <p className="muted small">
         {Object.keys(groups).map((eye) => <span key={eye} className="leg"><i style={{ background: EYE_COLOR[eye] }} />{eye}</span>)}
@@ -220,9 +226,9 @@ export function ExamTable({ exams, selected, onOpen }) {
           {[...exams].reverse().map((e) => (
             <tr key={e.id} className={selected === e.id ? "on" : ""} onClick={() => onOpen(e.id)} tabIndex={0} onKeyDown={(k) => k.key === "Enter" && onOpen(e.id)}>
               <td><span className="with-eye"><EyeThumb id={e.id} />{dFr(e.exam_date)}</span></td><td>{e.eye}</td>
-              <td>{e.ai_detected ? "Détectée" : "Non détectée"} ({pct(e.ai_probability, 0)})</td>
-              <td><Grade g={e.ai_grade} discordant={e.ai_discordant} /></td>
-              <td>{e.status === "pending" ? "–" : <Grade g={e.final_grade} />}</td>
+              <td data-l="IA">{e.ai_detected ? "Détectée" : "Non détectée"} ({pct(e.ai_probability, 0)})</td>
+              <td data-l="Degré IA"><Grade g={e.ai_grade} discordant={e.ai_discordant} /></td>
+              <td data-l="Médecin">{e.status === "pending" ? "–" : <Grade g={e.final_grade} />}</td>
               <td><StatusBadge status={e.status} /></td>
             </tr>
           ))}

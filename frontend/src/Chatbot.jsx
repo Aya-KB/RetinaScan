@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./ui.jsx";
+import { fr } from "./shared.js";
 import { ENTRIES, SUGGESTED, reply } from "./knowledge.js";
 
 const byId = (id, ctx) => {
@@ -32,10 +33,10 @@ export default function Chatbot({ ctx }) {
           <div className="chat-log" aria-live="polite">
             {msgs.map((m, i) => (
               <div key={i} className={`msg ${m.from} ${m.urgent ? "urgent" : ""}`}>
-                <p>{m.text}</p>
-                {m.chips && <div className="chips-q">{m.chips.map((s) => <button key={s} onClick={() => ask(s)}>{s}</button>)}</div>}
+                <p>{fr(m.text)}</p>
+                {m.chips && <div className="chips-q">{m.chips.map((s) => <button key={s} onClick={() => ask(s)}>{fr(s)}</button>)}</div>}
                 {m.suggestions && m.suggestions.length > 0 && (
-                  <div className="chips-q">{m.suggestions.map((s) => <button key={s.id} onClick={() => askEntry(s)}>{s.title}</button>)}</div>
+                  <div className="chips-q">{m.suggestions.map((s) => <button key={s.id} onClick={() => askEntry(s)}>{fr(s.title)}</button>)}</div>
                 )}
               </div>
             ))}
