@@ -180,9 +180,25 @@ def _num(s):
     return float(s.replace(",", "."))
 
 
+# Mots anglais et arabes ramenés au français, dans cet ordre : une seule série de règles sert aux trois langues
+TERMS = [(re.compile(fold(a)), b) for a, b in [
+    (r"\bno retinopathy|بدون اعتلال(?: الشبكية)?|بلا اعتلال(?: الشبكية)?", " sans retinopathie "), (r"\bretinopathy\b|اعتلال(?: الشبكية)?", " retinopathie "),
+    (r"\b(?:not validated|awaiting validation|awaiting review|to validate|pending)\b|(?:في )?انتظار(?: المصادقة)?|غير مصادق(?: عليها?)?|للمصادقة", " en attente "),
+    (r"\b(?:worsen\w*|worse|deteriorat\w*)\b|تفاقم|تدهور", " aggravation "), (r"\bimprove\w*|تحسن", " amelioration "), (r"\b(?:overdue|late|missed)\b|متاخر\w*", " en retard "),
+    (r"\b(?:without|with no|and no|no)\b|بدون|بلا|ليس لديهم", " sans "), (r"\bwith\b", " avec "), (r"\b(?:appointments?|check-?ups?|follow-?ups?)\b|موعد|مواعيد", " rendez-vous "),
+    (r"\b(?:examinations?|exams?)\b|فحوص|فحص", " examen "), (r"\bor (?:more|above|higher)\b|او اكثر|فما فوق", " ou plus "), (r"\bat least\b|على الاقل", " au moins "),
+    (r"\b(?:above|over|more than|greater than|higher than)\b|(?:اعلى|اكثر|اكبر) من|يفوق", " plus de "), (r"\b(?:below|under|less than|lower than)\b|(?:اقل|ادنى) من", " moins de "),
+    (r"\b(?:blood )?pressure\b|ضغط(?: الدم)?|الضغط", " tension "), (r"\bdiabet(?:es|ic)\b|السكري|سكري", " diabete "), (r"\bfor\b|منذ", " "), (r"\byears?\b|سنوات|سنة|عاما", " ans "),
+    (r"النوع", " type "), (r"الدرجة|درجة", " degre "), (r"السكر التراكمي|الهيموغلوبين", " hba1c "),
+    (r"\bmild\b|خفيف\w*", " legere "), (r"\bmoderate\b|متوسط\w*", " moderee "), (r"\bsevere\b|شديد\w*", " severe "), (r"\bproliferative\b|تكاثري\w*", " proliferante ")]]
+
+
 def parse_query(q):
     """Traduit la question en filtres simples. Retourne [(phrase affichée, test)] ; vide si rien n'est compris."""
     t, out = fold(q), []
+    for word, french in TERMS:
+        t = word.sub(french, t)
+    t = " ".join(t.split())
     if re.search(r"aggrav|empir|degrad|progress|evolu", t):
         out.append(("aggravation depuis l'examen précédent", lambda s: any(g["change"] > 0 for g in s["prog"])))
     elif re.search(r"amelior", t):
@@ -320,7 +336,7 @@ class AskIn(BaseModel):
 
 
 URGENT = re.compile(r"brusque|soudain|tout a coup|d'un coup|eclairs|voile noir|rideau|perdu la vue|ne vois plus|sudden|flashes|curtain|can't see|cannot see|فجاه|فجأة|ومضات|لا ارى|لا أرى")
-RECORDS = re.compile(r"\bpatients\b|\bdossiers\b|\bqui a\b|\blesquels\b")
+RECORDS = re.compile(r"\bpatients\b|\bdossiers\b|\bqui a\b|\blesquels\b|\brecords\b|\bwho has\b|مرضى|المرضى|ملفات")
 MINE = re.compile(r"mon resultat|mes resultats|mon degre|mon dernier|mon examen|my result|my grade|my last|my exam|نتيجتي|نتائجي|فحصي|درجتي")
 
 

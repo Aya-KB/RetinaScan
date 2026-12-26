@@ -39,7 +39,7 @@ function Answer({ m, onOpen }) {
   if (!r) return <p>{fr(tr(m.text))}</p>;
   if (r.kind === "records") return (
     <>
-      <p>{r.rows.length ? `${r.rows.length} dossier(s)` : "Aucun dossier"} : {r.filters.join(", ")}.</p>
+      <p>{r.rows.length ? `${r.rows.length} dossier(s)` : "Aucun dossier"} : {r.filters.map((x) => tr(x)).join(", ")}.</p>
       {r.rows.length > 0 && <ul className="hits">{r.rows.slice(0, 12).map((x) => <li key={x.patient_id}><button onClick={() => onOpen(x.patient_id)}><b>{x.code}{x.name ? ` · ${x.name}` : ""}</b><Grade g={x.grade} /></button></li>)}</ul>}
       {r.rows.length > 12 && <p className="src">Les 12 premiers sont affichés. Liste complète dans « Gestion des patients ».</p>}
     </>
@@ -95,7 +95,7 @@ export default function Chatbot({ mode, ctx, onOpen }) {      // remonté (key) 
           </div>
           <div className="chat-log" ref={log} aria-live="polite">
             <div className="msg bot"><p>{M.hello}</p>{!msgs.length && <div className="chips-q">{M.chips.map((s) => <button key={s} onClick={() => ask(tr(s))}>{fr(tr(s))}</button>)}</div>}</div>
-            {msgs.map((m, i) => <div key={i} className={`msg ${m.from} ${m.urgent ? "urgent" : ""}`}>{m.from === "me" ? <p>{m.text}</p> : <Answer m={m} onOpen={(id) => { setOpen(false); onOpen(id); }} />}</div>)}
+            {msgs.map((m, i) => <div key={i} className={`msg ${m.from} ${m.urgent ? "urgent" : ""}`}>{m.from === "me" ? <p translate="no">{m.text}</p> : <Answer m={m} onOpen={(id) => { setOpen(false); onOpen(id); }} />}</div>)}
             {busy && <p className="src" role="status">Recherche dans les sources…</p>}
           </div>
           <form className="chat-form" onSubmit={(e) => { e.preventDefault(); ask(text); }}>

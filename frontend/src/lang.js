@@ -1,6 +1,7 @@
-// Langue de l'espace patient. Les textes sont écrits en français dans les écrans ; translations.js donne l'anglais et l'arabe.
-// Les espaces médecin et admin restent en français : App.jsx règle la langue avant chaque affichage.
+// Langue de l'application. Les textes sont écrits en français dans les écrans ; translations.js (patient et textes communs)
+// et translationsPro.js (médecin et admin) donnent l'anglais et l'arabe. App.jsx règle la langue avant chaque affichage.
 import { WORDS } from "./translations.js";
+import { PRO } from "./translationsPro.js";
 
 export const LANGS = [["fr", "Français"], ["en", "English"], ["ar", "العربية"]];
 let lang = "fr";
@@ -8,14 +9,32 @@ export const setLang = (l) => { lang = l; };
 export const getLang = () => lang;
 export const locale = () => ({ fr: "fr-FR", en: "en-GB", ar: "en-GB" })[lang];      // dates en chiffres, lisibles dans les deux sens
 
+// Phrases à trous de translationsPro.js (« Examen n° {a} »), les plus précises d'abord : elles reconnaissent les phrases déjà composées
+const HOLE = /\{\w+\}/g;
+const PATTERNS = Object.keys(PRO).filter((k) => /\{\w+\}/.test(k)).sort((a, b) => b.replace(HOLE, "").length - a.replace(HOLE, "").length)
+  .map((k) => ({ k, names: k.match(HOLE), re: new RegExp(`^${k.split(HOLE).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.+?)")}$`, "s") }));
+const lookup = (key) => (Object.hasOwn(WORDS, key) ? WORDS[key] : Object.hasOwn(PRO, key) ? PRO[key] : null)?.[lang === "en" ? 0 : 1];
+function compose(key) {
+  for (const { k, names, re } of PATTERNS) {
+    const m = key.match(re);
+    if (m) return names.reduce((out, n, i) => out.replace(n, () => part(m[i + 1])), lookup(k));
+  }
+}
+const find = (s) => lookup(s) ?? (/^\d+,\d+( ?%)?$/.test(s) ? s.replace(",", ".") : compose(s));
+const part = (s) => find(s) ?? s;
+
+// Messages du navigateur
+export const ask = (text) => window.confirm(tr(text));
+
 // tr("Encore {n} jours", { n: 3 }) ; un texte absent du dictionnaire reste en français
 export function tr(text, values) {
   let out = text;
   if (lang !== "fr" && typeof text === "string") {
     const key = text.replace(/\u00a0/g, " ").replace(/’/g, "'").trim();
-    const found = WORDS[key];
-    if (found) out = text.replace(text.trim(), () => found[lang === "en" ? 0 : 1]);
+    const found = find(key);
+    if (found !== undefined) out = text.replace(text.trim(), () => found);
     else if (import.meta.env.DEV && /\p{Script=Latin}{3}/u.test(key)) (window.untranslated ||= new Set()).add(key);
+    out = out.replace(/(^|\d)[ \u00a0]%/g, "$1%");      // « 33 % » en français, « 33% » ailleurs
   }
   for (const k in values || {}) out = out.replaceAll(`{${k}}`, values[k]);
   return out;

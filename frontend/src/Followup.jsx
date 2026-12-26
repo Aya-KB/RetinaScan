@@ -1,3 +1,4 @@
+import { tr } from "./lang.js";
 import { useEffect, useState } from "react";
 import { GRADES, api } from "./shared.js";
 import { dFr } from "./Doctor.jsx";
@@ -86,7 +87,7 @@ export function Followups({ onOpen, fail }) {
                 <tr key={x.patient_id} onClick={() => onOpen(x.patient_id)}>
                   <td>{x.code}{x.name ? ` · ${x.name}` : ""}</td>
                   <td data-l="Contrôle">{x.followup ? dFr(x.followup.due_date) : `proposé : ${dFr(x.suggestion.due_date)}`}</td>
-                  <td><StateBadge state={x.state} /></td><td data-l="Consigne">{x.followup?.note || "–"}</td>
+                  <td><StateBadge state={x.state} /></td><td data-l={tr("Consigne")} translate="no">{x.followup?.note || "–"}</td>
                   <td><button className="link" onClick={(e) => { e.stopPropagation(); onOpen(x.patient_id); }}>Ouvrir le dossier</button></td>
                 </tr>
               ))}

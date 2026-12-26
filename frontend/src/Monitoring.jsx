@@ -1,10 +1,11 @@
+import { getLang } from "./lang.js";
 import { Learning } from "./Insight.jsx";
 import { useEffect, useState } from "react";
 import { GRADES, pct, api } from "./shared.js";
 import { Loading, CountUp } from "./ui.jsx";
 
 const METRICS = { sensitivity: "Sensibilité", specificity: "Spécificité", auc: "AUC", f1: "F1", qwk: "Kappa quadratique", macro_f1: "F1 macro", accuracy: "Exactitude" };
-const dec = (v) => (v == null || Number.isNaN(v) ? "–" : v.toFixed(3).replace(".", ","));
+const dec = (v) => (v == null || Number.isNaN(v) ? "–" : getLang() === "fr" ? v.toFixed(3).replace(".", ",") : v.toFixed(3));
 
 function Rate({ label, help, x }) {
   return (

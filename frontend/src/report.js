@@ -18,7 +18,7 @@ async function dataUrl(path) {
 export async function buildReport(e, forPatient = false) {
   const [orig, cam] = forPatient ? [await dataUrl(`/api/portal/exams/${e.id}/image`), null]
     : await Promise.all(["original", "gradcam"].map((k) => dataUrl(`/api/exams/${e.id}/image/${k}`)));
-  const p = e.patient, x = e.insight, area = (s) => `${String(s.area).replace(".", ",")} %`;
+  const p = e.patient, x = e.insight, area = (s) => `${getLang() === "fr" ? String(s.area).replace(".", ",") : s.area} %`;
   const grade = (g) => (g == null ? tr("non précisé") : `${g} / 4 · ${tr(GRADES[g].name)}`);
   const row = (k, v) => `<tr><th>${tr(k)}</th><td>${esc(typeof v === "string" ? tr(v) : v)}</td></tr>`;
   const fig = (src, label) => (src ? `<figure><img src="${src}" alt="${tr(label)}"><figcaption>${tr(label)}</figcaption></figure>` : "");
@@ -37,16 +37,16 @@ ${e.clinic ? `<div><b>${esc(e.clinic)}</b></div>` : ""}<h1>${tr("Compte rendu de
 <h2>${tr("Conclusion du médecin")}</h2><table>
 ${row("Détection", e.final_detected ? "Rétinopathie présente" : "Pas de rétinopathie")}${row("Degré", grade(e.final_grade))}
 ${row(e.status === "validated" ? "Validé par" : "Corrigé par", `${e.reviewed_by}, ${dtFr(e.reviewed_at)}`)}</table>
-${forPatient ? "" : `<h2>Proposition de l'IA</h2><table>
+${forPatient ? "" : `<h2>${tr("Proposition de l'IA")}</h2><table>
 ${row("Détection", `${e.ai_detected ? "Détectée" : "Non détectée"} (score ${pct(e.ai_probability)}, seuil ${pct(e.ai.threshold, 0)})`)}
 ${row("Degré", e.ai_discordant ? "non déterminé (modèles discordants)" : grade(e.ai_grade))}
-${row("Incertitude", `${x.uncertainty.level}${x.uncertainty.reasons.length ? ` : ${x.uncertainty.reasons.join(", ").toLowerCase()}` : ""}`)}
+${row("Incertitude", `${tr(x.uncertainty.level)}${x.uncertainty.reasons.length ? ` : ${x.uncertainty.reasons.map((r) => tr(r)).join(", ").toLowerCase()}` : ""}`)}
 ${x.lesions ? row("Lésions possibles (non validé)", `${x.lesions.bright.count} taches claires, ${area(x.lesions.bright)} de l'image ; ${x.lesions.dark.count} sombres, ${area(x.lesions.dark)}`) : ""}
 ${x.macula?.suspected ? row("Macula", "Taches claires proches du centre : à vérifier par un examen spécialisé (OCT)") : ""}
 ${x.progression ? row("Depuis l'examen précédent", `degré ${x.progression.old_grade} le ${dFr(x.progression.old_date)}, puis ${x.progression.new_grade}`) : ""}</table>`}
 <h2>${tr("Images")}</h2><div class="imgs">${fig(orig, "Image analysée")}${fig(cam, "Carte Grad-CAM")}</div>
 ${notes.length ? `<h2>${tr("Commentaires")}</h2>${notes.map((n) => `<p><b>${esc(n.d)}</b>, ${esc(dtFr(n.t))} : ${esc(n.x)}</p>`).join("")}` : ""}
-<footer>${tr("Prototype académique d'aide au dépistage, non certifié.")} ${forPatient ? tr("Pour toute question, parlez-en à votre médecin.") : "La carte Grad-CAM montre ce qui influence le modèle, pas une preuve de lésion."}</footer>
+<footer>${tr("Prototype académique d'aide au dépistage, non certifié.")} ${forPatient ? tr("Pour toute question, parlez-en à votre médecin.") : tr("La carte Grad-CAM montre ce qui influence le modèle, pas une preuve de lésion.")}</footer>
 </body></html>`;
 }
 

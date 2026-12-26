@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { GRADES, api, pct } from "./shared.js";
 import { AuthForm, DoctorPassword, dFr, dtFr } from "./Doctor.jsx";
 import { CountUp, Icon, Loading } from "./ui.jsx";
+import { ask, tr } from "./lang.js";
 
 const SECTIONS = [["overview", "Vue d'ensemble", "dashboard"], ["doctors", "Médecins et admins", "patients"], ["accounts", "Accès patients", "key"],
   ["alerts", "Notifications", "alerts"], ["journal", "Journal d'activité", "reports"], ["settings", "Paramètres", "settings"], ["system", "Système et sauvegarde", "system"]];
@@ -86,7 +87,7 @@ function Doctors({ fail }) {
   const load = () => api("/admin/doctors").then(setList).catch(fail);
   useEffect(() => { load(); }, []);
   const run = (question, call) => async () => {
-    if (question && !window.confirm(question)) return;
+    if (question && !ask(question)) return;
     try { const r = await call(); setSecret(r.password ? r : null); load(); } catch (e) { fail(e); }
   };
   const create = async (e) => {
@@ -95,7 +96,7 @@ function Doctors({ fail }) {
     try { setSecret(await api("/admin/doctors", json("POST", form))); setForm(null); load(); } catch (x) { x.status === 401 ? fail(x) : setErr(x.message); }
   };
   const rename = (d) => async () => {
-    const name = window.prompt(`Nouveau nom pour ${d.name} (il sert aussi à se connecter) :`, d.name)?.trim();
+    const name = window.prompt(tr(`Nouveau nom pour ${d.name} (il sert aussi à se connecter) :`), d.name)?.trim();
     if (name && name !== d.name) run(null, patch(d, { name }))();
   };
   const patch = (d, body) => () => api(`/admin/doctors/${d.id}`, json("PATCH", body));
@@ -156,11 +157,11 @@ function Accounts({ fail }) {
   const load = () => api("/admin/accounts").then(setList).catch(fail);
   useEffect(() => { load(); }, []);
   const act = async (a, method, question) => {
-    if (question && !window.confirm(question)) return;
+    if (question && !ask(question)) return;
     try { const r = await api(`/admin/patients/${a.id}/access`, { method }); setSecret(r.password ? r : null); load(); } catch (e) { fail(e); }
   };
   const toggle = async (a) => {
-    if (a.active && !window.confirm(`Désactiver l'accès de ${a.code} ? Le patient ne pourra plus se connecter ; son dossier est conservé.`)) return;
+    if (a.active && !ask(`Désactiver l'accès de ${a.code} ? Le patient ne pourra plus se connecter ; son dossier est conservé.`)) return;
     try { await api(`/admin/accounts/${a.id}`, json("PATCH", { active: !a.active })); load(); } catch (e) { fail(e); }
   };
   const save = async (e) => {
@@ -224,9 +225,9 @@ function Journal({ fail }) {
   if (!rows) return <Loading />;
   return (
     <>
-      <Head title="Journal d'activité" text="Connexions, comptes, validations et suppressions : les 300 dernières actions." />
+      <Head title="Journal d'activité" text="Connexions, comptes, validations et archivages : les 300 dernières actions." />
       <input className="search" placeholder="Filtrer par action, personne ou détail" aria-label="Filtrer le journal" value={q} onChange={(e) => setQ(e.target.value)} />
-      <Lines rows={rows.filter((r) => has(q, r.action, r.actor, r.detail))} />
+      <Lines rows={rows.filter((r) => has(q, r.action, r.actor, r.detail, tr(r.action), tr(r.detail)))} />
     </>
   );
 }
@@ -287,7 +288,7 @@ function System({ fail, onRestored }) {
     const body = new FormData(); body.append("file", file); body.append("password", open);
     try {
       const r = await api("/admin/restore", { method: "POST", body });
-      window.alert(`Sauvegarde restaurée. L'état précédent est gardé dans outputs/clinic/${r.aside}. Reconnectez-vous.`);
+      window.alert(tr(`Sauvegarde restaurée. L'état précédent est gardé dans outputs/clinic/${r.aside}. Reconnectez-vous.`));
       onRestored();
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };

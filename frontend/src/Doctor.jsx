@@ -444,7 +444,7 @@ export function ExamDetail({ id, onChanged, onContext, onUnauthorized }) {
         <div>
           <h3>Commentaires (visibles par le patient)</h3>
           {data.comments.length === 0 && <p className="muted small">Aucun commentaire.</p>}
-          <ul className="thread">{data.comments.map((c) => <li key={c.id}><b>{c.doctor}</b> <small>{dtFr(c.created_at)}</small><p>{c.text}</p></li>)}</ul>
+          <ul className="thread">{data.comments.map((c) => <li key={c.id}><b>{c.doctor}</b> <small>{dtFr(c.created_at)}</small><p translate="no">{c.text}</p></li>)}</ul>
           <form onSubmit={addComment} className="comment-form">
             <textarea rows="2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ajouter un commentaire…" aria-label="Nouveau commentaire" />
             <button className="secondary" disabled={!note.trim()}>Ajouter</button>
@@ -457,7 +457,7 @@ export function ExamDetail({ id, onChanged, onContext, onUnauthorized }) {
             {[...data.reviews].reverse().map((r) => (
               <li key={r.id}>
                 <b>{r.doctor}</b> <small>{dtFr(r.created_at)}</small>
-                <p>{r.action === "validate" ? "A validé le résultat de l'IA" : "A corrigé"} : {r.final_detected ? "rétinopathie" : "pas de rétinopathie"}, degré {r.final_grade ?? "non précisé"}{r.comment ? ` · « ${r.comment} »` : ""}</p>
+                <p>{r.action === "validate" ? "A validé le résultat de l'IA" : "A corrigé"} : {r.final_detected ? "rétinopathie" : "pas de rétinopathie"}, degré {r.final_grade ?? "non précisé"}{r.comment && <span translate="no">{` · « ${r.comment} »`}</span>}</p>
               </li>
             ))}
           </ul>

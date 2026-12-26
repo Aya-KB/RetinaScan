@@ -5,14 +5,15 @@ import { api } from "./shared.js";
 import { dFr } from "./Doctor.jsx";
 import Measures from "./Measures.jsx";
 import { Loading } from "./ui.jsx";
+import { ask, getLang, tr } from "./lang.js";
 
 const PRIORITY = { Urgent: "#b3342a", Prioritaire: "#d1642f", "À surveiller": "#d9962b", Routine: "#2e8b6a" };
 const LEVEL = { faible: "#2e8b6a", moyenne: "#d9962b", élevée: "#b3342a" };
 const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-const num = (v) => String(v).replace(".", ",");
+const num = (v) => (getLang() === "fr" ? String(v).replace(".", ",") : String(v));
 
 export function PriorityBadge({ p }) {
-  return p ? <span className="st-badge" style={{ "--s": PRIORITY[p.level] }} title={p.reasons.join(", ")}>{p.level}</span> : null;
+  return p ? <span className="st-badge" style={{ "--s": PRIORITY[p.level] }} title={p.reasons.map((r) => tr(r)).join(", ")}>{p.level}</span> : null;
 }
 
 const change = (n) => (n > 0 ? `aggravation de ${n} degré${n > 1 ? "s" : ""}` : n < 0 ? `amélioration de ${-n} degré${n < -1 ? "s" : ""}` : "degré stable");
@@ -97,7 +98,7 @@ export function ClinicalCard({ pid, version, fail }) {
           <button className="secondary auto" disabled={String(since) === String(d.diabetes_since || "")}>Enregistrer</button>
         </form>
         <Measures rows={d.measures} onAdd={async (m) => show(await api(`/patients/${pid}/measures`, json("POST", m)))}
-          onDelete={async (id) => { if (window.confirm("Supprimer cette mesure ?")) try { show(await api(`/patients/${pid}/measures/${id}`, { method: "DELETE" })); } catch (e) { fail(e); } }} />
+          onDelete={async (id) => { if (ask("Supprimer cette mesure ?")) try { show(await api(`/patients/${pid}/measures/${id}`, { method: "DELETE" })); } catch (e) { fail(e); } }} />
       </div>
     </>
   );
@@ -139,7 +140,7 @@ export function Library({ fail }) {
     const body = new FormData(); body.append("file", file); setBusy(true); setErr(null);
     try { setList(await api("/library", { method: "POST", body })); } catch (e) { setErr(e.message); } finally { setBusy(false); input.current.value = ""; }
   };
-  const remove = async (d) => { if (window.confirm(`Retirer « ${d.title} » de la bibliothèque ?`)) try { setList(await api(`/library/${d.id}`, { method: "DELETE" })); } catch (e) { fail(e); } };
+  const remove = async (d) => { if (ask(`Retirer « ${d.title} » de la bibliothèque ?`)) try { setList(await api(`/library/${d.id}`, { method: "DELETE" })); } catch (e) { fail(e); } };
   if (!list) return <Loading />;
   return (
     <>
@@ -151,7 +152,7 @@ export function Library({ fail }) {
       {!list.length ? <p className="empty-state">Aucun document ajouté. L'assistant utilise déjà ses fiches de base (NEI, NIDDK, CDC, NHS, étude Yau 2012). Ajoutez par exemple le guide ICO en PDF.</p> : (
         <div className="tablewrap"><table className="etable flat">
           <thead><tr><th>Document</th><th>Pages</th><th>Ajouté par</th><th>Date</th><th /></tr></thead>
-          <tbody>{list.map((d) => <tr key={d.id}><td>{d.title}</td><td data-l="Pages">{d.pages}</td><td data-l="Par">{d.added_by}</td><td>{dFr(d.created_at)}</td><td><button className="link danger" onClick={() => remove(d)}>Retirer</button></td></tr>)}</tbody>
+          <tbody>{list.map((d) => <tr key={d.id}><td translate="no">{d.title}</td><td data-l="Pages">{d.pages}</td><td data-l="Par">{d.added_by}</td><td>{dFr(d.created_at)}</td><td><button className="link danger" onClick={() => remove(d)}>Retirer</button></td></tr>)}</tbody>
         </table></div>
       )}
       <p className="muted small">Formats PDF, TXT ou MD. Un PDF scanné sans texte ne peut pas être lu. Les documents restent sur cet ordinateur et ne servent qu'aux médecins.</p>

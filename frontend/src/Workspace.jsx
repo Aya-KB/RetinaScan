@@ -7,6 +7,7 @@ import { Icon, CountUp, Donut, Grade, EyeThumb } from "./ui.jsx";
 import { Alerts, ClinicalCard, EXAMPLES, FOLLOW, Library, PriorityBadge, change } from "./Insight.jsx";
 import Retina from "./Retina.jsx";
 import { buildReport, downloadReport } from "./report.js";
+import { ask, getLang, locale, tr } from "./lang.js";
 
 const SECTIONS = [["dashboard", "Tableau de bord"], ["patients", "Gestion des patients"], ["records", "Dossiers médicaux"],
   ["exams", "Examens"], ["alerts", "Alertes"], ["followups", "Suivi des contrôles"], ["reports", "Comptes rendus"], ["monitoring", "Performance de l'IA"], ["library", "Bibliothèque"], ["archives", "Archives"]];
@@ -59,7 +60,7 @@ function Dashboard({ user, patients, exams, overdue, alerts, onExam, go }) {
     <>
       <header className="hero-band">
         <div>
-          <p>{new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
+          <p>{new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
           <h2>Bonjour {user.name}</h2>
           <p className="lead">{pending.length === 0 ? "Aucun examen n'attend votre avis." : pending.length === 1 ? "Un examen attend votre avis." : `${pending.length} examens attendent votre avis.`}</p>
           <div className="actions">
@@ -110,7 +111,7 @@ function Patients({ patients, onOpen, onCreated }) {
         <input placeholder="Un nom, ou une demande : patients avec aggravation et sans rendez-vous" aria-label="Rechercher un patient" value={q} onChange={(e) => { setQ(e.target.value); setFound(null); setErr(null); }} />
         <button className="secondary auto" disabled={!q.trim()}>Chercher dans les dossiers</button>
       </form>
-      {!q && <div className="chips-q">{EXAMPLES.map((x) => <button key={x} onClick={() => { setQ(x); search(x); }}>{x}</button>)}</div>}
+      {!q && <div className="chips-q">{EXAMPLES.map((x) => <button key={x} onClick={() => { setQ(tr(x)); search(tr(x)); }}>{x}</button>)}</div>}
       {err && <p className="notice" role="status">{err}</p>}
       {found ? <Found r={found} onOpen={onOpen} /> : <>
       {list.length === 0 ? <p className="empty-state">{patients.length ? "Aucun patient ne correspond." : "Aucun patient. Ajoutez le premier."}</p> : (
@@ -145,7 +146,7 @@ function Found({ r, onOpen }) {
             <tbody>{r.rows.map((x) => (
               <tr key={x.patient_id} onClick={() => onOpen(x.patient_id)}>
                 <td>{who(x)}</td><td><Grade g={x.grade} note={x.unreviewed ? "à valider" : null} /></td><td data-l="Évolution">{x.change == null ? "–" : change(x.change)}</td>
-                <td data-l="HbA1c">{x.hba1c == null ? "–" : `${String(x.hba1c).replace(".", ",")} %`}</td><td data-l="Contrôle">{FOLLOW[x.state] || "–"}{x.due ? <small>{dFr(x.due)}</small> : ""}</td>
+                <td data-l="HbA1c">{x.hba1c == null ? "–" : `${getLang() === "fr" ? String(x.hba1c).replace(".", ",") : x.hba1c} %`}</td><td data-l="Contrôle">{FOLLOW[x.state] || "–"}{x.due ? <small>{dFr(x.due)}</small> : ""}</td>
                 <td><button className="link" onClick={(e) => { e.stopPropagation(); onOpen(x.patient_id); }}>Ouvrir le dossier</button></td>
               </tr>))}</tbody>
           </table>
@@ -161,11 +162,11 @@ function PatientAccess({ pid, fail }) {
   const [password, setPassword] = useState(null);
   useEffect(() => { api(`/patients/${pid}/access`).then(setAccess).catch(fail); }, [pid]);
   const create = async () => {
-    if (access.username && !window.confirm("Réinitialiser le mot de passe de ce patient ?")) return;
+    if (access.username && !ask("Réinitialiser le mot de passe de ce patient ?")) return;
     try { const r = await api(`/patients/${pid}/access`, { method: "POST" }); setAccess({ username: r.username }); setPassword(r.password); } catch (e) { fail(e); }
   };
   const remove = async () => {
-    if (!window.confirm("Retirer l'accès de ce patient à son espace ?")) return;
+    if (!ask("Retirer l'accès de ce patient à son espace ?")) return;
     try { await api(`/patients/${pid}/access`, { method: "DELETE" }); setAccess({ username: null }); setPassword(null); } catch (e) { fail(e); }
   };
   if (!access) return null;
@@ -191,7 +192,7 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
   }, [patientId, version]);
   const p = detail?.patient, exams = detail?.exams || [];
   const archive = async () => {
-    if (!window.confirm(`Archiver le dossier ${p.code} et ses ${exams.length} examen(s) ? Rien n'est effacé, mais le patient ne pourra plus se connecter tant que le dossier est archivé.`)) return;
+    if (!ask(`Archiver le dossier ${p.code} et ses ${exams.length} examen(s) ? Rien n'est effacé, mais le patient ne pourra plus se connecter tant que le dossier est archivé.`)) return;
     try { await api(`/patients/${p.id}/archive`, { method: "POST" }); onArchived(); } catch (e) { fail(e); }
   };
   return (
@@ -235,7 +236,7 @@ function Validation({ patients, exams, examId, setExamId, patientId, setPatientI
   if (filter === "pending") list.sort(byPriority);
   const patient = patients.find((p) => p.id === patientId);
   const archive = async () => {
-    if (!window.confirm("Archiver cet examen ? Il quitte le dossier, mais reste disponible dans les archives.")) return;
+    if (!ask("Archiver cet examen ? Il quitte le dossier, mais reste disponible dans les archives.")) return;
     try { await api(`/exams/${examId}/archive`, { method: "POST" }); setExamId(null); refresh(); } catch (e) { fail(e); }
   };
   return (

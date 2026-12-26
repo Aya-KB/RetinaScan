@@ -103,7 +103,7 @@ function Requests({ onLogout, onSent, version }) {
 
 function Messages({ list }) {
   if (!list?.length) return null;
-  return <div className="doc-note">{list.map((m, i) => <p key={i}><b>{m.doctor} :</b> {m.text}</p>)}</div>;
+  return <div className="doc-note">{list.map((m, i) => <p key={i} translate="no"><b>{m.doctor} :</b> {m.text}</p>)}</div>;
 }
 
 function Record({ onLogout }) {

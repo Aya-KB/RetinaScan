@@ -258,3 +258,18 @@ def test_restore(client):
     codes = [p["code"] for p in client.get("/api/patients").json()]
     assert "AVANT-SAUVEGARDE" in codes and "APRES-SAUVEGARDE" not in codes
     assert client.get(f"/api/exams/{e['id']}/image/original").status_code == 200
+
+
+def test_search_understands_three_languages():
+    from api.smart import parse_query
+    same = [("Patients avec aggravation et sans rendez-vous", "Patients with worsening and no appointment", "مرضى لديهم تفاقم وبدون موعد"),
+            ("Type 2 avec HbA1c supérieure à 8", "Type 2 with HbA1c above 8", "النوع 2 مع HbA1c أعلى من 8"),
+            ("Degré 3 ou plus en attente de validation", "Grade 3 or more, awaiting validation", "الدرجة 3 أو أكثر في انتظار المصادقة")]
+    for group in same:
+        fr, en, ar = ([label for label, _ in parse_query(q)] for q in group)
+        assert len(fr) == 2 and fr == en == ar
+
+
+def test_every_doctor_sheet_is_translated():
+    from api.corpus import FICHES
+    assert all(len(f[lang]) == 2 for f in FICHES for lang in ("fr", "en", "ar"))

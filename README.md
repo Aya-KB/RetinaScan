@@ -124,7 +124,8 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Un seul assistant, adapté au rôle** : simple pour le patient (son propre résultat seulement), clinique pour le médecin (dossiers et bibliothèque de PDF).
   Il affiche les passages retrouvés et leur source. Avec un modèle Ollama local, réglé par l'admin, il les reformule.
 - **Apprentissage des corrections** : export sans identité, puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
-- **Espace patient** : français, anglais ou arabe ; rappels, notifications, fichier d'agenda, mesures, évolution, comptes rendus.
+- **Langues** : français, anglais ou arabe dans les trois espaces (patient, médecin, admin).
+- **Espace patient** : rappels, notifications, fichier d'agenda, mesures, évolution, comptes rendus.
 - **Espace admin** : comptes des médecins et des patients, suivi des examens, version des modèles, notifications, réglages, journal,
   sauvegarde chiffrée par mot de passe et restauration. Il gère l'identité et les accès, jamais les données médicales. Connexion par nom et mot de passe. Comptes médecin et administrateur séparés : chacun n'ouvre que son espace. Le premier compte créé est administrateur ; il crée ensuite les autres comptes, ou accepte les demandes faites avec « Créer un compte » sur les écrans de connexion médecin et admin ; la réponse s'affiche sur l'écran de connexion du navigateur qui a fait la demande. Seuls des totaux anonymes y figurent.
 
