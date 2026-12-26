@@ -20,7 +20,6 @@ router = APIRouter(prefix="/api/admin")
 
 
 class DoctorIn(BaseModel):
-    username: str = Field(min_length=3, max_length=40, pattern=r"^[A-Za-z0-9_.-]+$")
     name: str = Field(min_length=2, max_length=80)
     is_admin: bool = False
 
@@ -48,7 +47,7 @@ def overview(doc=Depends(current_admin)):
 @router.get("/doctors")
 def list_doctors(doc=Depends(current_admin)):
     with db() as c:
-        rows = c.execute("SELECT id, username, name, is_admin, active, must_change, last_login, created_at, "
+        rows = c.execute("SELECT id, name, is_admin, active, must_change, last_login, created_at, "
                          "(SELECT COUNT(*) FROM reviews r WHERE r.doctor_id = d.id) AS reviews FROM doctors d ORDER BY active DESC, name").fetchall()
     return [dict(r, is_admin=bool(r["is_admin"]), active=bool(r["active"]), must_change=bool(r["must_change"]), me=r["id"] == doc["id"]) for r in rows]
 
@@ -58,12 +57,10 @@ def create_doctor(body: DoctorIn, doc=Depends(current_admin)):
     """Le mot de passe provisoire n'est renvoyé qu'une fois ; le médecin le change à sa première connexion."""
     password = secrets.token_urlsafe(9)
     with db() as c:
-        if c.execute("SELECT 1 FROM doctors WHERE username = ? COLLATE NOCASE", (body.username,)).fetchone():
-            raise HTTPException(409, "Cet identifiant existe déjà.")
-        row = _create_doctor(c, SetupIn(username=body.username, name=body.name.strip(), password=password), body.is_admin)
+        row = _create_doctor(c, SetupIn(name=body.name, password=password), body.is_admin)
         c.execute("UPDATE doctors SET must_change = 1 WHERE id = ?", (row["id"],))
-        log(c, doc["name"], "Compte médecin créé", row["username"])
-    return dict(username=row["username"], password=password)
+        log(c, doc["name"], "Compte médecin créé", row["name"])
+    return dict(name=row["name"], password=password)
 
 
 def _other(c, did, doc):
@@ -83,8 +80,8 @@ def reset_doctor(did: int, doc=Depends(current_admin)):
         row = _other(c, did, doc)
         c.execute("UPDATE doctors SET salt = ?, pw_hash = ?, must_change = 1 WHERE id = ?", (salt, _hash(password, salt), did))
         c.execute("DELETE FROM sessions WHERE doctor_id = ?", (did,))
-        log(c, doc["name"], "Mot de passe médecin réinitialisé", row["username"])
-    return dict(username=row["username"], password=password)
+        log(c, doc["name"], "Mot de passe médecin réinitialisé", row["name"])
+    return dict(name=row["name"], password=password)
 
 
 @router.patch("/doctors/{did}")
@@ -96,10 +93,10 @@ def update_doctor(did: int, body: DoctorPatch, doc=Depends(current_admin)):
             c.execute("UPDATE doctors SET active = ? WHERE id = ?", (int(body.active), did))
             if not body.active:
                 c.execute("DELETE FROM sessions WHERE doctor_id = ?", (did,))
-            log(c, doc["name"], "Compte réactivé" if body.active else "Compte désactivé", row["username"])
+            log(c, doc["name"], "Compte réactivé" if body.active else "Compte désactivé", row["name"])
         if body.is_admin is not None and body.is_admin != bool(row["is_admin"]):
             c.execute("UPDATE doctors SET is_admin = ? WHERE id = ?", (int(body.is_admin), did))
-            log(c, doc["name"], "Droit administrateur donné" if body.is_admin else "Droit administrateur retiré", row["username"])
+            log(c, doc["name"], "Droit administrateur donné" if body.is_admin else "Droit administrateur retiré", row["name"])
     return dict(ok=True)
 
 

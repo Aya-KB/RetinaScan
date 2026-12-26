@@ -7,10 +7,12 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import shutil
 import sqlite3
 import time
+import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
@@ -87,7 +89,7 @@ def _hash(password, salt):
 
 
 def _public(row):
-    return dict(id=row["id"], username=row["username"], name=row["name"], is_admin=bool(row["is_admin"]), must_change=bool(row["must_change"]))
+    return dict(id=row["id"], name=row["name"], is_admin=bool(row["is_admin"]), must_change=bool(row["must_change"]))
 
 
 def _doctor_from(request: Request):
@@ -125,13 +127,12 @@ def _open_session(response: Response, doctor_id: int):
 
 
 class SetupIn(BaseModel):
-    username: str = Field(min_length=3, max_length=40, pattern=r"^[A-Za-z0-9_.-]+$")
     name: str = Field(min_length=2, max_length=80)
     password: str = Field(min_length=8, max_length=128)
 
 
 class LoginIn(BaseModel):
-    username: str = Field(max_length=40)
+    name: str = Field(max_length=80)
     password: str = Field(max_length=128)
 
 
@@ -140,16 +141,32 @@ class PasswordIn(BaseModel):
     new: str = Field(min_length=8, max_length=128)
 
 
-FAILS = {}      # identifiant -> (échecs consécutifs, verrouillé jusqu'à)
+FAILS = {}      # nom -> (échecs consécutifs, verrouillé jusqu'à)
+
+
+def name_key(name):
+    """Nom comparable : sans « Dr », majuscules, accents ni espaces en trop. « Dr. Émilie Roy » et « emilie roy » se valent."""
+    s = "".join(ch for ch in unicodedata.normalize("NFKD", name) if not unicodedata.combining(ch))
+    return re.sub(r"^dr(\.\s*|\s+)", "", " ".join(s.casefold().split()))
+
+
+def _by_name(c, name):
+    """Comptes qui portent ce nom (les anciens comptes gardent aussi leur identifiant). La création interdit les homonymes."""
+    k = name_key(name)
+    return [r for r in c.execute("SELECT * FROM doctors ORDER BY id").fetchall() if k in (name_key(r["name"]), name_key(r["username"]))]
 
 
 def _create_doctor(c, body: SetupIn, admin: bool):
-    salt = secrets.token_bytes(16)
+    salt, name = secrets.token_bytes(16), " ".join(body.name.split())
+    if len(name_key(name)) < 2:
+        raise HTTPException(400, "Indiquez un nom complet.")
+    if _by_name(c, name):
+        raise HTTPException(409, "Un compte porte déjà ce nom : ajoutez le prénom.")
     try:
         cur = c.execute("INSERT INTO doctors(username, name, salt, pw_hash, is_admin, created_at) VALUES (?,?,?,?,?,?)",
-                        (body.username, body.name, salt, _hash(body.password, salt), int(admin), now()))
+                        (name_key(name), name, salt, _hash(body.password, salt), int(admin), now()))
     except sqlite3.IntegrityError:
-        raise HTTPException(409, "Cet identifiant existe déjà.")
+        raise HTTPException(409, "Un compte porte déjà ce nom : ajoutez le prénom.")
     return c.execute("SELECT * FROM doctors WHERE id = ?", (cur.lastrowid,)).fetchone()
 
 
@@ -171,26 +188,27 @@ def auth_setup(body: SetupIn, response: Response):
         if c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] > 0:
             raise HTTPException(403, "Un compte existe déjà : connectez-vous.")
         row = _create_doctor(c, body, True)
-        log(c, row["name"], "Compte administrateur créé", row["username"])
+        log(c, row["name"], "Compte administrateur créé", row["name"])
     _open_session(response, row["id"])
     return _public(row)
 
 
 @router.post("/auth/login")
 def auth_login(body: LoginIn, response: Response):
-    key = body.username.lower()
+    key = name_key(body.name)
     count, until = FAILS.get(key, (0, 0))
     if until > time.time():
         raise HTTPException(429, "Trop de tentatives : réessayez dans une minute.")
     with db() as c:
-        row = c.execute("SELECT * FROM doctors WHERE username = ?", (body.username,)).fetchone()
-    if row is None or not hmac.compare_digest(_hash(body.password, row["salt"]), row["pw_hash"]):
+        rows = _by_name(c, body.name)
+    row = next((r for r in rows if hmac.compare_digest(_hash(body.password, r["salt"]), r["pw_hash"])), None)
+    if row is None:
         count += 1
         FAILS[key] = (count, time.time() + 60 if count >= 5 else 0)
         if count == 5:
             with db() as c:
-                log(c, "Inconnu", "Connexion bloquée après 5 échecs", body.username)
-        raise HTTPException(401, "Identifiant ou mot de passe incorrect.")
+                log(c, "Inconnu", "Connexion bloquée après 5 échecs", body.name)
+        raise HTTPException(401, "Nom ou mot de passe incorrect.")
     FAILS.pop(key, None)
     if not row["active"]:
         raise HTTPException(403, "Ce compte est désactivé. Contactez l'administrateur.")

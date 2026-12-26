@@ -75,9 +75,9 @@ def client(models):
     """Navigateur connecté avec le premier compte (administrateur), quel que soit l'ordre des fichiers de test."""
     from fastapi.testclient import TestClient
     from api.main import app
-    login = dict(username="medecin", password="motdepasse")
+    login = dict(name="Dr Test", password="motdepasse")
     with TestClient(app) as c:
-        if c.post("/api/auth/setup", json=dict(login, name="Dr Test")).status_code != 200:
+        if c.post("/api/auth/setup", json=login).status_code != 200:
             assert c.post("/api/auth/login", json=login).status_code == 200
         yield c
 

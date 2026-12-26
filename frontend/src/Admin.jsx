@@ -20,7 +20,7 @@ function Head({ title, text, children }) {
 function Secret({ value, onClose }) {
   return (
     <div className="access" role="status">
-      <p>Identifiant : <code>{value.username}</code> Mot de passe provisoire : <code>{value.password}</code><br />
+      <p>{value.name ? "Nom" : "Identifiant"} : <code>{value.name || value.username}</code> Mot de passe provisoire : <code>{value.password}</code><br />
         Notez-le et remettez-le à la personne : il ne sera plus affiché. Elle devra le changer à sa première connexion.</p>
       <button className="link" onClick={onClose}>C'est noté</button>
     </div>
@@ -65,7 +65,7 @@ function Overview({ go, fail }) {
 
 function Doctors({ fail }) {
   const [list, setList] = useState(null);
-  const [form, setForm] = useState(null);      // { name, username, is_admin }
+  const [form, setForm] = useState(null);      // { name, is_admin }
   const [secret, setSecret] = useState(null);
   const [mine, setMine] = useState(false);
   const [err, setErr] = useState(null);
@@ -78,19 +78,17 @@ function Doctors({ fail }) {
   const create = async (e) => {
     e.preventDefault(); setErr(null);
     if (form.name.trim().length < 2) return setErr("Indiquez le nom du médecin.");
-    if (!/^[A-Za-z0-9_.-]{3,40}$/.test(form.username)) return setErr("Identifiant : 3 caractères minimum, lettres sans accent, chiffres, point, tiret ou souligné.");
     try { setSecret(await api("/admin/doctors", json("POST", form))); setForm(null); load(); } catch (x) { x.status === 401 ? fail(x) : setErr(x.message); }
   };
   const patch = (d, body) => () => api(`/admin/doctors/${d.id}`, json("PATCH", body));
   if (!list) return <Loading />;
   return (
     <>
-      <Head title="Médecins" text="Créer les comptes et gérer les droits d'accès."><button className="primary auto" onClick={() => { setForm({ name: "", username: "", is_admin: false }); setSecret(null); }}>Ajouter un médecin</button></Head>
+      <Head title="Médecins" text="Créer les comptes et gérer les droits d'accès."><button className="primary auto" onClick={() => { setForm({ name: "", is_admin: false }); setSecret(null); }}>Ajouter un médecin</button></Head>
       {form && (
         <form className="mini-form" onSubmit={create}>
           <h3>Nouveau compte</h3>
-          <label>Nom affiché<input autoFocus value={form.name} placeholder="Dr Martin" onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-          <label>Identifiant<input value={form.username} autoComplete="off" onChange={(e) => setForm({ ...form, username: e.target.value })} /></label>
+          <label>Nom<input autoFocus value={form.name} placeholder="Dr Martin" onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
           <label className="check"><input type="checkbox" checked={form.is_admin} onChange={(e) => setForm({ ...form, is_admin: e.target.checked })} /> Donner aussi le droit administrateur</label>
           {err && <p className="error" role="alert">{err}</p>}
           <div className="actions"><button className="primary auto">Créer le compte</button><button type="button" className="secondary auto" onClick={() => setForm(null)}>Annuler</button></div>
@@ -104,7 +102,7 @@ function Doctors({ fail }) {
           <tbody>
             {list.map((d) => (
               <tr key={d.id} className={d.active ? "" : "off"}>
-                <td>{d.name}{d.me ? " (vous)" : ""}<small>{d.username}</small></td>
+                <td>{d.name}{d.me ? " (vous)" : ""}</td>
                 <td>{d.is_admin ? "Administrateur" : "Médecin"}</td><td className="opt">{d.reviews}</td><td className="opt">{d.last_login ? dFr(d.last_login) : "Jamais"}</td>
                 <td>{!d.active ? <State color={OFF}>Désactivé</State> : d.must_change ? <State color={WAIT}>Provisoire</State> : <State color={OK}>Actif</State>}</td>
                 <td><div className="row-actions">

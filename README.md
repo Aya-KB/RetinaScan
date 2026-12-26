@@ -109,7 +109,7 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Suivi des contrôles** : date proposée selon le degré validé (ICO 2017), patients en retard, rappel dans l'espace patient.
 - **Performance de l'IA** : sensibilité, spécificité et degré comparés aux décisions des médecins, export CSV sans identité.
 - **Espace admin** : comptes des médecins (mot de passe provisoire, désactivation), accès des patients, journal d'activité,
-  état des modèles, sauvegarde ZIP. Le premier compte créé est administrateur. Ces écrans n'affichent aucun résultat médical.
+  état des modèles, sauvegarde ZIP. Médecins et admin se connectent avec leur nom et leur mot de passe. Le premier compte créé est administrateur. Ces écrans n'affichent aucun résultat médical.
 
 ## Tests
 ```bash

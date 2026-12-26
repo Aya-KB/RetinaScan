@@ -74,13 +74,12 @@ export function DoctorPassword({ forced, onDone, onCancel }) {
 
 export function AuthForm({ status, onDone, admin = false }) {
   const setup = !status.has_doctors;
-  const [f, setF] = useState({ username: "", name: "", password: "", confirm: "" });
+  const [f, setF] = useState({ name: "", password: "", confirm: "" });
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault(); setErr(null);
     if (setup) {
-      if (f.username.length < 3 || !/^[A-Za-z0-9_.-]+$/.test(f.username)) return setErr("Identifiant : 3 caractères minimum, lettres, chiffres, point, tiret ou souligné.");
       if (f.name.trim().length < 2) return setErr("Indiquez votre nom.");
       if (f.password.length < 8) return setErr("Mot de passe : 8 caractères minimum.");
       if (f.password !== f.confirm) return setErr("Les deux mots de passe ne correspondent pas.");
@@ -88,7 +87,7 @@ export function AuthForm({ status, onDone, admin = false }) {
     setBusy(true);
     try {
       await api(setup ? "/auth/setup" : "/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(setup ? { username: f.username, name: f.name.trim(), password: f.password } : { username: f.username, password: f.password }) });
+        body: JSON.stringify({ name: f.name.trim(), password: f.password }) });
       onDone();
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
@@ -100,8 +99,7 @@ export function AuthForm({ status, onDone, admin = false }) {
     <form onSubmit={submit}>
       <h2>{setup ? "Créer le premier compte" : admin ? "Espace admin" : "Espace médecin"}</h2>
       <p className="muted">{setup ? "Premier lancement : ce compte est à la fois médecin et administrateur. Il permet ensuite de créer les autres." : admin ? "Accès réservé aux administrateurs." : "Accès réservé aux médecins autorisés."}</p>
-      <label>Identifiant<input value={f.username} onChange={set("username")} autoComplete="username" /></label>
-      {setup && <label>Nom affiché<input value={f.name} onChange={set("name")} placeholder="Dr Martin" /></label>}
+      <label>Nom<input value={f.name} onChange={set("name")} placeholder="Dr Martin" autoComplete="username" /></label>
       <label>Mot de passe<input type="password" value={f.password} onChange={set("password")} autoComplete={setup ? "new-password" : "current-password"} /></label>
       {setup && <label>Confirmer le mot de passe<input type="password" value={f.confirm} onChange={set("confirm")} autoComplete="new-password" /></label>}
       {err && <p className="error" role="alert">{err}</p>}

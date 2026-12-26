@@ -19,14 +19,14 @@ def other():
     return TestClient(app)
 
 
-def account(admin, username):
-    return next(d for d in admin.get("/api/admin/doctors").json() if d["username"] == username)
+def account(admin, name):
+    return next(d for d in admin.get("/api/admin/doctors").json() if d["name"] == name)
 
 
 def test_doctor_life_cycle(admin):
-    login = admin.post("/api/admin/doctors", json=dict(username="nadia", name="Dr Nadia")).json()
-    assert admin.post("/api/admin/doctors", json=dict(username="NADIA", name="Dr Bis")).status_code == 409
-    did = account(admin, "nadia")["id"]
+    login = admin.post("/api/admin/doctors", json=dict(name="Dr Nadia Élan")).json()
+    assert admin.post("/api/admin/doctors", json=dict(name="nadia  ELAN")).status_code == 409
+    did = account(admin, "Dr Nadia Élan")["id"]
     d = other()
     assert d.post("/api/auth/login", json=login).json()["must_change"]
     assert d.get("/api/patients").status_code == 403                        # mot de passe provisoire à changer
@@ -39,7 +39,7 @@ def test_doctor_life_cycle(admin):
     assert d.patch(f"/api/admin/doctors/{did}", json=dict(is_admin=True)).status_code == 403
     admin.patch(f"/api/admin/doctors/{did}", json=dict(active=False))
     assert d.get("/api/patients").status_code == 401                        # session fermée tout de suite
-    new = dict(username="nadia", password="nouveaumotdepasse")
+    new = dict(name="nadia elan", password="nouveaumotdepasse")
     assert d.post("/api/auth/login", json=new).status_code == 403
     admin.patch(f"/api/admin/doctors/{did}", json=dict(active=True, is_admin=True))
     assert d.post("/api/auth/login", json=new).status_code == 200 and d.get("/api/admin/overview").status_code == 200
@@ -50,7 +50,7 @@ def test_doctor_life_cycle(admin):
 
 
 def test_admin_cannot_lock_himself_out(admin):
-    me = account(admin, "medecin")["id"]
+    me = account(admin, "Dr Test")["id"]
     assert admin.patch(f"/api/admin/doctors/{me}", json=dict(active=False)).status_code == 400
     assert admin.post(f"/api/admin/doctors/{me}/reset").status_code == 400
     assert admin.patch("/api/admin/doctors/9999", json=dict(active=False)).status_code == 404
@@ -90,6 +90,6 @@ def test_old_database_is_upgraded(tmp_path):
       salt BLOB NOT NULL, pw_hash TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
       INSERT INTO doctors VALUES (1, 'ancien', 'Dr Ancien', x'00', 'x', 1, '2026-01-01');""")
     con.close()
-    code = "import api.clinic as k\nwith k.db() as c: r = c.execute('SELECT * FROM doctors').fetchone()\nprint(r['username'], r['active'], r['must_change'])"
+    code = "import api.clinic as k\nwith k.db() as c: \n r = c.execute('SELECT * FROM doctors').fetchone()\n print(r['username'], r['active'], r['must_change'], len(k._by_name(c, 'Dr Ancien')))"
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=dict(os.environ, PFA_CLINIC_DIR=str(tmp_path)))
-    assert r.stdout.strip() == "ancien 1 0", r.stderr
+    assert r.stdout.strip() == "ancien 1 0 1", r.stderr
