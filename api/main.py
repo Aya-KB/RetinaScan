@@ -131,7 +131,9 @@ def model_info():
         mp = RUNS_DIR / m["name"] / "metrics.json"
         r = json.loads(mp.read_text()) if mp.exists() else {}
         out[task] = dict(name=m["name"], arch=m["cfg"]["arch"], threshold=m["thr"], metrics=r.get("summary"), ci95=r.get("ci95"),
-                         by_stage=r.get("sensitivity_by_stage"), calibration=r.get("calibration"),
+                         # nombres d'images, pour les phrases simples montrées au médecin
+                         counts={k: r["test_operating"][k] for k in ("tp", "fn", "tn", "fp")} if "test_operating" in r else None,
+                         confusion=r.get("test", {}).get("confusion"), by_stage=r.get("sensitivity_by_stage"), calibration=r.get("calibration"),
                          without_duplicates=r.get("test_without_duplicates"))
     return out
 

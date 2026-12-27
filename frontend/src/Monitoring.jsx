@@ -1,4 +1,4 @@
-import { getLang } from "./lang.js";
+import { getLang, tr } from "./lang.js";
 import { Learning } from "./Insight.jsx";
 import { useEffect, useState } from "react";
 import { GRADES, pct, api } from "./shared.js";
@@ -60,53 +60,120 @@ function TestCard({ task, m }) {
   );
 }
 
-// Rubrique « Performance de l'IA » : décisions des médecins, puis résultats de test des modèles
+// Une réponse en une phrase, avec une barre : aucun terme de statistique
+const OK = "#2e8b6a", NEAR = "#d9962b", BAD = "#b3342a";
+function Plain({ title, say, parts, none }) {      // parts : [nombre, légende, couleur]
+  const n = parts.reduce((t, p) => t + p[0], 0);
+  return (
+    <div className="card plain">
+      <h4>{title}</h4>
+      {n === 0 ? <p className="muted">{none}</p> : (
+        <>
+          <p className="say">{tr(say, { k: parts[0][0], n })}</p>
+          <div className="split" aria-hidden="true">{parts.filter((p) => p[0]).map(([v, l, c]) => <i key={l} style={{ flexGrow: v, background: c }} />)}</div>
+          <ul>{parts.map(([v, l, c]) => <li key={l}><i style={{ background: c }} /><span>{l}</span><b>{v}</b></li>)}</ul>
+        </>
+      )}
+    </div>
+  );
+}
+// Degré donné aux malades : exact, à un degré près, plus loin (lignes : degré réel, colonnes : degré de l'IA)
+function gaps(m) {
+  const out = [0, 0, 0];
+  m.forEach((row, i) => i && row.forEach((n, j) => { out[Math.min(2, Math.abs(i - j))] += n; }));
+  return out;
+}
+function Answers({ c, matrix, none }) {
+  const g = matrix && gaps(matrix);
+  return (
+    <div className="plains">
+      <Plain title="Quand le patient est malade" say="L'IA a repéré la maladie {k} fois sur {n}." none={none} parts={[[c.tp, "Repérés", OK], [c.fn, "Manqués", BAD]]} />
+      <Plain title="Quand le patient est sain" say="L'IA a bien répondu « sain » {k} fois sur {n}." none={none} parts={[[c.tn, "Bien classés", OK], [c.fp, "Fausses alertes", BAD]]} />
+      {g && <Plain title="Le degré donné aux malades" say="L'IA a donné le bon degré {k} fois sur {n}." none={none} parts={[[g[0], "Bon degré", OK], [g[1], "Un degré d'écart", NEAR], [g[2], "Plus d'un degré d'écart", BAD]]} />}
+    </div>
+  );
+}
+
+// Rubrique « Performance de l'IA » : l'essentiel en phrases simples ; les mesures statistiques sont dans un volet fermé
 export default function Monitoring({ onExam, fail }) {
   const [d, setD] = useState(null);
   const [info, setInfo] = useState({});
   useEffect(() => { api("/monitoring").then(setD).catch(fail); api("/model-info").then(setInfo).catch(() => {}); }, []);
   if (!d) return <Loading />;
+  const test = info.binary?.counts, stages = Object.entries(info.binary?.by_stage || {});
   return (
     <>
-      <div className="phead">
-        <div><h2>Performance de l'IA</h2><p className="muted">Comparer les propositions de l'IA aux décisions des médecins, sur vos propres patients.</p></div>
-        {d.reviewed > 0 && <a className="secondary auto btn" href="/api/monitoring/export.csv" download>Exporter (CSV sans identité)</a>}
+      <div className="phead"><div><h2>Performance de l'IA</h2><p className="muted">Peut-on se fier à l'IA ? Où se trompe-t-elle ?</p></div></div>
+      <div className="card">
+        <h3>Comment utiliser sa réponse</h3>
+        <dl className="howto">
+          <div><dt>L'IA dit « malade »</dt><dd>Regardez l'image et confirmez. Elle peut donner une fausse alerte.</dd></div>
+          <div><dt>L'IA dit « sain »</dt><dd>Regardez quand même l'image : elle peut manquer un malade, surtout au stade léger.</dd></div>
+          <div><dt>L'IA donne un degré</dt><dd>C'est une indication. Elle se trompe plus souvent sur le degré que sur la présence de la maladie.</dd></div>
+          <div><dt>L'image est floue ou sombre</dt><dd>Refaites la photo : la réponse n'est pas fiable.</dd></div>
+        </dl>
+        <p><b>La décision finale est toujours la vôtre.</b></p>
       </div>
-      {d.reviewed === 0 ? <p className="empty-state">Aucun examen validé pour le moment. Les mesures apparaîtront après les premières validations.</p> : (
+      <h3 className="sec">Avec vos patients</h3>
+      <p className="muted">Réponse de l'IA comparée à la décision du médecin, sur les examens déjà validés.</p>
+      {d.reviewed === 0 ? <p className="empty-state">Aucun examen validé pour le moment. Les résultats apparaîtront après les premières validations.</p> : (
         <>
-          {d.reviewed < 30 && <p className="notice">Seulement {d.reviewed} examen(s) validé(s) : ces pourcentages sont très incertains, regardez surtout les intervalles.</p>}
-          <div className="rates">
-            <Rate label="Malades repérés par l'IA" x={d.sensitivity} help="Sensibilité : la mesure la plus importante, car un malade raté n'est pas soigné." />
-            <Rate label="Sujets sains bien classés" x={d.specificity} help="Spécificité : trop basse, elle surcharge les ophtalmologues." />
-            <Rate label="Degré identique" x={d.grade_exact} help={`À un degré près : ${d.grade_within_1 ? pct(d.grade_within_1.value, 0) : "–"}.`} />
-            <Rate label="Résultats corrigés" x={d.corrected} help={`${d.discordant} examen(s) avec des modèles discordants.`} />
-          </div>
+          {d.reviewed < 30 && <p className="notice">{tr("Examens validés : {n}. C'est trop peu pour juger l'IA, ces chiffres peuvent encore beaucoup changer.", { n: d.reviewed })}</p>}
+          <Answers c={d} matrix={d.matrix} none="Aucun cas pour le moment." />
           {d.missed.length > 0 && (
             <div className="card alert-card">
-              <h3>Malades non détectés par l'IA ({d.missed.length})</h3>
-              <p className="muted small">Les erreurs les plus graves : à relire en priorité.</p>
+              <h3>Malades manqués par l'IA</h3>
+              <p className="muted small">L'IA avait répondu « sain », le médecin a vu la maladie. Ouvrez ces examens pour comprendre.</p>
               <p>{d.missed.map((id) => <button key={id} className="link" onClick={() => onExam(id)}>Examen n° {id}</button>)}</p>
             </div>
           )}
-          <h3 className="sec">Degré : IA et médecin</h3>
-          <Matrix m={d.matrix} />
-          <p className="muted small">Le médecin voit la proposition de l'IA avant de décider, ce qui peut l'influencer : cet accord est sans doute surestimé et ne remplace pas une évaluation en aveugle.</p>
         </>
       )}
-      <Learning fail={fail} />
-      <h3 className="sec">Résultats des modèles sur le jeu de test</h3>
-      {Object.keys(info).length === 0 ? <p className="empty-state">Aucun modèle chargé.</p> : <div className="dash even">{Object.entries(info).map(([t, m]) => <TestCard key={t} task={t} m={m} />)}</div>}
+      {test && (
+        <>
+          <h3 className="sec">Avant son utilisation</h3>
+          <p className="muted">{tr("L'IA a été testée sur {n} images qu'elle n'avait jamais vues.", { n: test.tp + test.fn + test.tn + test.fp })}</p>
+          <Answers c={test} matrix={info.multiclass?.confusion} />
+          {stages.length > 0 && (
+            <div className="card">
+              <h4>Malades repérés selon la gravité</h4>
+              <ul className="stages">{stages.map(([k, v]) => {
+                const seen = Math.round(v.detected * v.n);
+                return <li key={k}><span>{GRADES[parseInt(k, 10)]?.name || k}</span><div className="bar" aria-hidden="true"><i style={{ width: `${v.detected * 100}%`, background: OK }} /></div><b translate="no" dir="ltr">{seen} / {v.n}</b></li>;
+              })}</ul>
+            </div>
+          )}
+          <p className="notice">Ces résultats sont sans doute trop bons : les images venaient d'une seule base (APTOS 2019). Avec un autre appareil photo, l'IA peut se tromper davantage. Elle n'a pas été validée en clinique.</p>
+        </>
+      )}
       <div className="card">
-        <h3>Limites connues</h3>
+        <h3>Ce que l'IA ne fait pas</h3>
         <ul>
-          <li>Entraînement sur un seul jeu de données (APTOS 2019) : aucune validation clinique ni sur d'autres appareils.</li>
-          <li>Dans ce jeu, malades et sujets sains n'ont pas été photographiés avec les mêmes appareils : ces scores sont probablement optimistes.</li>
-          <li>Les stades légers sont les plus difficiles à détecter.</li>
-          <li>Les images floues, sombres ou très compressées dégradent les résultats.</li>
           <li>L'œdème maculaire n'est pas diagnostiqué : une règle expérimentale signale seulement des taches claires près de la macula. Les autres maladies de l'œil ne sont pas recherchées.</li>
           <li>L'incertitude, la priorité, les alertes et la mesure des lésions suivent des règles du projet, sans validation clinique.</li>
         </ul>
       </div>
+      <details className="tech">
+        <summary>Détails techniques (pour l'équipe du projet)</summary>
+        {d.reviewed > 0 && (
+          <>
+            <div className="rates">
+              <Rate label="Sensibilité" x={d.sensitivity} help="Part des malades repérés par l'IA." />
+              <Rate label="Spécificité" x={d.specificity} help="Part des personnes saines bien classées." />
+              <Rate label="Degré identique" x={d.grade_exact} help={`À un degré près : ${d.grade_within_1 ? pct(d.grade_within_1.value, 0) : "–"}.`} />
+              <Rate label="Résultats corrigés" x={d.corrected} help={`${d.discordant} examen(s) avec des modèles discordants.`} />
+            </div>
+            <h3 className="sec">Degré : IA et médecin</h3>
+            <Matrix m={d.matrix} />
+            <p className="muted small">Le médecin voit la proposition de l'IA avant de décider, ce qui peut l'influencer : cet accord est sans doute surestimé et ne remplace pas une évaluation en aveugle.</p>
+            <a className="secondary auto btn" href="/api/monitoring/export.csv" download>Exporter (CSV sans identité)</a>
+          </>
+        )}
+        <h3 className="sec">Résultats des modèles sur le jeu de test</h3>
+        {Object.keys(info).length === 0 ? <p className="empty-state">Aucun modèle chargé.</p> : <div className="dash even">{Object.entries(info).map(([t, m]) => <TestCard key={t} task={t} m={m} />)}</div>}
+        <p className="muted small">Dans ce jeu, malades et sujets sains n'ont pas été photographiés avec les mêmes appareils : ces scores sont probablement optimistes.</p>
+        <Learning fail={fail} />
+      </details>
     </>
   );
 }

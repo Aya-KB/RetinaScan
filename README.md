@@ -115,7 +115,7 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Archives** : un dossier ou un examen n'est jamais supprimé, il est archivé avec ses images et peut être restauré par le médecin.
 - **Prudence** : décision vérifiée sous 8 orientations, score proche du seuil, image floue ou qui n'est pas un fond d'oeil.
 - **Suivi des contrôles** : date proposée selon le degré validé (ICO 2017), patients en retard, rappel dans l'espace patient.
-- **Performance de l'IA** : sensibilité, spécificité et degré comparés aux décisions des médecins, export CSV sans identité.
+- **Performance de l'IA** : réponses de l'IA comparées aux décisions des médecins, en phrases simples (repérés, manqués, fausses alertes) ; sensibilité, spécificité, intervalles et export CSV dans un volet technique.
 - **Aide à la relecture** : examens classés par priorité avec les raisons, niveau d'incertitude, taches claires et sombres contournées et mesurées,
   doute sur la macula, comparaison avec l'examen précédent.
 - **Données cliniques** : HbA1c, glycémie, tension et durée du diabète dans le temps, réunies avec le degré de l'image.
