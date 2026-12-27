@@ -2,7 +2,8 @@
 // mode : "patient" ou "doctor". Il n'existe qu'une fois connecté.
 import { useEffect, useState } from "react";
 import { api } from "./shared.js";
-import { ask, dir, htmlLang, tr } from "./lang.js";
+import { ask, dir, htmlLang, locale, tr } from "./lang.js";
+import { Avatar } from "./Account.jsx";
 import Talk from "./Talk.jsx";
 import { Icon, Loading, Logo } from "./ui.jsx";
 import { canSpeak, hush } from "./voice.js";
@@ -16,6 +17,9 @@ async function loadData(mode) {
   const [record, timeline, measures] = await Promise.all(["record", "timeline", "measures"].map((k) => api(`/portal/${k}`)));
   return { name: record.patient.name || record.patient.code, record, measures, exams: timeline.map((e) => { const r = record.exams.find((x) => x.id === e.id); return r ? { ...e, ...r } : { ...e, status: "pending" }; }) };
 }
+
+// Heure si la conversation est du jour, date sinon
+const when = (iso) => { const d = new Date(iso), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString(locale(), { day: "2-digit", month: "2-digit" }); };
 
 function ChatRow({ c, on, onOpen, onChange, onDelete }) {
   const [edit, setEdit] = useState(null);
@@ -37,7 +41,7 @@ function ChatRow({ c, on, onOpen, onChange, onDelete }) {
   };
   return (
     <li className={on ? "on" : ""}>
-      <button className="name" dir="auto" translate="no" title={name} aria-current={on ? "true" : undefined} onClick={onOpen}>{name}</button>
+      <button className="name" dir="auto" translate="no" title={name} aria-current={on ? "true" : undefined} onClick={onOpen}><Icon name={c.pinned ? "pin" : "chat"} /><span>{name}</span><time>{when(c.updated_at)}</time></button>
       <button className="mini" title="Options" aria-label="Options" aria-haspopup="menu" aria-expanded={!!menu} onClick={toggle}><Icon name="more" /></button>
       {menu && (
         <div className="popmenu" role="menu" style={menu}>
@@ -77,7 +81,7 @@ function About({ mode, onBack }) {
   );
 }
 
-export default function Assistant({ mode, onLogout, onSent, onOpen }) {      // onOpen : ouvre un dossier ou un examen (médecin)
+export default function Assistant({ mode, onLogout, onSent, onOpen, onAccount }) {      // onOpen : ouvre un dossier ou un examen (médecin)
   const [open, setOpen] = useState(false);
   const [used, setUsed] = useState(false);                     // la fenêtre garde son contenu une fois ouverte
   const [chats, setChats] = useState([]);
@@ -95,8 +99,9 @@ export default function Assistant({ mode, onLogout, onSent, onOpen }) {      // 
   const close = () => { hush(); setOpen(false); if (small()) setSide(false); };
   useEffect(() => {
     if (!open) return;
+    setAuto(localStorage.getItem("lecture") === "1"); setFull(localStorage.getItem("assistant-grand") === "1");      // réglages de « Mon compte »
     setUsed(true); refresh(); loadChats();
-    const t = mode === "patient" && setInterval(refresh, 20000), esc = (e) => { if (e.key === "Escape") close(); };
+    const t = mode === "patient" && setInterval(refresh, 20000), esc = (e) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) close(); };
     window.addEventListener("keydown", esc);
     return () => { clearInterval(t); window.removeEventListener("keydown", esc); };
   }, [open]);
@@ -125,8 +130,8 @@ export default function Assistant({ mode, onLogout, onSent, onOpen }) {      // 
                 {!shown.length && <p>{chats.length ? "Aucune conversation trouvée." : "Vos conversations apparaîtront ici."}</p>}
               </div>
               <div className="side-foot">
-                {canSpeak && <label className="check"><input type="checkbox" checked={autoRead} onChange={(e) => { setAuto(e.target.checked); localStorage.setItem("lecture", e.target.checked ? "1" : "0"); }} />Lire les réponses à voix haute</label>}
                 <button className={about ? "on" : ""} onClick={() => { setAbout(!about); if (small()) setSide(false); }}><Icon name="info" />À propos</button>
+                {data && <button onClick={() => onAccount("settings")} title="Paramètres"><Avatar name={data.name} /><span translate="no">{data.name}</span><Icon name="settings" /></button>}
               </div>
             </aside>
           )}
@@ -134,6 +139,7 @@ export default function Assistant({ mode, onLogout, onSent, onOpen }) {      // 
             <div className="chat-top">
               {!side && <button className="ghost" onClick={() => setSide(true)} title="Afficher l'historique" aria-label="Afficher l'historique"><Icon name="side" /></button>}
               <b dir="auto" translate={current?.title ? "no" : undefined}>{about ? "À propos" : current?.title || (cur.id ? "Image envoyée" : "Nouvelle conversation")}</b>
+              {canSpeak && <button className={`ghost ${autoRead ? "on" : ""}`} aria-pressed={autoRead} onClick={() => { hush(); setAuto(!autoRead); localStorage.setItem("lecture", autoRead ? "0" : "1"); }} title="Lire les réponses à voix haute" aria-label="Lire les réponses à voix haute"><Icon name="sound" /></button>}
               <button className="ghost grow" onClick={grow} title={full ? "Réduire" : "Agrandir"} aria-label={full ? "Réduire" : "Agrandir"}><Icon name={full ? "shrink" : "grow"} /></button>
               <button className="ghost" onClick={close} title="Fermer l'assistant" aria-label="Fermer l'assistant"><Icon name="close" /></button>
             </div>
@@ -146,7 +152,7 @@ export default function Assistant({ mode, onLogout, onSent, onOpen }) {      // 
           </div>
         </div>
       )}
-      <button className="chat-fab" onClick={() => (open ? close() : setOpen(true))} aria-expanded={open}><Icon name={open ? "close" : "chat"} />{open ? "Fermer" : "Assistant"}</button>
+      <button className="chat-fab" onClick={() => (open ? close() : setOpen(true))} aria-expanded={open}>{open ? <Icon name="close" /> : <Logo />}{open ? "Fermer" : "Assistant"}</button>
     </div>
   );
 }

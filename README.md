@@ -127,6 +127,7 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
   Patient : résultat, Grad-CAM, comparaison, évolution, résumé et rapport PDF, seulement après la validation. Médecin : recherche dans les dossiers, sources cliniques, documents PDF, analyse d'une image.
   Les questions sont reconnues par des mots-clés, et les passages retrouvés affichent leur source. Avec un modèle Ollama local, réglé par l'admin, il les reformule.
 - **Apprentissage des corrections** : export sans identité, puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
+- **Mon compte** (trois espaces) : menu en haut à droite avec profil, paramètres (langue, mode sombre, assistant), changement de mot de passe et déconnexion.
 - **Langues** : français, anglais ou arabe dans les trois espaces (patient, médecin, admin) ; darija dans l'espace patient (ailleurs, l'arabe la remplace).
 - **Voix** : question dictée (le navigateur envoie alors la voix à son service, après accord) et réponse lue par une voix installée sur l'appareil.
 - **Mode clair ou sombre** dans les trois espaces.

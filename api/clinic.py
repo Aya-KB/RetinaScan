@@ -131,7 +131,7 @@ def _hash(password, salt):
 
 
 def _public(row):
-    return dict(id=row["id"], name=row["name"], is_admin=bool(row["is_admin"]), must_change=bool(row["must_change"]))
+    return dict(id=row["id"], name=row["name"], is_admin=bool(row["is_admin"]), must_change=bool(row["must_change"]), created_at=row["created_at"])
 
 
 Space = Literal["doctor", "admin"]      # un compte appartient à UN seul espace : médecin (is_admin = 0) ou admin (is_admin = 1)

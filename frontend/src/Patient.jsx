@@ -205,13 +205,13 @@ function MyMeasures({ onLogout }) {
 
 const TABS = [["record", "Mes résultats"], ["evolution", "Mon évolution"], ["measures", "Mes mesures"], ["notes", "Notifications"]];
 
-export default function PatientSpace() {
+export default function PatientSpace({ onUser, onAccount }) {
   const [status, setStatus] = useState(null);
   const [err, setErr] = useState(null);
   const [tab, setTab] = useState("record");
   const [sent, setSent] = useState(0);           // image envoyée depuis l'assistant : les résultats sont relus
   const [notes, setNotes] = useState(null);      // notifications et rappel de contrôle
-  const load = () => api("/portal/status").then(setStatus).catch(() => setErr("L'espace patient ne répond pas. Relancez l'API."));
+  const load = () => api("/portal/status").then((s) => { setStatus(s); onUser(s.user && !s.user.must_change ? { ...s.user, id: s.user.username } : null); }).catch(() => setErr("L'espace patient ne répond pas. Relancez l'API."));
   useEffect(() => { load(); }, []);
   const name = status?.user && !status.user.must_change ? status.user.username : null;
   const loadNotes = () => api("/portal/notifications").then(setNotes).catch((e) => { if (e.status === 401) { setNotes(null); load(); } });
@@ -233,14 +233,13 @@ export default function PatientSpace() {
         <div className="tabs-l">
           {TABS.map(([k, label]) => <button key={k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}><span>{label}</span>{k === "notes" && notes?.unread > 0 && <i>{notes.unread}</i>}</button>)}
         </div>
-        <span>{status.user.username} <button className="link" onClick={logout}>Se déconnecter</button></span>
       </div>
       <div className="p-remind screen-only"><Reminder r={notes?.reminder} /></div>
       {tab === "evolution" && <div className="screen-only"><PatientEvolution onLogout={logout} /></div>}
       {tab === "measures" && <div className="screen-only"><MyMeasures onLogout={logout} /></div>}
       {tab === "notes" && notes && <div className="screen-only"><Notifications data={notes} onRead={loadNotes} go={setTab} /></div>}
       {tab === "record" && <div className="screen-only"><Record key={sent} onLogout={logout} /></div>}
-      <Assistant key={name} mode="patient" onLogout={logout} onSent={() => setSent((n) => n + 1)} />
+      <Assistant key={name} mode="patient" onLogout={logout} onAccount={onAccount} onSent={() => setSent((n) => n + 1)} />
     </>
   );
 }

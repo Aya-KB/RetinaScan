@@ -4,14 +4,15 @@ import DoctorSpace from "./Doctor.jsx";
 import PatientSpace from "./Patient.jsx";
 import AdminSpace from "./Admin.jsx";
 import Assistant from "./Assistant.jsx";
+import AccountDialog, { AccountMenu } from "./Account.jsx";
 import { Icon, Logo } from "./ui.jsx";
-import { reducedMotion } from "./shared.js";
+import { api, reducedMotion } from "./shared.js";
 import { LANGS, dir, htmlLang, setLang } from "./lang.js";
 
 export default function App() {
   const [page, setPage] = useState("patient");
   const [visited, setVisited] = useState({});      // un espace n'est chargé qu'à sa première ouverture
-  const [users, setUsers] = useState({});          // médecin connecté : l'assistant en dépend
+  const [users, setUsers] = useState({});          // personne connectée dans chaque espace
   const [target, setTarget] = useState(null);      // dossier ou examen à ouvrir depuis l'assistant
   const [lang, setChoice] = useState(() => localStorage.getItem("langue") || "fr");      // la même pour les trois espaces
   setLang(lang);                                   // avant l'affichage des écrans ci-dessous
@@ -19,7 +20,12 @@ export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "light");
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("theme", theme); }, [theme]);
   const changeLang = (l) => { localStorage.setItem("langue", l); setChoice(l); };
-  const doctorUser = (id) => setUsers((u) => (u.doctor === id ? u : { ...u, doctor: id }));
+  const [rounds, setRounds] = useState({});        // change à chaque déconnexion : l'espace est rechargé
+  const [account, setAccount] = useState(null);    // onglet ouvert dans la fenêtre « Mon compte »
+  const onUser = (space) => (user) => { setUsers((u) => ({ ...u, [space]: user })); if (!user) setAccount(null); };
+  const end = (space) => { onUser(space)(null); setRounds((r) => ({ ...r, [space]: (r[space] || 0) + 1 })); };
+  const logout = async (space) => { await api(space === "patient" ? "/portal/logout" : `/auth/logout?space=${space}`, { method: "POST" }).catch(() => {}); end(space); };
+  const me = users[page];
   const rtl = dir(), code = htmlLang();
   // Changement d'espace : la nouvelle page s'ouvre comme une pupille, depuis le bouton (si le navigateur le permet)
   const go = (p, e) => {
@@ -43,11 +49,13 @@ export default function App() {
             <button key={k} className={page === k ? "active" : ""} aria-pressed={page === k} onClick={(e) => go(k, e)}><span>Espace </span><span>{label}</span></button>
           ))}
         </div>
+        {me && <AccountMenu key={page + me.id} space={page} user={me} onOpen={setAccount} onLogout={() => logout(page)} />}
       </nav>
-      <div className="space" lang={code} dir={rtl} style={{ display: page === "patient" ? "block" : "none" }}><PatientSpace /></div>
-      {visited.doctor && <div className="space screen-only" lang={code} dir={rtl} style={{ display: page === "doctor" ? "block" : "none" }}><DoctorSpace key={users.lost} active={page === "doctor"} onUser={doctorUser} target={target} /></div>}
-      {visited.admin && <div className="space screen-only" lang={code} dir={rtl} style={{ display: page === "admin" ? "block" : "none" }}><AdminSpace active={page === "admin"} /></div>}
-      {page === "doctor" && users.doctor && <Assistant key={users.doctor} mode="doctor" onLogout={() => setUsers((u) => ({ ...u, doctor: null, lost: Date.now() }))} onOpen={setTarget} />}
+      {me && account && <AccountDialog space={page} user={me} tab={account} onTab={setAccount} onClose={() => setAccount(null)} onLogout={() => logout(page)} lang={lang} onLang={changeLang} theme={theme} onTheme={setTheme} />}
+      <div className="space" lang={code} dir={rtl} style={{ display: page === "patient" ? "block" : "none" }}><PatientSpace key={rounds.patient} onUser={onUser("patient")} onAccount={setAccount} /></div>
+      {visited.doctor && <div className="space screen-only" lang={code} dir={rtl} style={{ display: page === "doctor" ? "block" : "none" }}><DoctorSpace key={rounds.doctor} active={page === "doctor"} onUser={onUser("doctor")} target={target} /></div>}
+      {visited.admin && <div className="space screen-only" lang={code} dir={rtl} style={{ display: page === "admin" ? "block" : "none" }}><AdminSpace key={rounds.admin} active={page === "admin"} onUser={onUser("admin")} /></div>}
+      {page === "doctor" && users.doctor && <Assistant key={users.doctor.id} mode="doctor" onLogout={() => end("doctor")} onAccount={setAccount} onOpen={setTarget} />}
     </>
   );
 }

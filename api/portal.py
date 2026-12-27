@@ -163,7 +163,9 @@ def status(request: Request):
         a = current_patient(request)
     except HTTPException:
         return dict(user=None, register=settings()["allow_register"])
-    return dict(user=dict(username=a["username"], must_change=bool(a["must_change"])))
+    with db() as c:
+        name = c.execute("SELECT name FROM live_patients WHERE id = ?", (a["patient_id"],)).fetchone()["name"]
+    return dict(user=dict(username=a["username"], name=name or a["username"], created_at=a["created_at"], must_change=bool(a["must_change"])))
 
 
 @router.post("/portal/password")

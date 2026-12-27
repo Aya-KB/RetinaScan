@@ -1,6 +1,21 @@
 // Textes des espaces médecin et admin : "français": ["anglais", "arabe"]. {a}, {b}… remplacent une partie variable (nom, date, nombre) :
 // lang.js reconnaît la phrase complète, y compris quand elle est composée par le serveur. À faire relire, comme translations.js.
 export const PRO = {
+  // mon compte
+  "Mon compte": ["My account", "حسابي"],
+  "Sécurité": ["Security", "الأمان"],
+  "Rôle": ["Role", "الدور"],
+  "Numéro de dossier": ["Record number", "رقم الملف"],
+  "Examens validés": ["Validated examinations", "الفحوص المصادق عليها"],
+  "Compte créé le": ["Account created on", "تاريخ إنشاء الحساب"],
+  "Une information est fausse ? Demandez à votre médecin de la corriger.": ["Is something wrong? Ask your doctor to correct it.", "هل توجد معلومة خاطئة؟ اطلب من طبيبك تصحيحها."],
+  "Votre nom sert aussi à vous connecter.": ["Your name is also used to log in.", "يُستعمل اسمك أيضا لتسجيل الدخول."],
+  "Apparence": ["Appearance", "المظهر"],
+  "Chaque nouvelle réponse est lue automatiquement.": ["Each new answer is read automatically.", "تُقرأ كل إجابة جديدة تلقائيا."],
+  "Ouvrir en grand écran": ["Open in full screen", "الفتح بملء الشاشة"],
+  "L'assistant occupe toute la fenêtre.": ["The assistant fills the whole window.", "يملأ المساعد النافذة كلها."],
+  "Ces choix sont gardés dans ce navigateur.": ["These choices are kept in this browser.", "تُحفظ هذه الاختيارات في هذا المتصفح."],
+  "Votre mot de passe est changé. Vos autres appareils sont déconnectés.": ["Your password is changed. Your other devices are logged out.", "تم تغيير كلمة المرور. تم تسجيل الخروج من أجهزتك الأخرى."],
   // performance de l'IA, en phrases simples
   "Peut-on se fier à l'IA ? Où se trompe-t-elle ?": ["Can you rely on the AI? Where does it make mistakes?", "هل يمكن الاعتماد على الذكاء الاصطناعي؟ وأين يخطئ؟"],
   "Comment utiliser sa réponse": ["How to use its answer", "كيف تستعمل إجابته"],

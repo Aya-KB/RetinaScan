@@ -4,13 +4,15 @@ import { api } from "./shared.js";
 import { ask, getLang, tr } from "./lang.js";
 import { AddImage } from "./PatientEvolution.jsx";
 import Reply from "./Replies.jsx";
+import Retina from "./Retina.jsx";
 import { FilePick, Icon, Loading, Logo } from "./ui.jsx";
 import { canListen, canSpeak, hush, listen, speak } from "./voice.js";
 
 const QUICK = {
-  patient: ["Explique-moi mon résultat", "Compare mon dernier examen avec le précédent", "Est-ce que ma situation s'est aggravée ?", "Résume mon dossier médical", "Quels examens dois-je effectuer ?"],
-  doctor: ["Quels patients ont une aggravation et aucun rendez-vous ?", "Patients avec HbA1c supérieure à 8", "Intervalles de contrôle selon le degré", "Prévalence selon l'HbA1c", "Quelles sont les limites du modèle ?"],
+  patient: ["Explique-moi mon résultat", "Compare mon dernier examen avec le précédent", "Est-ce que ma situation s'est aggravée ?", "Résume mon dossier médical", "Quels examens dois-je effectuer ?", "Comment protéger mes yeux ?"],
+  doctor: ["Quels patients ont une aggravation et aucun rendez-vous ?", "Patients avec HbA1c supérieure à 8", "Intervalles de contrôle selon le degré", "Prévalence selon l'HbA1c", "Quelles sont les limites du modèle ?", "Degré 3 ou plus en attente de validation"],
 };
+const PICTO = { patient: ["exams", "compare", "monitoring", "reports", "followups", "shield"], doctor: ["alerts", "patients", "followups", "library", "info", "exams"] };      // même ordre que QUICK
 const P = QUICK.patient, AFTER = {      // questions proposées au patient après une réponse
   result: [P[1], P[4], "Comment protéger mes yeux ?"], compare: ["Montre mon évolution", P[0]], evolution: [P[1], P[4]], summary: [P[0], "Montre mon évolution"],
   next: ["Comment protéger mes yeux ?", P[0]], sent: ["Quels sont les stades de la maladie ?", P[4]],
@@ -132,11 +134,13 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
   if (!msgs) return err ? <p className="error">{err}</p> : <Loading />;
   const last = msgs[msgs.length - 1], empty = !msgs.length, picture = (id) => (doctor ? `/api/exams/${id}/image/original` : `/api/portal/timeline/${id}/image`);
   const chips = empty ? QUICK[mode] : !busy && last && !last.me && mode === "patient" ? AFTER[last.kind] || P.slice(0, 3) : [];
-  const suggestions = file === undefined && chips.length > 0 && <div className="chips-q">{chips.map((s) => <button key={s} onClick={() => send(tr(s))}>{s}</button>)}</div>;
+  const suggestions = file === undefined && chips.length > 0 && (
+    <div className={empty ? "ideas" : "chips-q"}>{chips.map((s, i) => <button key={s} onClick={() => send(tr(s))}>{empty && <Icon name={PICTO[mode][i]} />}<span>{s}</span></button>)}</div>
+  );
   return (
     <div className={`talk ${empty ? "empty" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }} onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files[0]); }}>
       <div className="talk-log" ref={log} aria-live="polite">
-        {empty && <div className="talk-hello"><Logo /><h2>{data.name ? tr("Bonjour {n}", { n: data.name }) : "Bonjour"}</h2><p>{INTRO[mode]}</p></div>}
+        {empty && <div className="talk-hello"><div><h2>{data.name ? tr("Bonjour {n}", { n: data.name }) : "Bonjour"}</h2><p>{INTRO[mode]}</p></div><div className="eye"><Retina /></div></div>}
         {msgs.map((m) => m.me ? (
           <div key={m.id} className="turn me">
             {m.kind === "image" && <img src={picture(m.data.exam)} alt={tr("Image envoyée")} />}

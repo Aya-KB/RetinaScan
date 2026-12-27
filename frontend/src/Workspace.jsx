@@ -351,7 +351,6 @@ export default function Workspace({ user, target, onLogout }) {
             </button>
           ))}
         </nav>
-        <div className="who"><span><b>{user.name}</b>Médecin connecté</span><button onClick={() => onLogout(false)} title="Se déconnecter" aria-label="Se déconnecter"><Icon name="logout" /></button></div>
       </aside>
       <section className="pmain" key={section}>
         {err && <p className="error" role="alert">{err}</p>}

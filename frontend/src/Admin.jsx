@@ -348,7 +348,7 @@ function System({ fail, onRestored }) {
   );
 }
 
-function AdminWorkspace({ user, onLogout }) {
+function AdminWorkspace({ onLogout }) {
   const [section, setSection] = useState("overview");
   const [err, setErr] = useState(null);
   const fail = (e) => (e.status === 401 || e.status === 403 ? onLogout(true) : setErr(e.message));
@@ -362,7 +362,6 @@ function AdminWorkspace({ user, onLogout }) {
         <nav className="sidenav" aria-label="Espace admin" style={{ "--i": SECTIONS.findIndex(([k]) => k === section) }}>
           {SECTIONS.map(([k, label, icon]) => <button key={k} className={section === k ? "on" : ""} aria-current={section === k ? "page" : undefined} onClick={() => go(k)}><Icon name={icon} /><span>{label}</span>{k === "alerts" && count > 0 && <i className="hot">{count}</i>}</button>)}
         </nav>
-        <div className="who"><span><b>{user.name}</b>Administrateur</span><button onClick={() => onLogout(false)} title="Se déconnecter" aria-label="Se déconnecter"><Icon name="logout" /></button></div>
       </aside>
       <section className="pmain" key={section}>
         {err && <p className="error" role="alert">{err}</p>}
@@ -372,10 +371,10 @@ function AdminWorkspace({ user, onLogout }) {
   );
 }
 
-export default function AdminSpace({ active }) {
+export default function AdminSpace({ active, onUser }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
-  const load = () => api("/auth/status?space=admin").then((s) => { setStatus(s); setError(null); }).catch(() => setError("L'API ne répond pas. Relancez l'application."));
+  const load = () => api("/auth/status?space=admin").then((s) => { setStatus(s); onUser(s.user && !s.user.must_change ? s.user : null); setError(null); }).catch(() => setError("L'API ne répond pas. Relancez l'application."));
   useEffect(() => { if (active) load(); }, [active]);
   const logout = async (expired) => { if (!expired) await api("/auth/logout?space=admin", { method: "POST" }).catch(() => {}); load(); };
   if (error) return <p className="error doc-msg">{error}</p>;
@@ -383,5 +382,5 @@ export default function AdminSpace({ active }) {
   const u = status.user;
   if (!u) return <AuthForm status={status} onDone={load} admin />;
   if (u.must_change) return <div className="gate"><div className="mini-form"><DoctorPassword space="admin" forced onDone={load} onCancel={() => logout(false)} /></div></div>;
-  return <AdminWorkspace key={u.id} user={u} onLogout={logout} />;
+  return <AdminWorkspace key={u.id} onLogout={logout} />;
 }
