@@ -5,7 +5,7 @@ import { buildReport, downloadReport } from "./report.js";
 import Measures from "./Measures.jsx";
 import Notifications, { Reminder } from "./Notifications.jsx";
 import { tr } from "./lang.js";
-import PatientAssistant from "./PatientAssistant.jsx";
+import Assistant from "./Assistant.jsx";
 import PatientEvolution, { AddImage } from "./PatientEvolution.jsx";
 import { Loading } from "./ui.jsx";
 import Retina, { RetinaStages } from "./Retina.jsx";
@@ -205,13 +205,13 @@ function MyMeasures({ onLogout }) {
 
 const TABS = [["record", "Mes résultats"], ["evolution", "Mon évolution"], ["measures", "Mes mesures"], ["notes", "Notifications"]];
 
-export default function PatientSpace({ onUser }) {
+export default function PatientSpace() {
   const [status, setStatus] = useState(null);
   const [err, setErr] = useState(null);
   const [tab, setTab] = useState("record");
   const [sent, setSent] = useState(0);           // image envoyée depuis l'assistant : les résultats sont relus
   const [notes, setNotes] = useState(null);      // notifications et rappel de contrôle
-  const load = () => api("/portal/status").then((s) => { setStatus(s); onUser?.(s.user?.username ?? null); }).catch(() => setErr("L'espace patient ne répond pas. Relancez l'API."));
+  const load = () => api("/portal/status").then(setStatus).catch(() => setErr("L'espace patient ne répond pas. Relancez l'API."));
   useEffect(() => { load(); }, []);
   const name = status?.user && !status.user.must_change ? status.user.username : null;
   const loadNotes = () => api("/portal/notifications").then(setNotes).catch((e) => { if (e.status === 401) { setNotes(null); load(); } });
@@ -240,7 +240,7 @@ export default function PatientSpace({ onUser }) {
       {tab === "measures" && <div className="screen-only"><MyMeasures onLogout={logout} /></div>}
       {tab === "notes" && notes && <div className="screen-only"><Notifications data={notes} onRead={loadNotes} go={setTab} /></div>}
       {tab === "record" && <div className="screen-only"><Record key={sent} onLogout={logout} /></div>}
-      <PatientAssistant key={name} onLogout={logout} onSent={() => setSent((n) => n + 1)} />
+      <Assistant key={name} mode="patient" onLogout={logout} onSent={() => setSent((n) => n + 1)} />
     </>
   );
 }

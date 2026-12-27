@@ -77,3 +77,36 @@ def test_conversations_are_private_and_can_be_renamed_and_deleted(client):
     assert p.patch(f"/api/portal/chats/{cid}", json=dict(title="   ")).status_code == 422
     assert p.delete(f"/api/portal/chats/{cid}").status_code == 200 and p.get("/api/portal/chats").json() == []
     assert p.post("/api/portal/chats", json=dict(text=" ")).status_code == 422
+
+
+def test_pinned_conversations_come_first(client):
+    p = account(client, "ChatQuatre")
+    first, second = say(p, "Comment protéger mes yeux ?")["chat"]["id"], say(p, "Quels sont les stades de la maladie ?")["chat"]["id"]
+    assert [x["id"] for x in p.get("/api/portal/chats").json()] == [second, first]
+    r = p.patch(f"/api/portal/chats/{first}", json=dict(pinned=True)).json()
+    assert r["pinned"] and r["title"] == "Comment protéger mes yeux ?"
+    assert [x["id"] for x in p.get("/api/portal/chats").json()] == [first, second]
+
+
+def test_doctor_conversations(client):
+    def ask(text="", **more):
+        r = client.post("/api/chats", json=dict(text=text, **more))
+        assert r.status_code == 200, r.text
+        return r.json()
+    pid = client.post("/api/patients", json=dict(code="CHAT-MED", diabetes="Type 2")).json()["id"]
+    r = ask("patients de type 2")
+    cid, found = r["chat"]["id"], r["messages"][1]
+    assert found["kind"] == "records" and pid in [x["patient_id"] for x in found["data"]["rows"]]
+    client.post(f"/api/patients/{pid}/archive")
+    again = client.get(f"/api/chats/{cid}").json()["messages"][1]["data"]
+    assert pid not in [x["patient_id"] for x in again["rows"]]      # la liste suit les dossiers
+    assert ask("Intervalles de contrôle selon le degré", chat=cid)["messages"][1]["data"]["parts"][0]["sources"]
+    docs = client.post("/api/library", files=dict(file=("protocole.txt", ("Le protocole local du service prévoit une angiographie. " * 5).encode(), "text/plain"))).json()
+    did = next(d["id"] for d in docs if d["title"] == "protocole")
+    m = ask(doc=did)
+    assert m["chat"]["title"] == "protocole" and m["messages"][0]["kind"] == "file" and m["messages"][1]["data"]["parts"] >= 1
+    assert client.post("/api/chats", json=dict(exam=99999)).status_code == 404 and client.post("/api/chats", json=dict(text=" ")).status_code == 422
+    p = account(client, "ChatCinq")
+    assert p.get("/api/chats").status_code == 401 and p.get(f"/api/chats/{cid}").status_code == 401      # un patient ne lit pas le médecin
+    assert client.patch(f"/api/chats/{cid}", json=dict(pinned=True, title="Type 2")).json()["title"] == "Type 2"
+    assert client.delete(f"/api/chats/{cid}").status_code == 200 and client.get(f"/api/chats/{cid}").status_code == 404

@@ -379,7 +379,7 @@ function AiResult({ ai, s, status }) {
   );
 }
 
-export function ExamDetail({ id, onChanged, onContext, onUnauthorized }) {
+export function ExamDetail({ id, onChanged, onUnauthorized }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
   const [kind, setKind] = useState("original");
@@ -388,13 +388,6 @@ export function ExamDetail({ id, onChanged, onContext, onUnauthorized }) {
   const [note, setNote] = useState("");
   const load = () => api(`/exams/${id}`).then((d) => { setData(d); setErr(null); }).catch((e) => (e.status === 401 ? onUnauthorized() : setErr(e.message)));
   useEffect(() => { setData(null); setKind("original"); load(); }, [id]);
-  useEffect(() => {
-    if (!onContext) return;
-    if (!data) return onContext(null);
-    const s = summarize({ probability: data.ai.probability, threshold: data.ai.threshold, stage: data.ai.stage });
-    onContext({ detected: s.detected, idx: s.idx, discordant: s.discordant, conf: s.conf, score: data.ai.probability,
-      reviewed: data.status === "validated" ? "validé" : data.status === "corrected" ? "corrigé" : null });
-  }, [data]);
   if (err) return <p className="error">{err}</p>;
   if (!data) return <Loading text="Chargement de l'examen…" />;
   const ai = data.ai;
@@ -467,7 +460,7 @@ export function ExamDetail({ id, onChanged, onContext, onUnauthorized }) {
   );
 }
 
-export default function DoctorSpace({ onContext, onUser, target, active }) {      // target : dossier demandé depuis l'assistant
+export default function DoctorSpace({ onUser, target, active }) {      // target : dossier ou examen demandé depuis l'assistant
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
   const load = () => api("/auth/status?space=doctor").then((s) => { setStatus(s); onUser(s.user && !s.user.must_change ? s.user.id : null); setError(null); })
@@ -478,5 +471,5 @@ export default function DoctorSpace({ onContext, onUser, target, active }) {    
   if (!status) return <Loading />;
   if (!status.user) return <AuthForm status={status} onDone={load} />;
   if (status.user.must_change) return <div className="gate"><div className="mini-form"><DoctorPassword forced onDone={load} onCancel={() => logout(false)} /></div></div>;
-  return <Workspace key={status.user.id} user={status.user} target={target} onLogout={logout} onContext={onContext} />;
+  return <Workspace key={status.user.id} user={status.user} target={target} onLogout={logout} />;
 }

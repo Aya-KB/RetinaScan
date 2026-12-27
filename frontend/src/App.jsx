@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import DoctorSpace from "./Doctor.jsx";
 import PatientSpace from "./Patient.jsx";
 import AdminSpace from "./Admin.jsx";
-import Chatbot from "./Chatbot.jsx";
+import Assistant from "./Assistant.jsx";
 import { Icon, Logo } from "./ui.jsx";
 import { reducedMotion } from "./shared.js";
 import { LANGS, dir, htmlLang, setLang } from "./lang.js";
@@ -11,16 +11,15 @@ import { LANGS, dir, htmlLang, setLang } from "./lang.js";
 export default function App() {
   const [page, setPage] = useState("patient");
   const [visited, setVisited] = useState({});      // un espace n'est chargé qu'à sa première ouverture
-  const [ctxDoctor, setCtxDoctor] = useState(null);
-  const [users, setUsers] = useState({});          // compte ouvert dans chaque espace : l'assistant repart de zéro quand il change
-  const [target, setTarget] = useState(null);      // dossier à ouvrir depuis l'assistant
+  const [users, setUsers] = useState({});          // médecin connecté : l'assistant en dépend
+  const [target, setTarget] = useState(null);      // dossier ou examen à ouvrir depuis l'assistant
   const [lang, setChoice] = useState(() => localStorage.getItem("langue") || "fr");      // la même pour les trois espaces
   setLang(lang);                                   // avant l'affichage des écrans ci-dessous
   useEffect(() => { document.documentElement.lang = htmlLang(); }, [lang]);
   const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "light");
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("theme", theme); }, [theme]);
   const changeLang = (l) => { localStorage.setItem("langue", l); setChoice(l); };
-  const user = (space) => (id) => setUsers((u) => (u[space] === id ? u : { ...u, [space]: id }));
+  const doctorUser = (id) => setUsers((u) => (u.doctor === id ? u : { ...u, doctor: id }));
   const rtl = dir(), code = htmlLang();
   // Changement d'espace : la nouvelle page s'ouvre comme une pupille, depuis le bouton (si le navigateur le permet)
   const go = (p, e) => {
@@ -45,10 +44,10 @@ export default function App() {
           ))}
         </div>
       </nav>
-      <div className="space" lang={code} dir={rtl} style={{ display: page === "patient" ? "block" : "none" }}><PatientSpace onUser={user("patient")} /></div>
-      {visited.doctor && <div className="space screen-only" lang={code} dir={rtl} style={{ display: page === "doctor" ? "block" : "none" }}><DoctorSpace active={page === "doctor"} onContext={setCtxDoctor} onUser={user("doctor")} target={target} /></div>}
+      <div className="space" lang={code} dir={rtl} style={{ display: page === "patient" ? "block" : "none" }}><PatientSpace /></div>
+      {visited.doctor && <div className="space screen-only" lang={code} dir={rtl} style={{ display: page === "doctor" ? "block" : "none" }}><DoctorSpace key={users.lost} active={page === "doctor"} onUser={doctorUser} target={target} /></div>}
       {visited.admin && <div className="space screen-only" lang={code} dir={rtl} style={{ display: page === "admin" ? "block" : "none" }}><AdminSpace active={page === "admin"} /></div>}
-      {page !== "admin" && !(page === "patient" && users.patient) && <Chatbot key={`${page}-${lang}-${users[page]}`} mode={page} ctx={page === "doctor" ? ctxDoctor : null} onOpen={(id) => setTarget({ id })} />}
+      {page === "doctor" && users.doctor && <Assistant key={users.doctor} mode="doctor" onLogout={() => setUsers((u) => ({ ...u, doctor: null, lost: Date.now() }))} onOpen={setTarget} />}
     </>
   );
 }

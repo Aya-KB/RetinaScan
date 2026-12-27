@@ -230,7 +230,7 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
 }
 
 // 4. Examens et validation
-function Validation({ patients, exams, examId, setExamId, patientId, setPatientId, refresh, onContext, expired, fail }) {
+function Validation({ patients, exams, examId, setExamId, patientId, setPatientId, refresh, expired, fail }) {
   const [filter, setFilter] = useState("pending");
   const list = exams.filter((e) => filter === "all" || (filter === "pending" ? e.status === "pending" : e.status !== "pending"));
   if (filter === "pending") list.sort(byPriority);
@@ -257,7 +257,7 @@ function Validation({ patients, exams, examId, setExamId, patientId, setPatientI
       {examId && (
         <>
           <div className="sec-row"><h3 className="sec">{(() => { const e = exams.find((x) => x.id === examId); return e ? who(e) : "Examen sélectionné"; })()}</h3><button className="link" onClick={archive}>Archiver l'examen</button></div>
-          <ExamDetail key={examId} id={examId} onChanged={refresh} onContext={onContext} onUnauthorized={expired} />
+          <ExamDetail key={examId} id={examId} onChanged={refresh} onUnauthorized={expired} />
         </>
       )}
     </>
@@ -322,7 +322,7 @@ function Archives({ fail }) {
   );
 }
 
-export default function Workspace({ user, target, onLogout, onContext }) {
+export default function Workspace({ user, target, onLogout }) {
   const [section, setSection] = useState("dashboard");
   const [patients, setPatients] = useState([]);
   const [exams, setExams] = useState([]);
@@ -337,10 +337,9 @@ export default function Workspace({ user, target, onLogout, onContext }) {
     .then(([p, x, f, a]) => { setPatients(p); setExams(x); setAlerts(a); setOverdue(f.filter((y) => y.state === "overdue").length); setErr(null); }).catch(fail);
   const refresh = () => { setVersion((v) => v + 1); loadLists(); };
   useEffect(refresh, [section]);
-  useEffect(() => { if (onContext && (section !== "exams" || !examId)) onContext(null); }, [section, examId]);
   const openRecord = (id) => { setPatientId(id); setSection("records"); };
-  useEffect(() => { if (target) openRecord(target.id); }, [target]);
   const openExam = (e) => { setExamId(e.id); setPatientId(e.patient_id); setSection("exams"); };
+  useEffect(() => { if (target?.exam) { openExam({ id: target.exam, patient_id: target.id }); refresh(); } else if (target) openRecord(target.id); }, [target]);
   const pending = exams.filter((e) => e.status === "pending").length;
   return (
     <div className="clinic">
@@ -361,7 +360,7 @@ export default function Workspace({ user, target, onLogout, onContext }) {
         {section === "records" && <Records patients={patients} patientId={patientId} setPatientId={setPatientId} version={version} onExam={openExam} refresh={loadLists} fail={fail}
           onNewExam={(id) => { setPatientId(id); setExamId(null); setSection("exams"); }} onArchived={() => { setPatientId(null); setExamId(null); refresh(); }} />}
         {section === "exams" && <Validation patients={patients} exams={exams} examId={examId} setExamId={setExamId} patientId={patientId} setPatientId={setPatientId}
-          refresh={refresh} onContext={onContext} expired={() => onLogout(true)} fail={fail} />}
+          refresh={refresh} expired={() => onLogout(true)} fail={fail} />}
         {section === "alerts" && <Alerts list={alerts} onChange={setAlerts} onExam={openExam} onRecord={openRecord} fail={fail} />}
         {section === "archives" && <Archives fail={fail} />}
         {section === "library" && <Library fail={fail} />}

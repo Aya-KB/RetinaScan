@@ -29,7 +29,7 @@ api/admin.py           espace admin : comptes, journal, réglages, sauvegarde et
 api/insight.py         règles lisibles : incertitude, priorité, macula, évolution, facteurs
 api/smart.py           assistant, recherche, alertes, mesures, notifications, bibliothèque
 api/vault.py           chiffrement des sauvegardes (AES-256-GCM)
-api/chat.py            conversations du patient
+api/chat.py            conversations de l'assistant (patient et médecin)
 api/corpus.py          fiches de l'assistant, avec leurs sources (fr, en, ar)
 src/feedback.py        réentraînement à partir des corrections des médecins
 api/followup.py        prochains contrôles, performance de l'IA face aux médecins
@@ -122,12 +122,12 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Risque de progression** : part des yeux passés au stade proliférant en 5 ans selon le degré, d'après une cohorte publiée (Lee et al., 2017), à lire avec les facteurs cliniques.
 - **Alertes** : aggravation, degré élevé, HbA1c en hausse. Elles s'affichent dans l'application (ni SMS ni courriel).
 - **Recherche en langage naturel** : « patients avec aggravation et sans rendez-vous ». Les critères compris sont toujours affichés.
-- **Un seul assistant, adapté au rôle** : simple pour le patient (son propre résultat seulement), clinique pour le médecin (dossiers et bibliothèque de PDF).
-  Il affiche les passages retrouvés et leur source. Avec un modèle Ollama local, réglé par l'admin, il les reformule.
+- **Un seul assistant pour le patient et le médecin** : un bouton ouvre la même fenêtre dans les deux espaces. Conversations enregistrées, à chercher, épingler, renommer ou supprimer ;
+  import par bouton, glisser-déposer ou coller ; question écrite ou dictée ; réponse à copier ou à écouter ; grand écran ; page « À propos ».
+  Patient : résultat, Grad-CAM, comparaison, évolution, résumé et rapport PDF, seulement après la validation. Médecin : recherche dans les dossiers, sources cliniques, documents PDF, analyse d'une image.
+  Les questions sont reconnues par des mots-clés, et les passages retrouvés affichent leur source. Avec un modèle Ollama local, réglé par l'admin, il les reformule.
 - **Apprentissage des corrections** : export sans identité, puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
 - **Langues** : français, anglais ou arabe dans les trois espaces (patient, médecin, admin) ; darija dans l'espace patient (ailleurs, l'arabe la remplace).
-- **Assistant du patient** : un bouton dans l'espace patient ouvre une fenêtre de discussion. Questions en langage courant, image à envoyer, résultat, Grad-CAM, comparaison, évolution, résumé du dossier et rapport PDF dans la discussion.
-  Les conversations sont enregistrées, renommées ou supprimées. Rien n'est montré avant la validation du médecin. Les questions sont reconnues par des mots-clés, sans modèle de langage.
 - **Voix** : question dictée (le navigateur envoie alors la voix à son service, après accord) et réponse lue par une voix installée sur l'appareil.
 - **Mode clair ou sombre** dans les trois espaces.
 - **Suivi du patient** : rappels, notifications, fichier d'agenda, mesures, évolution, comptes rendus.
