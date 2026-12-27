@@ -29,8 +29,9 @@ h1{font-size:21px;line-height:1.25;margin:20px 0 2px}h2{font-size:15px;margin:19
 ul{margin:4px 0;padding-inline-start:20px}.note{padding:11px 15px;border-radius:10px;background:#f1f2fb;margin-bottom:8px;white-space:pre-line;break-inside:avoid}.urgent{padding:11px 15px;border-radius:10px;background:#fdeeea;color:#6d2013;break-inside:avoid}
 .guide th{width:150px;color:#12143a;font-weight:600}.guide td{font-weight:400}.guide .on{background:#f1f2fb}tr,.keep{break-inside:avoid}h2{break-after:avoid}
 .sign{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:26px;break-inside:avoid}.sign div{min-height:92px;padding:11px 15px;border:1px solid #c9cbdf;border-radius:10px}
-footer{margin-top:24px;padding-top:9px;border-top:1px solid #c9cbdf;font-size:11.5px;color:#5a5e7d}
-@page{size:A4;margin:13mm}@media print{body{padding:0;max-width:none}}@media screen and (max-width:640px){body{padding:14px}.two,.imgs,.sign{grid-template-columns:1fr}.head{flex-wrap:wrap}.head .ref{margin:0;text-align:start}.bars div{grid-template-columns:104px 1fr 48px}}`;
+.page>*>tr>td{padding:0;border:0;font-weight:400}.page>tbody>tr{break-inside:auto}
+/* marge de page nulle : le navigateur n'imprime ni adresse ni date ; l'en-tête et le pied vides du tableau refont la marge sur chaque page */
+@page{size:A4;margin:0}@media print{body{padding:0 13mm;max-width:none}.page>thead td,.page>tfoot td{height:13mm}}@media screen and (max-width:640px){body{padding:14px}.two,.imgs,.sign{grid-template-columns:1fr}.head{flex-wrap:wrap}.head .ref{margin:0;text-align:start}.bars div{grid-template-columns:104px 1fr 48px}}`;
 
 // Compte rendu détaillé, commun au patient et au médecin. Celui du patient suit sa langue et ne contient pas les mesures expérimentales (taches, macula).
 // e : examen, avec patient, clinic, reviews, comments, followup ; history (patient) : ses examens, pour trouver le précédent.
@@ -56,7 +57,7 @@ export async function buildReport(e, forPatient = false) {
   const meaning = vague ? "L'analyse n'a pas donné de degré fiable pour cette image." : g == null ? "Le degré n'a pas été précisé." : g === 0 ? "Aucun signe de la maladie n'a été détecté sur cette image." : MEANING[g];
   const advice = vague ? "Faites vérifier cette image par un médecin." : g == null ? "Demandez à votre médecin d'expliquer ce résultat." : NEXT[g];
   const spots = (s) => `${s.count} (${num(s.area)} %)`;
-  return `<!doctype html><html lang="${htmlLang()}" dir="${dir()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${tr("Compte rendu")} ${esc(p.code)} ${esc(e.exam_date)}</title><style>${CSS}</style></head><body>
+  return `<!doctype html><html lang="${htmlLang()}" dir="${dir()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${tr("Compte rendu")} ${esc(p.code)} ${esc(e.exam_date)}</title><style>${CSS}</style></head><body><table class="page"><thead><tr><td></td></tr></thead><tbody><tr><td>
 <div class="head">${LOGO}<div><b>${esc(e.clinic || "RetinaScan")}</b><small>${tr("Dépistage de la rétinopathie diabétique")}</small></div><div class="ref"><small>${tr("Compte rendu n°")} <span dir="ltr">RS-${String(e.id).padStart(5, "0")}</span><br>${tr("Édité le")} ${esc(new Date().toLocaleDateString(locale()))}</small></div></div>
 <h1>${tr("Compte rendu d'examen du fond d'œil")}</h1>
 <span class="state ${f.reviewed ? "ok" : ""}">${f.reviewed ? `${tr(e.status === "validated" ? "Validé par" : "Corrigé par")} ${esc(e.reviewed_by)}, ${esc(dtFr(e.reviewed_at))}` : tr("Analyse automatique, pas encore vérifiée par un médecin")}</span>
@@ -81,7 +82,7 @@ ${f.reviewed || notes.length ? h2("Observations du médecin") + (notes.length ? 
 <div class="keep">${h2("Comprendre les degrés")}<table class="guide">${GRADES.map((c, i) => `<tr class="${i === g ? "on" : ""}"><th>${i} · ${name(i)}</th><td>${tr(i ? MEANING[i] : "Aucun signe visible de la maladie.")}</td></tr>`).join("")}</table></div>
 <div class="keep">${h2("Méthode et limites")}<ul><li>${tr("L'image est analysée par un programme entraîné sur des photographies de fond d'œil (base APTOS 2019).")}</li><li>${tr("L'analyse peut se tromper et manquer une maladie. Ce résultat n'est pas un diagnostic.")}</li><li>${tr("L'œdème de la macula et les autres maladies de l'œil ne sont pas recherchés.")}</li></ul></div>
 ${f.reviewed ? `<div class="sign"><div><small>${tr("Médecin")}</small><br><b>${esc(e.reviewed_by)}</b><br>${esc(dtFr(e.reviewed_at))}</div><div><small>${tr("Signature et cachet")}</small></div></div>` : ""}
-<footer>${tr("Prototype académique d'aide au dépistage, non certifié.")} ${forPatient ? tr("Pour toute question, parlez-en à votre médecin.") : ""}</footer>
+</td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table>
 </body></html>`;
 }
 

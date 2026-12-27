@@ -332,12 +332,12 @@ export function ReviewForm({ exam, onDone }) {
       <p className="muted small">L'IA propose : {exam.ai_detected ? "rétinopathie détectée" : "pas de rétinopathie"}, degré {gradeLabel(exam.ai_grade, exam.ai_discordant)}.{exam.ai_discordant ? " Les deux modèles divergent : précisez le degré." : ""}</p>
       <div className="row2">
         <label>Détection
-          <select value={det ? "oui" : "non"} onChange={(e) => { const v = e.target.value === "oui"; setDet(v); if (!v && grade !== "") setGrade("0"); }}>
+          <select value={det ? "oui" : "non"} onChange={(e) => { const v = e.target.value === "oui"; setDet(v); if (!v && grade !== "") setGrade("0"); if (v && grade === "0") setGrade(""); }}>
             <option value="oui">Rétinopathie présente</option><option value="non">Pas de rétinopathie</option>
           </select>
         </label>
         <label>Degré (0 à 4)
-          <select value={grade} onChange={(e) => setGrade(e.target.value)}>
+          <select value={grade} onChange={(e) => { const v = e.target.value; setGrade(v); if (v !== "") setDet(v !== "0"); /* le degré choisi règle la détection */ }}>
             <option value="">Non précisé</option>
             {GRADES.map((x, i) => <option key={x.name} value={i}>{i} · {x.name}</option>)}
           </select>
