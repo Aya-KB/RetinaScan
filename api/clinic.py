@@ -99,6 +99,7 @@ def apply_schemas(items=None):
 schema(SCHEMA, (("doctors", "active", "INTEGER NOT NULL DEFAULT 1"), ("doctors", "must_change", "INTEGER NOT NULL DEFAULT 0"),
                 ("doctors", "last_login", "TEXT"), ("doctors", "pending", "INTEGER NOT NULL DEFAULT 0"), ("patients", "diabetes_since", "INTEGER"),
                 ("patients", "archived_at", "TEXT"), ("patients", "archived_by", "TEXT"), ("exams", "archived_at", "TEXT"), ("exams", "archived_by", "TEXT"),
+                ("exams", "ai_only", "INTEGER NOT NULL DEFAULT 0"), ("exams", "asked_at", "TEXT"),      # image du patient : 1 tant qu'il ne demande pas la vérification du médecin
                 ("journal", "alert", "INTEGER NOT NULL DEFAULT 0")))
 
 
@@ -347,8 +348,13 @@ class PatientIn(BaseModel):
     diabetes_since: Optional[int] = Field(default=None, ge=1920, le=2100)
 
 
+def not_asked(r):
+    """Image envoyée par le patient, analysée par l'IA, sans demande de vérification : elle reste dans le dossier mais pas dans la file du médecin."""
+    return r["status"] == "pending" and bool(r["ai_only"])
+
+
 def _exam_brief(r):
-    return dict(id=r["id"], patient_id=r["patient_id"], eye=r["eye"], exam_date=r["exam_date"], status=r["status"],
+    return dict(id=r["id"], patient_id=r["patient_id"], eye=r["eye"], exam_date=r["exam_date"], status=r["status"], ai_only=not_asked(r),
                 ai_detected=bool(r["ai_detected"]), ai_probability=r["ai_probability"], ai_grade=r["ai_grade"],
                 ai_discordant=bool(r["ai_discordant"]),
                 final_detected=None if r["final_detected"] is None else bool(r["final_detected"]), final_grade=r["final_grade"])
@@ -357,7 +363,7 @@ def _exam_brief(r):
 @router.get("/patients")
 def list_patients(doc=Depends(current_doctor)):
     with db() as c:
-        rows = c.execute("""SELECT p.*, COUNT(e.id) AS exams_count, COALESCE(SUM(e.status = 'pending'), 0) AS pending
+        rows = c.execute("""SELECT p.*, COUNT(e.id) AS exams_count, COALESCE(SUM(e.status = 'pending' AND e.ai_only = 0), 0) AS pending
                             FROM live_patients p LEFT JOIN live_exams e ON e.patient_id = p.id GROUP BY p.id ORDER BY p.code""").fetchall()
         out = []
         for r in rows:
@@ -490,7 +496,7 @@ def exam_insight(c, e):
     prog = next((p for p in insight.progression(rows) if p["new_id"] == e["id"]), None)
     h = c.execute("SELECT hba1c FROM measures WHERE patient_id = ? AND hba1c IS NOT NULL ORDER BY day DESC, id DESC LIMIT 1", (e["patient_id"],)).fetchone()
     return dict(uncertainty=insight.uncertainty(ai), macula=insight.macula(info), progression=prog,
-                priority=insight.priority(e, ai, info, bool(prog and prog["change"] > 0), h and h["hba1c"]) if e["status"] == "pending" else None)
+                priority=insight.priority(e, ai, info, bool(prog and prog["change"] > 0), h and h["hba1c"]) if e["status"] == "pending" and not e["ai_only"] else None)
 
 
 def _exam_full(c, eid: int):
@@ -532,9 +538,9 @@ async def create_exam(pid: int, file: UploadFile = File(...), eye: str = Form("N
     ai = {k: result[k] for k in ("dr_detected", "probability", "threshold", "stage", "quality", "agreement", "stability", "probability_calibrated")}
     with db() as c:
         cur = c.execute("INSERT INTO exams(patient_id, eye, exam_date, created_at, created_by, ai_detected, ai_probability, ai_grade, "
-                        "ai_discordant, ai_json, lesions_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        "ai_discordant, ai_json, lesions_json, ai_only) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                         (pid, eye, exam_date, now(), doc["id"], int(detected), float(result["probability"]),
-                         None if (idx is None or discordant) else idx, int(discordant), json.dumps(ai), json.dumps(info)))
+                         None if (idx is None or discordant) else idx, int(discordant), json.dumps(ai), json.dumps(info), int(doc["id"] is None)))
         eid = cur.lastrowid
     folder = FILES / str(eid)
     try:

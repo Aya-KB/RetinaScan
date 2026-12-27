@@ -1,4 +1,4 @@
-"""Conversations du patient : demandes comprises, rien avant la validation, chacun ses conversations."""
+"""Conversations du patient : demandes comprises, résultat de l'IA puis du médecin, chacun ses conversations."""
 import datetime as dt
 
 import pytest
@@ -47,14 +47,14 @@ def test_intents(client, kind, questions):
     assert [intent(q) for q in questions] == [kind] * len(questions)
 
 
-def test_conversation_shows_nothing_before_validation(client):
+def test_conversation_shows_ai_result_then_doctor_result(client):
     p = account(client, "ChatUn")
     first = send_image(p, 3, DAY - dt.timedelta(60))
     r = say(p, "", exam=first)
     cid = r["chat"]["id"]
-    assert r["messages"][1]["kind"] == "sent" and r["messages"][1]["data"] == dict(exam=first)      # aucun résultat dans le message
-    assert say(p, "Explique-moi mon résultat", chat=cid)["messages"][1]["kind"] == "noresult"
-    assert p.get(f"/api/portal/exams/{first}/gradcam").status_code == 404
+    assert r["messages"][1]["kind"] == "sent" and r["messages"][1]["data"] == dict(exam=first)      # le résultat vient du dossier, pas du message
+    assert say(p, "Explique-moi mon résultat", chat=cid)["messages"][1]["data"] == dict(exam=first)
+    assert p.get(f"/api/portal/exams/{first}/gradcam").status_code == 200
     validate(client, first, 1)
     assert say(p, "Explique-moi mon résultat", chat=cid)["messages"][1]["data"] == dict(exam=first)
     assert p.get(f"/api/portal/exams/{first}/gradcam").status_code == 200

@@ -57,7 +57,7 @@ function DoctorExam({ id, onOpen }) {
       <div className="xinfo">
         <p className="muted"><span translate="no">{e.patient.code}{e.patient.name ? ` · ${e.patient.name}` : ""}</span> · {dFr(e.exam_date)} · {tr(e.eye)}</p>
         <h4>{f.detected ? "Signes de rétinopathie" : "Pas de signe de rétinopathie"}</h4>
-        <p><StatusBadge status={e.status} /></p>
+        <p><StatusBadge e={e} /></p>
         {f.grade != null ? <Severity idx={f.grade} probs={f.reviewed ? null : s.probs} /> : s.discordant && !f.reviewed && <p className="xwarn">Les deux modèles se contredisent : relisez l'image attentivement.</p>}
         <p className="muted small">{f.reviewed ? "Résultat du médecin." : tr("Proposition de l'IA, score {a}. Elle ne remplace pas votre avis.", { a: pct(e.ai.probability) })}</p>
         <button className="secondary auto" onClick={() => onOpen({ id: e.patient.id, exam: id })}><Icon name="exams" />{f.reviewed ? "Ouvrir l'examen" : "Ouvrir et valider"}</button>
@@ -67,23 +67,23 @@ function DoctorExam({ id, onOpen }) {
 }
 
 const HELLO = {
-  patient: "Bonjour ! Je peux expliquer un résultat validé, comparer vos examens ou résumer votre dossier. Que voulez-vous savoir ?",
+  patient: "Bonjour ! Je peux expliquer un résultat, comparer vos examens ou résumer votre dossier. Que voulez-vous savoir ?",
   doctor: "Bonjour. Je cherche dans les sources cliniques et votre bibliothèque, ou dans les dossiers si vous parlez de patients.",
 };
-export default function Reply({ m, mode, data, onAttach, onOpen }) {
+export default function Reply({ m, mode, data, onAttach, onOpen, onChange }) {
   const d = m.data, parts = d.parts || [];
   switch (m.kind) {
     case "hello": return <p>{HELLO[mode]}</p>;
     case "records": return <Records d={d} onOpen={onOpen} />;
     case "exam": return <><p>L'image est analysée et enregistrée dans le dossier.</p><DoctorExam id={d.exam} onOpen={onOpen} /></>;
     case "doc": return <p>{tr("Le document est ajouté à la bibliothèque ({n} passage(s)). Posez une question sur son contenu.", { n: d.parts })}</p>;
-    case "send": return <><p>Importez une photo de votre rétine. L'IA l'analyse, puis votre médecin vérifie le résultat avant qu'il s'affiche ici.</p><button className="primary auto" onClick={onAttach}><Icon name="upload" />Importer une image</button></>;
-    case "sent": return <ExamCard id={d.exam} data={data} />;
-    case "result": return <><p>Voici votre dernier résultat validé.</p><ExamCard id={d.exam} data={data} /></>;
-    case "noresult": return <p>{data.exams.length ? "Votre médecin n'a pas encore validé votre image. Le résultat apparaîtra dans « Mes résultats »." : "Vous n'avez pas encore d'examen. Importez une image de votre rétine pour demander un avis."}</p>;
-    case "compare": return <><p>Voici la comparaison de vos deux derniers examens validés.</p>{d.pairs.map((p) => <PairCard key={p.join()} pair={p} data={data} />)}<p className="muted small">Les images peuvent différer par l'appareil ou l'éclairage. Seul votre médecin peut interpréter un changement.</p></>;
-    case "nocompare": return <p>Il faut deux examens validés du même œil pour comparer.</p>;
-    case "evolution": return <><p>Voici vos résultats validés, dans le temps.</p><EvolutionCard data={data} /></>;
+    case "send": return <><p>Importez une photo de votre rétine. L'IA donne un résultat tout de suite. Vous pourrez ensuite demander la vérification du médecin.</p><button className="primary auto" onClick={onAttach}><Icon name="upload" />Importer une image</button></>;
+    case "sent": return <ExamCard id={d.exam} data={data} onChange={onChange} />;
+    case "result": return <><p>Voici votre dernier résultat.</p><ExamCard id={d.exam} data={data} onChange={onChange} /></>;
+    case "noresult": return <p>{data.exams.length ? "Votre médecin n'a pas encore validé votre examen. Le résultat apparaîtra dans « Mes résultats »." : "Vous n'avez pas encore d'examen. Importez une image de votre rétine pour la faire analyser."}</p>;
+    case "compare": return <><p>Voici la comparaison de vos deux derniers résultats.</p>{d.pairs.map((p) => <PairCard key={p.join()} pair={p} data={data} />)}<p className="muted small">Les images peuvent différer par l'appareil ou l'éclairage. Seul votre médecin peut interpréter un changement.</p></>;
+    case "nocompare": return <p>Il faut deux résultats du même œil pour comparer.</p>;
+    case "evolution": return <><p>Voici vos résultats dans le temps.</p><EvolutionCard data={data} /></>;
     case "summary": return <><p>Voici le résumé de votre dossier.</p><Summary data={data} /></>;
     case "next": return <><NextVisit next={data.record.followup} />{parts.map((p) => <div key={p.id}><p>{p.text}</p><Sources part={p} /></div>)}</>;
     case "answer": case "urgent": return <Passages d={d} urgent={m.kind === "urgent"} />;

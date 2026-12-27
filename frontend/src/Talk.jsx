@@ -151,7 +151,7 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
           <div key={m.id} className={`turn bot ${m.kind === "urgent" ? "urgent" : ""}`}>
             <Logo />
             <div>
-              <div id={`${mode}${m.id}`} className="turn-body"><Reply m={m} mode={mode} data={data} onAttach={attach} onOpen={onOpen} /></div>
+              <div id={`${mode}${m.id}`} className="turn-body"><Reply m={m} mode={mode} data={data} onAttach={attach} onOpen={onOpen} onChange={onData} /></div>
               <div className="tools">
                 <button className="tool" onClick={() => copy(m.id)}><Icon name={copied === m.id ? "check" : "copy"} />{copied === m.id ? "Copié" : "Copier"}</button>
                 {canSpeak && <button className="tool" onClick={() => aloud(m.id)} aria-pressed={reading === m.id}><Icon name={reading === m.id ? "stop" : "sound"} />{reading === m.id ? "Arrêter" : "Écouter"}</button>}
@@ -166,7 +166,7 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
         {err && <p className="error" role="alert">{err}</p>}
         {file !== undefined && (
           <div className="attach">
-            {doctor ? <AnalyseForm key={file.name} initial={file} onDone={sent} /> : <AddImage key={file.name} initial={file} label="Envoyer au médecin" onAdded={(_, id) => sent(id)} />}
+            {doctor ? <AnalyseForm key={file.name} initial={file} onDone={sent} /> : <AddImage key={file.name} initial={file} label="Analyser mon image" onAdded={(_, id) => sent(id)} />}
             <button className="link" onClick={() => setFile(undefined)}>Annuler</button>
           </div>
         )}

@@ -111,7 +111,7 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 ## Fonctions de l'application
 - **Interface** : rétine animée qui illustre les cinq stades, balayage pendant l'analyse, jauge du score, cartes d'explication.
   Les animations se coupent si le système demande moins de mouvement ; la police est incluse, sans connexion nécessaire.
-- **Validation médicale obligatoire** : le patient envoie une image et suit sa demande ; il ne voit un résultat qu'après la validation ou la correction du médecin.
+- **Résultat de l'IA, puis avis du médecin** : le patient envoie une image et reçoit tout de suite le résultat de l'IA, présenté comme non vérifié. S'il le veut, il demande la vérification ; l'examen entre alors dans la file du médecin, qui valide ou corrige. Un examen ajouté par le médecin reste masqué jusqu'à sa validation.
 - **Archives** : un dossier ou un examen n'est jamais supprimé, il est archivé avec ses images et peut être restauré par le médecin.
 - **Prudence** : décision vérifiée sous 8 orientations, score proche du seuil, image floue ou qui n'est pas un fond d'oeil.
 - **Suivi des contrôles** : date proposée selon le degré validé (ICO 2017), patients en retard, rappel dans l'espace patient.
@@ -124,7 +124,7 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Recherche en langage naturel** : « patients avec aggravation et sans rendez-vous ». Les critères compris sont toujours affichés.
 - **Un seul assistant pour le patient et le médecin** : un bouton ouvre la même fenêtre dans les deux espaces. Conversations enregistrées, à chercher, épingler, renommer ou supprimer ;
   import par bouton, glisser-déposer ou coller ; question écrite ou dictée ; réponse à copier ou à écouter ; grand écran ; page « À propos ».
-  Patient : résultat, Grad-CAM, comparaison, évolution, résumé et rapport PDF, seulement après la validation. Médecin : recherche dans les dossiers, sources cliniques, documents PDF, analyse d'une image.
+  Patient : résultat, Grad-CAM, comparaison, évolution, résumé et rapport PDF. Médecin : recherche dans les dossiers, sources cliniques, documents PDF, analyse d'une image.
   Les questions sont reconnues par des mots-clés, et les passages retrouvés affichent leur source. Avec un modèle Ollama local, réglé par l'admin, il les reformule.
 - **Apprentissage des corrections** : export sans identité, puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
 - **Mon compte** (trois espaces) : menu en haut à droite avec profil, paramètres (langue, mode sombre, assistant), changement de mot de passe et déconnexion.

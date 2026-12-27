@@ -107,8 +107,8 @@ def test_access_rules(client):
     assert p.get("/api/followups").status_code == 401                        # un patient n'est pas un médecin
 
 
-def test_patient_sees_validated_results_only(client):
-    """Avant l'avis du médecin, le patient reçoit l'état de sa demande, jamais l'estimation de l'IA."""
+def test_patient_gets_ai_result_then_may_ask_the_doctor(client):
+    """Le patient reçoit le résultat de l'IA pour son image ; le médecin ne la reçoit à vérifier que s'il le demande."""
     from fastapi.testclient import TestClient
     from api.main import app
     p = TestClient(app)
@@ -116,13 +116,30 @@ def test_patient_sees_validated_results_only(client):
     sent = p.post("/api/portal/timeline", files=image(), data=dict(eye="Œil droit", exam_date=TODAY.isoformat())).json()
     assert set(sent) == {"id"}
     row = p.get("/api/portal/timeline").json()[0]
-    assert row["status"] == "pending" and row["final_detected"] is None and not any(k.startswith("ai") for k in row)
+    eid, seen = sent["id"], lambda: next(e for e in client.get("/api/exams").json() if e["id"] == sent["id"])
+    assert row["status"] == "pending" and not row["asked"] and row["final_detected"] is None
+    assert (row["ai_detected"], row["ai_grade"], row["ai_discordant"]) == tuple(seen()[k] for k in ("ai_detected", "ai_grade", "ai_discordant"))
+    waiting = lambda: (client.get("/api/monitoring").json()["pending"], next(x for x in client.get("/api/patients").json() if x["code"] == "attente1")["pending"])
+    before = waiting()
+    assert seen()["ai_only"] and seen()["priority"] is None and before[1] == 0
+    ask = lambda on, who=p: who.post(f"/api/portal/timeline/{eid}/ask", json=dict(on=on)).status_code
+    assert ask(True) == 200 and ask(True) == 409 and p.get("/api/portal/timeline").json()[0]["asked"]
+    assert not seen()["ai_only"] and seen()["priority"] and waiting() == (before[0] + 1, 1)
+    assert ask(False) == 200 and waiting() == before and ask(True) == 200
+    other = TestClient(app)
+    other.post("/api/portal/register", json=dict(name="Autre Patient", username="attente2", password="motdepasse"))
+    assert ask(False, other) == 409 and TestClient(app).post(f"/api/portal/timeline/{eid}/ask", json={}).status_code == 401
+    mine = next(x for x in client.get("/api/patients").json() if x["code"] == "attente1")["id"]
+    added = exam(client, mine)["id"]                                         # examen ajouté par le médecin : masqué jusqu'à sa validation
+    hidden = next(x for x in p.get("/api/portal/timeline").json() if x["id"] == added)
+    assert not any(k.startswith("ai") for k in hidden) and p.get(f"/api/portal/exams/{added}/gradcam").status_code == 404
+    client.post(f"/api/exams/{added}/archive")
     assert p.get("/api/portal/record").json()["exams"] == []
     assert p.post("/api/predict", files=image()).status_code == 401          # pas de contournement par l'analyse brute
     review(client, client.get(f"/api/exams/{sent['id']}").json(), 2)
     row = p.get("/api/portal/timeline").json()[0]
     assert row["final_grade"] == 2 and not any(k.startswith("ai") for k in row)
-    assert p.post(f"/api/portal/timeline/{sent['id']}/withdraw").status_code == 404      # déjà validé
+    assert p.post(f"/api/portal/timeline/{sent['id']}/withdraw").status_code == 404 and ask(True) == 409      # déjà validé
     second = p.post("/api/portal/timeline", files=image(), data=dict(eye="Œil droit", exam_date=TODAY.isoformat())).json()["id"]
     assert p.post(f"/api/portal/timeline/{second}/withdraw").status_code == 200 and len(p.get("/api/portal/timeline").json()) == 1
     assert next(x for x in client.get("/api/archives").json()["exams"] if x["id"] == second)["archived_by"] == "Patient"

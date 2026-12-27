@@ -1,6 +1,6 @@
 """Conversations du patient et du médecin avec l'assistant. Le serveur comprend la demande et choisit QUOI montrer (examen, comparaison, résumé, fiche sourcée) ;
 l'interface dessine la réponse à partir du dossier. Les messages gardent seulement les numéros d'examen : un résultat corrigé ou archivé
-reste donc à jour dans les anciennes conversations, et rien n'est montré au patient avant la validation du médecin. Chacun ne lit que ses conversations."""
+reste donc à jour dans les anciennes conversations. Le patient voit le résultat de l'IA pour ses propres images, celui du médecin pour les autres. Chacun ne lit que ses conversations."""
 import json
 import re
 from typing import Literal, Optional
@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from api.clinic import FILES, current_doctor, db, now, schema
-from api.portal import ready_patient
+from api.portal import VISIBLE, ready_patient
 from api.smart import RECORDS, URGENT, fold, search, sources_for
 
 router = APIRouter(prefix="/api")
@@ -53,25 +53,26 @@ def intent(q):
     return "hello" if len(t.split()) <= 4 and HELLO.search(t) else "answer"
 
 
-def _validated(c, pid):
-    return [dict(r) for r in c.execute("SELECT id, eye, final_grade FROM live_exams WHERE patient_id = ? AND status != 'pending' ORDER BY exam_date DESC, id DESC", (pid,))]
+def _known(c, pid):
+    """Examens dont le patient connaît le résultat, le plus récent d'abord."""
+    return [dict(r) for r in c.execute(f"SELECT id, eye FROM live_exams WHERE patient_id = ? AND {VISIBLE} ORDER BY exam_date DESC, id DESC", (pid,))]
 
 
 def reply(c, pid, q, lang):
     """Type de réponse et numéros utiles à l'interface. Aucun diagnostic n'est calculé ici."""
     kind = intent(q)
     if kind in ("result", "report"):
-        done = _validated(c, pid)
+        done = _known(c, pid)
         return ("result", dict(exam=done[0]["id"])) if done else ("noresult", {})
     if kind == "compare":
-        pairs, done = [], _validated(c, pid)
+        pairs, done = [], _known(c, pid)
         for eye in dict.fromkeys(e["eye"] for e in done):      # jamais un œil avec l'autre
             same = [e["id"] for e in done if e["eye"] == eye][:2]
             if len(same) == 2:
                 pairs.append([same[1], same[0]])
         return ("compare", dict(pairs=pairs)) if pairs else ("nocompare", dict(n=len(done)))
     if kind == "evolution":
-        return ("evolution", {}) if _validated(c, pid) else ("noresult", {})
+        return ("evolution", {}) if _known(c, pid) else ("noresult", {})
     if kind == "next":
         parts, _ = sources_for("patient", "fréquence contrôle dépistage", lang, only="screening")
         return "next", dict(parts=parts)
@@ -256,9 +257,9 @@ def doctor_message(body: MessageIn, doc=Depends(current_doctor)):
 
 @router.get("/portal/exams/{eid}/gradcam")
 def gradcam(eid: int, a=Depends(ready_patient)):
-    """Zones qui ont influencé le modèle, seulement après l'avis du médecin."""
+    """Zones qui ont influencé le modèle, pour un examen dont le patient connaît le résultat."""
     with db() as c:
-        ok = c.execute("SELECT 1 FROM live_exams WHERE id = ? AND patient_id = ? AND status != 'pending'", (eid, a["patient_id"])).fetchone()
+        ok = c.execute(f"SELECT 1 FROM live_exams WHERE id = ? AND patient_id = ? AND {VISIBLE}", (eid, a["patient_id"])).fetchone()
     found = list((FILES / str(eid)).glob("gradcam.*")) if ok else []
     if not found:
         raise HTTPException(404, "Image introuvable.")

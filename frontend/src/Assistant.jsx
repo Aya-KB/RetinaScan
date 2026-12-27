@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "./shared.js";
 import { ask, dir, htmlLang, locale, tr } from "./lang.js";
 import { Avatar } from "./Account.jsx";
+import { loadRecord } from "./PatientCards.jsx";
 import Talk from "./Talk.jsx";
 import { Icon, Loading, Logo } from "./ui.jsx";
 import { canSpeak, hush } from "./voice.js";
@@ -14,8 +15,8 @@ const small = () => window.innerWidth <= 720;
 // Dossier, examens et mesures du patient ; nom du médecin
 async function loadData(mode) {
   if (mode === "doctor") return { name: (await api("/auth/status?space=doctor")).user?.name };
-  const [record, timeline, measures] = await Promise.all(["record", "timeline", "measures"].map((k) => api(`/portal/${k}`)));
-  return { name: record.patient.name || record.patient.code, record, measures, exams: timeline.map((e) => { const r = record.exams.find((x) => x.id === e.id); return r ? { ...e, ...r } : { ...e, status: "pending" }; }) };
+  const [{ record, exams }, measures] = await Promise.all([loadRecord(), api("/portal/measures")]);
+  return { name: record.patient.name || record.patient.code, record, measures, exams };
 }
 
 // Heure si la conversation est du jour, date sinon
@@ -55,7 +56,7 @@ function ChatRow({ c, on, onOpen, onChange, onDelete }) {
 }
 
 const ABOUT = {
-  patient: ["Explique un résultat validé, compare vos examens, montre votre évolution et résume votre dossier.", "Envoie une image de votre rétine à votre médecin.", "Répond aux questions sur la maladie, avec la source."],
+  patient: ["Explique un résultat, compare vos examens, montre votre évolution et résume votre dossier.", "Analyse une image de votre rétine, puis demande la vérification du médecin si vous le voulez.", "Répond aux questions sur la maladie, avec la source."],
   doctor: ["Retrouve des patients selon vos critères : degré, HbA1c, contrôle en retard…", "Cherche dans les sources cliniques et dans les documents de votre bibliothèque.", "Analyse une image et l'enregistre dans un dossier, avant votre validation."],
 };
 function About({ mode, onBack }) {
@@ -69,7 +70,7 @@ function About({ mode, onBack }) {
       <ul>
         <li>Il ne pose pas de diagnostic : la décision revient au médecin.</li>
         <li>Il reconnaît des mots-clés et retrouve des textes déjà écrits. Une phrase inhabituelle peut être mal comprise.</li>
-        {mode === "patient" && <li>Aucun résultat n'est montré avant la validation du médecin.</li>}
+        {mode === "patient" && <li>Le résultat de l'IA peut être faux : seule la vérification du médecin le confirme.</li>}
       </ul>
       <h3>Vos données</h3>
       <ul>

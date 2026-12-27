@@ -2,13 +2,15 @@ import { useEffect, useState } from "react";
 import { api } from "./shared.js";
 import { FilePick, Loading } from "./ui.jsx";
 import { Evolution, evolution, finalOf, dFr } from "./Doctor.jsx";
+import { hasResult } from "./PatientCards.jsx";
 import { tr } from "./lang.js";
 
 const EYES = ["Œil droit", "Œil gauche", "Non précisé"];
 const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const describe = (e) => {
   const f = finalOf(e);
-  return `${tr(f.detected ? "Signes de rétinopathie" : "Pas de signe détecté")}${f.grade != null ? `, ${tr("degré {n}", { n: f.grade })} / 4` : ""}`;
+  if (!f.reviewed && e.ai_discordant) return `${tr("Résultat incertain")} (${tr("IA, non vérifié")})`;
+  return `${tr(f.detected ? "Signes de rétinopathie" : "Pas de signe détecté")}${f.grade != null ? `, ${tr("degré {n}", { n: f.grade })} / 4` : ""}${f.reviewed ? "" : ` (${tr("IA, non vérifié")})`}`;
 };
 
 export function AddImage({ onAdded, label, initial = null }) {
@@ -66,25 +68,25 @@ function Compare({ exams }) {   // exams : du plus ancien au plus récent, même
   );
 }
 
-// Uniquement les examens validés ou corrigés par un médecin
+// Examens vérifiés par un médecin et résultats de l'IA pour les images du patient (points creux)
 export default function PatientEvolution({ onLogout }) {
   const [exams, setExams] = useState(null);
   const [eye, setEye] = useState(null);
   const [err, setErr] = useState(null);
-  useEffect(() => { api("/portal/timeline").then((x) => setExams(x.filter((e) => e.status !== "pending"))).catch((e) => (e.status === 401 ? onLogout() : setErr(e.message))); }, []);
+  useEffect(() => { api("/portal/timeline").then((x) => setExams(x.filter(hasResult))).catch((e) => (e.status === 401 ? onLogout() : setErr(e.message))); }, []);
   if (!exams) return err ? <p className="error doc-msg">{err}</p> : <Loading />;
   const eyes = [...new Set(exams.map((e) => e.eye))];
   const current = eyes.includes(eye) ? eye : exams[exams.length - 1]?.eye;
   const list = exams.filter((e) => e.eye === current);   // on ne compare jamais un œil avec l'autre
   return (
     <div className="portal">
-      <div className="phead"><div><h2>Mon évolution</h2><p className="muted">Vos résultats validés par le médecin, dans le temps.</p></div></div>
-      {!exams.length ? <p className="empty-state">Votre évolution apparaîtra ici après un premier résultat validé par votre médecin.</p> : (
+      <div className="phead"><div><h2>Mon évolution</h2><p className="muted">Vos résultats dans le temps : ceux de l'IA et ceux vérifiés par le médecin.</p></div></div>
+      {!exams.length ? <p className="empty-state">Votre évolution apparaîtra ici après une première image analysée.</p> : (
         <>
           {eyes.length > 1 && <div className="tabs-l">{eyes.map((x) => <button key={x} className={x === current ? "active" : ""} onClick={() => setEye(x)}>{x}</button>)}</div>}
           <Evolution exams={list} />
           <h3 className="sec">Comparer deux dates</h3>
-          {list.length < 2 ? <p className="empty-state">Il faut deux examens validés du même œil pour comparer.</p> : <Compare key={`${current}-${list.length}`} exams={list} />}
+          {list.length < 2 ? <p className="empty-state">Il faut deux résultats du même œil pour comparer.</p> : <Compare key={`${current}-${list.length}`} exams={list} />}
           <p className="muted small">Les images peuvent différer par l'appareil ou l'éclairage. Seul votre médecin peut interpréter un changement.</p>
         </>
       )}

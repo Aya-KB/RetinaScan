@@ -47,7 +47,7 @@ function Overview({ go, fail }) {
   if (!o) return <Loading />;
   const max = Math.max(1, ...o.days.map((d) => d.exams)), total = o.days.reduce((s, d) => s + d.exams, 0);
   const kpis = [["Médecins actifs", o.doctors, "doctors"], ["Patients", o.patients, "accounts"], ["Examens", o.exams], ["Comptes rendus", o.reports], ["Notifications", o.alerts, "alerts", true]];
-  const states = [["En attente", o.pending, WAIT], ["Validés", o.validated, OK], ["Corrigés", o.corrected, "#2b3fd6"]], top = Math.max(1, ...o.grades);
+  const states = [["En attente", o.pending, WAIT], ["Validés", o.validated, OK], ["Corrigés", o.corrected, "#2b3fd6"], ["IA seule", o.ai_only, OFF]], top = Math.max(1, ...o.grades);
   return (
     <>
       <Head title="Vue d'ensemble" text="L'activité de l'application, en totaux anonymes." />

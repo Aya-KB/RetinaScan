@@ -44,7 +44,7 @@ def _state(c, pid, f):
     """overdue / soon / planned ; received si un nouvel examen est arrivé depuis ; none si rien n'est programmé."""
     if f is None:
         return "none"
-    if c.execute("SELECT 1 FROM live_exams WHERE patient_id = ? AND id > ? AND exam_date >= ?",
+    if c.execute("SELECT 1 FROM live_exams WHERE patient_id = ? AND id > ? AND exam_date >= ? AND NOT (status = 'pending' AND ai_only = 1)",
                  (pid, f["last_exam_id"], f["created_at"][:10])).fetchone():
         return "received"
     left = (dt.date.fromisoformat(f["due_date"]) - dt.date.today()).days
@@ -132,7 +132,7 @@ def _reviewed(c):
 def monitoring(doc=Depends(current_doctor)):
     with db() as c:
         rows = _reviewed(c)
-        pending = c.execute("SELECT COUNT(*) FROM live_exams WHERE status = 'pending'").fetchone()[0]
+        pending = c.execute("SELECT COUNT(*) FROM live_exams WHERE status = 'pending' AND ai_only = 0").fetchone()[0]
     count = lambda ai, med: sum(r["ai_detected"] == ai and r["final_detected"] == med for r in rows)
     tp, fp, fn, tn = count(1, 1), count(1, 0), count(0, 1), count(0, 0)
     graded = [r for r in rows if r["ai_grade"] is not None and r["final_grade"] is not None]

@@ -141,7 +141,7 @@ def _alerts(c):
             if e["status"] != "pending":
                 continue
             if (e["ai_grade"] or 0) >= 3:
-                add(f"severe:{e['id']}", 3, "Degré élevé à valider", f"{e['eye']} : degré {e['ai_grade']} estimé par l'IA", e["id"])
+                add(f"severe:{e['id']}", 3, "Degré élevé, vérification non demandée" if e["ai_only"] else "Degré élevé à valider", f"{e['eye']} : degré {e['ai_grade']} estimé par l'IA", e["id"])
             m = insight.macula(json.loads(e["lesions_json"] or "null"))
             if m and m["suspected"]:
                 add(f"macula:{e['id']}", 2, "Doute sur la macula", f"{e['eye']} : {m['count']} taches claires proches (règle expérimentale)", e["id"])
@@ -208,7 +208,7 @@ def parse_query(q):
     elif re.search(r"(sans|pas de|aucun) (prochain )?(controle|rendez|suivi)", t):
         out.append(("aucun contrôle programmé", lambda s: s["state"] == "none"))
     if re.search(r"attente|a valider|non valide|pas (encore )?valide", t):
-        out.append(("examen en attente de validation", lambda s: any(e["status"] == "pending" for e in s["exams"])))
+        out.append(("examen en attente de validation", lambda s: any(e["status"] == "pending" and not e["ai_only"] for e in s["exams"])))
     if re.search(r"(sans|aucun|pas d') ?(examen|image)", t):
         out.append(("aucun examen", lambda s: not s["exams"]))
     ops = {"min": (r"(?:>=?|plus de|superieure? a|au[- ]dessus de|depasse|depuis plus de)", lambda a, b: a > b, "supérieure à"),
@@ -251,7 +251,7 @@ def search(q):
     for s in found:
         g = max(s["prog"], key=lambda x: x["change"], default=None)
         rows.append(dict(patient_id=s["p"]["id"], code=s["p"]["code"], name=s["p"]["name"], grade=s["grade"], state=s["state"], due=s["due"],
-                         hba1c=s["hba1c"][-1]["hba1c"] if s["hba1c"] else None, change=g and g["change"], unreviewed=any(e["status"] == "pending" for e in s["exams"])))
+                         hba1c=s["hba1c"][-1]["hba1c"] if s["hba1c"] else None, change=g and g["change"], unreviewed=any(e["status"] == "pending" and not e["ai_only"] for e in s["exams"])))
     return dict(filters=[label for label, _ in rules], rows=rows)
 
 

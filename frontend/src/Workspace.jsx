@@ -36,7 +36,7 @@ function ExamList({ exams, selected, onOpen, action, empty }) {
                 <td><span className="with-eye"><EyeThumb id={e.id} />{who(e)}</span></td><td>{dFr(e.exam_date)}</td><td>{e.eye}</td>
                 <td><Grade g={f.grade} discordant={!f.reviewed && e.ai_discordant} note={f.reviewed ? null : "IA"} /></td>
                 {ranked && <td className="prio">{e.priority ? <><PriorityBadge p={e.priority} />{e.uncertainty === "élevée" && <small>Incertitude élevée</small>}</> : "–"}</td>}
-                <td><StatusBadge status={e.status} /></td>
+                <td><StatusBadge e={e} /></td>
                 <td><button className="link" onClick={(ev) => { ev.stopPropagation(); onOpen(e); }}>{action}</button></td>
               </tr>
             );
@@ -49,9 +49,9 @@ function ExamList({ exams, selected, onOpen, action, empty }) {
 
 // 1. Tableau de bord
 function Dashboard({ user, patients, exams, overdue, alerts, onExam, go }) {
-  const pending = exams.filter((e) => e.status === "pending");
-  const reviewed = exams.length - pending.length;
-  const rate = exams.length ? Math.round((reviewed / exams.length) * 100) : 0;
+  const pending = exams.filter((e) => e.status === "pending" && !e.ai_only);
+  const reviewed = exams.filter((e) => e.status !== "pending").length, total = reviewed + pending.length;      // sans les images dont la vérification n'est pas demandée
+  const rate = total ? Math.round((reviewed / total) * 100) : 0;
   const counts = GRADES.map((_, i) => exams.filter((e) => finalOf(e).grade === i).length);
   const max = Math.max(1, ...counts);
   const kpis = [["Patients suivis", patients.length, "patients"], ["Examens réalisés", exams.length, "exams"],
@@ -80,7 +80,7 @@ function Dashboard({ user, patients, exams, overdue, alerts, onExam, go }) {
         <div className="card center">
           <h3>Validation médicale</h3>
           <Donut value={rate} />
-          <p className="muted small">{reviewed} examen(s) vérifié(s) sur {exams.length}</p>
+          <p className="muted small">{reviewed} examen(s) vérifié(s) sur {total}</p>
         </div>
       </div>
       <div className="card">
@@ -232,7 +232,7 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
 // 4. Examens et validation
 function Validation({ patients, exams, examId, setExamId, patientId, setPatientId, refresh, expired, fail }) {
   const [filter, setFilter] = useState("pending");
-  const list = exams.filter((e) => filter === "all" || (filter === "pending" ? e.status === "pending" : e.status !== "pending"));
+  const list = exams.filter((e) => filter === "all" || (filter === "ai" ? e.ai_only : filter === "pending" ? e.status === "pending" && !e.ai_only : e.status !== "pending"));
   if (filter === "pending") list.sort(byPriority);
   const patient = patients.find((p) => p.id === patientId);
   const archive = async () => {
@@ -250,7 +250,7 @@ function Validation({ patients, exams, examId, setExamId, patientId, setPatientI
       </label>
       {patient && <NewExamForm key={patient.id} patient={patient} onCreated={(ex) => { refresh(); setExamId(ex.id); }} />}
       <div className="tabs-l">
-        {[["pending", "À valider"], ["done", "Validés ou corrigés"], ["all", "Tous"]].map(([k, l]) => <button key={k} className={filter === k ? "active" : ""} onClick={() => setFilter(k)}>{l}</button>)}
+        {[["pending", "À valider"], ["done", "Validés ou corrigés"], ["ai", "IA seule"], ["all", "Tous"]].map(([k, l]) => <button key={k} className={filter === k ? "active" : ""} onClick={() => setFilter(k)}>{l}</button>)}
       </div>
       {filter === "pending" && list.length > 0 && <p className="muted small">Classés par priorité : degré estimé, macula, incertitude, aggravation, HbA1c et attente. Cet ordre est une aide, il n'a pas été validé cliniquement.</p>}
       <ExamList exams={list} selected={examId} onOpen={(e) => setExamId(e.id)} action="Examiner" empty="Aucun examen dans cette liste." />
@@ -340,7 +340,7 @@ export default function Workspace({ user, target, onLogout }) {
   const openRecord = (id) => { setPatientId(id); setSection("records"); };
   const openExam = (e) => { setExamId(e.id); setPatientId(e.patient_id); setSection("exams"); };
   useEffect(() => { if (target?.exam) { openExam({ id: target.exam, patient_id: target.id }); refresh(); } else if (target) openRecord(target.id); }, [target]);
-  const pending = exams.filter((e) => e.status === "pending").length;
+  const pending = exams.filter((e) => e.status === "pending" && !e.ai_only).length;
   return (
     <div className="clinic">
       <aside className="plist">

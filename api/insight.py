@@ -158,7 +158,7 @@ def priority(e, ai, info, worse=False, hba1c=None):
         parts.append((15, "aggravation depuis l'examen précédent"))
     if hba1c is not None and hba1c >= 9:
         parts.append((5, "HbA1c à 9 % ou plus"))
-    wait = min(10, max(0, (dt.date.today() - dt.date.fromisoformat(e["created_at"][:10])).days))
+    wait = min(10, max(0, (dt.date.today() - dt.date.fromisoformat((e["asked_at"] or e["created_at"])[:10])).days))
     if wait:
         parts.append((wait, f"en attente depuis {wait} jour(s) ou plus" if wait == 10 else f"en attente depuis {wait} jour(s)"))
     score = min(100, sum(p for p, _ in parts))

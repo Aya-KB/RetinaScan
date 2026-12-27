@@ -10,8 +10,8 @@ import { locale, tr } from "./lang.js";
 
 const EYES = ["Non précisé", "Œil droit", "Œil gauche"];
 const DIABETES = ["Non précisé", "Type 1", "Type 2", "Gestationnel", "Autre"];
-const STATUS = { pending: "À valider", validated: "Validé", corrected: "Corrigé" };
-const STATUS_COLOR = { pending: "#d9962b", validated: "#2e8b6a", corrected: "#2b3fd6" };
+const STATUS = { ai: "IA seule", pending: "À valider", validated: "Validé", corrected: "Corrigé" };
+const STATUS_COLOR = { ai: "#5a5e7d", pending: "#d9962b", validated: "#2e8b6a", corrected: "#2b3fd6" };
 const EYE_COLOR = { "Œil droit": "#2b3fd6", "Œil gauche": "#a02c86", "Non précisé": "#5a5e7d" };
 const today = () => new Date().toISOString().slice(0, 10);
 export const dFr = (iso) => (iso ? new Date(iso.length === 10 ? iso + "T00:00:00" : iso).toLocaleDateString(locale()) : "–");
@@ -42,7 +42,8 @@ export function Warnings({ list }) {
   return list.length > 0 && <ul className="warnings">{list.map((w) => <li key={w}>{w}</li>)}</ul>;
 }
 
-export function StatusBadge({ status }) {
+export function StatusBadge({ e }) {      // « IA seule » : image du patient, vérification non demandée
+  const status = e.ai_only ? "ai" : e.status;
   return <span className="st-badge" style={{ "--s": STATUS_COLOR[status] }}>{STATUS[status]}</span>;
 }
 
@@ -255,7 +256,7 @@ export function ExamTable({ exams, selected, onOpen }) {
               <td data-l="IA">{e.ai_detected ? "Détectée" : "Non détectée"} ({pct(e.ai_probability, 0)})</td>
               <td data-l="Degré IA"><Grade g={e.ai_grade} discordant={e.ai_discordant} /></td>
               <td data-l="Médecin">{e.status === "pending" ? "–" : <Grade g={e.final_grade} />}</td>
-              <td><StatusBadge status={e.status} /></td>
+              <td><StatusBadge e={e} /></td>
             </tr>
           ))}
         </tbody>
@@ -403,7 +404,7 @@ export function ExamDetail({ id, onChanged, onUnauthorized }) {
     <div className="exam">
       <div className="exam-head">
         <h3>Examen du {dFr(data.exam_date)} · {data.eye}</h3>
-        <StatusBadge status={data.status} />
+        <StatusBadge e={data} />
       </div>
       <div className="exam-grid">
         <div className="film">
@@ -420,6 +421,7 @@ export function ExamDetail({ id, onChanged, onUnauthorized }) {
           {kind !== "zones" && <p className="muted small">« Image d'origine » : fichier envoyé, sans traitement. Les cartes montrent ce qui influence le modèle, pas une preuve de lésion.</p>}
         </div>
         <div>
+          {data.ai_only && <p className="notice">Le patient a envoyé cette image et voit le résultat de l'IA. Il n'a pas demandé de vérification, mais vous pouvez donner votre avis.</p>}
           <AiResult ai={ai} s={s} status={data.status} />
           <ExamInsight x={data.insight} onZones={() => setKind("zones")} />
           <Warnings list={[...ai.quality.warnings, ...cautionsOf(ai)]} />

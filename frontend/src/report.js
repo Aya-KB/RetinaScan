@@ -16,7 +16,7 @@ async function dataUrl(path) {
 
 // Le compte rendu du patient suit sa langue ; les messages du médecin restent tels qu'il les a écrits
 export async function buildReport(e, forPatient = false) {
-  const [orig, cam] = forPatient ? [await dataUrl(`/api/portal/exams/${e.id}/image`), null]
+  const [orig, cam] = forPatient ? [await dataUrl(`/api/portal/timeline/${e.id}/image`), null]
     : await Promise.all(["original", "gradcam"].map((k) => dataUrl(`/api/exams/${e.id}/image/${k}`)));
   const p = e.patient, x = e.insight, area = (s) => `${getLang() === "fr" ? String(s.area).replace(".", ",") : s.area} %`;
   const grade = (g) => (g == null ? tr("non précisé") : `${g} / 4 · ${tr(GRADES[g].name)}`);
@@ -34,9 +34,10 @@ ${e.clinic ? `<div><b>${esc(e.clinic)}</b></div>` : ""}<h1>${tr("Compte rendu de
 <div>${tr("Édité le")} ${esc(new Date().toLocaleDateString(locale()))}</div>
 <h2>${tr("Patient")}</h2><table>${row("Identifiant patient", p.code)}${row("Nom", p.name || "–")}${row("Année de naissance", p.birth_year || "–")}${row("Diabète", p.diabetes || "Non précisé")}${p.diabetes_since ? row("Diabétique depuis", p.diabetes_since) : ""}</table>
 <h2>${tr("Examen")}</h2><table>${row("Date", dFr(e.exam_date))}${row("Œil", e.eye)}</table>
-<h2>${tr("Conclusion du médecin")}</h2><table>
+${e.status === "pending" ? `<h2>${tr("Résultat de l'IA")}</h2><p><b>${tr("Résultat de l'IA, non vérifié par un médecin")}</b>. ${tr("L'IA peut se tromper et manquer une maladie. Ce résultat n'est pas un diagnostic.")}</p><table>
+${row("Détection", e.ai_discordant ? "Résultat incertain" : e.ai_detected ? "Rétinopathie présente" : "Pas de rétinopathie")}${row("Degré", grade(e.ai_grade))}</table>` : `<h2>${tr("Conclusion du médecin")}</h2><table>
 ${row("Détection", e.final_detected ? "Rétinopathie présente" : "Pas de rétinopathie")}${row("Degré", grade(e.final_grade))}
-${row(e.status === "validated" ? "Validé par" : "Corrigé par", `${e.reviewed_by}, ${dtFr(e.reviewed_at)}`)}</table>
+${row(e.status === "validated" ? "Validé par" : "Corrigé par", `${e.reviewed_by}, ${dtFr(e.reviewed_at)}`)}</table>`}
 ${forPatient ? "" : `<h2>${tr("Proposition de l'IA")}</h2><table>
 ${row("Détection", `${e.ai_detected ? "Détectée" : "Non détectée"} (score ${pct(e.ai_probability)}, seuil ${pct(e.ai.threshold, 0)})`)}
 ${row("Degré", e.ai_discordant ? "non déterminé (modèles discordants)" : grade(e.ai_grade))}

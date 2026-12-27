@@ -43,7 +43,8 @@ def overview(doc=Depends(current_admin)):
         per_day = dict(c.execute("SELECT substr(created_at, 1, 10), COUNT(*) FROM live_exams WHERE created_at >= ? GROUP BY 1", (days[0],)).fetchall())
         out = dict(doctors=one("SELECT COUNT(*) FROM doctors WHERE active = 1 AND is_admin = 0"), disabled=one("SELECT COUNT(*) FROM doctors WHERE active = 0 AND pending = 0 AND is_admin = 0"),
                    patients=one("SELECT COUNT(*) FROM live_patients"), accounts=one("SELECT COUNT(*) FROM patient_accounts a JOIN live_patients p ON p.id = a.patient_id"),
-                   exams=one("SELECT COUNT(*) FROM live_exams"), pending=one("SELECT COUNT(*) FROM live_exams WHERE status = 'pending'"),
+                   exams=one("SELECT COUNT(*) FROM live_exams"), pending=one("SELECT COUNT(*) FROM live_exams WHERE status = 'pending' AND ai_only = 0"),
+                   ai_only=one("SELECT COUNT(*) FROM live_exams WHERE status = 'pending' AND ai_only = 1"),
                    validated=one("SELECT COUNT(*) FROM live_exams WHERE status = 'validated'"), corrected=one("SELECT COUNT(*) FROM live_exams WHERE status = 'corrected'"),
                    alerts=one("SELECT COUNT(*) FROM journal WHERE alert = 1"))
         # degré du médecin s'il existe, sinon celui de l'IA ; total anonyme, sans lien avec un patient

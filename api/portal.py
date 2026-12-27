@@ -1,8 +1,9 @@
 """Espace patient : chaque patient a son compte et sa session, et ne voit que SON dossier.
-L'accès est créé par le médecin. Seuls les examens validés ou corrigés par un médecin sont visibles : tant
-qu'un examen est en attente, aucun résultat de l'IA ne lui est envoyé, seulement la date, l'œil et l'état de la demande."""
+L'accès est créé par le médecin. Il reçoit tout de suite le résultat de l'IA pour les images
+qu'il envoie, puis demande s'il le veut la vérification du médecin. Un examen ajouté par le médecin reste masqué jusqu'à sa validation."""
 import hashlib
 import hmac
+import json
 import secrets
 import sqlite3
 import time
@@ -11,11 +12,13 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Resp
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from api import insight
 from api.followup import patient_followup
 from api.clinic import FAILS, FILES, _hash, create_exam, current_doctor, db, log, now, schema, settings
 
 router = APIRouter(prefix="/api")
 COOKIE = "pfa_patient"
+VISIBLE = "(status != 'pending' OR created_by IS NULL)"      # résultat connu du patient : avis du médecin, ou image envoyée par le patient
 
 schema("""
     CREATE TABLE IF NOT EXISTS patient_accounts(patient_id INTEGER PRIMARY KEY REFERENCES patients(id) ON DELETE CASCADE,
@@ -211,16 +214,21 @@ def image(eid: int, a=Depends(ready_patient)):
     return FileResponse(found[0], headers={"Cache-Control": "no-store"})
 
 
-# ------------------------------------------------------------------ demandes du patient : envoyer une image, suivre son état, la retirer
+# ------------------------------------------------------------------ images du patient : résultat de l'IA, vérification par le médecin, retrait
 @router.get("/portal/timeline")
 def timeline(a=Depends(ready_patient)):
     with db() as c:
         rows = c.execute("SELECT * FROM live_exams WHERE patient_id = ? ORDER BY exam_date, id", (a["patient_id"],)).fetchall()
     out = []
     for r in rows:
-        done = r["status"] != "pending"            # avant l'avis du médecin : aucun résultat, même estimé
-        out.append(dict(id=r["id"], eye=r["eye"], exam_date=r["exam_date"], status=r["status"], mine=r["created_by"] is None,
-                        final_detected=bool(r["final_detected"]) if done else None, final_grade=r["final_grade"] if done else None))
+        done, mine = r["status"] != "pending", r["created_by"] is None
+        x = dict(id=r["id"], eye=r["eye"], exam_date=r["exam_date"], status=r["status"], mine=mine, asked=not done and not r["ai_only"],
+                 final_detected=bool(r["final_detected"]) if done else None, final_grade=r["final_grade"] if done else None)
+        if mine and not done:                      # résultat de l'IA, présenté comme non vérifié
+            ai = json.loads(r["ai_json"])
+            x.update(ai_detected=bool(r["ai_detected"]), ai_grade=r["ai_grade"], ai_discordant=bool(r["ai_discordant"]),
+                     unsure=insight.uncertainty(ai)["level"] == "élevée", bad_photo=bool((ai.get("quality") or {}).get("warnings")))
+        out.append(x)
     return out
 
 
@@ -238,6 +246,22 @@ def timeline_image(eid: int, a=Depends(ready_patient)):
     if not found:
         raise HTTPException(404, "Image introuvable.")
     return FileResponse(found[0], headers={"Cache-Control": "no-store"})
+
+
+class Ask(BaseModel):
+    on: bool = True
+
+
+@router.post("/portal/timeline/{eid}/ask")
+def ask_doctor(eid: int, body: Ask, a=Depends(ready_patient)):
+    """Le patient demande la vérification du médecin, ou annule sa demande tant que le médecin n'a pas répondu."""
+    with db() as c:
+        done = c.execute("UPDATE exams SET ai_only = ?, asked_at = ? WHERE id = ? AND patient_id = ? AND created_by IS NULL AND status = 'pending' AND archived_at IS NULL AND ai_only != ?",
+                         (int(not body.on), now() if body.on else None, eid, a["patient_id"], int(not body.on))).rowcount
+        if not done:
+            raise HTTPException(409, "Cet examen est déjà vérifié, ou la demande est déjà enregistrée.")
+        log(c, a["username"], "Vérification demandée au médecin" if body.on else "Demande de vérification annulée", f"Examen n° {eid}")
+    return dict(ok=True)
 
 
 @router.post("/portal/timeline/{eid}/withdraw")

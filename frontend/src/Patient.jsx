@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { GRADES, api } from "./shared.js";
-import { dFr } from "./Doctor.jsx";
+import { useEffect, useRef, useState } from "react";
+import { api, reducedMotion } from "./shared.js";
+import { dFr, finalOf } from "./Doctor.jsx";
+import { ExamCard, hasResult, loadRecord, verdictOf } from "./PatientCards.jsx";
 import { buildReport, downloadReport } from "./report.js";
 import Measures from "./Measures.jsx";
 import Notifications, { Reminder } from "./Notifications.jsx";
@@ -39,10 +40,10 @@ function Login({ onDone, register }) {
   const switchMode = () => { setSignup(!signup); setErr(null); setF({ name: "", username: "", password: "", confirm: "" }); };
   return (
     <div className="login">
-      <RetinaStages title="Dépister avant les premiers symptômes." text="Le diabète peut abîmer la rétine sans que la vue baisse. Envoyez une image de fond d'œil : votre médecin l'examine et vous répond ici." />
+      <RetinaStages title="Dépister avant les premiers symptômes." text="Le diabète peut abîmer la rétine sans que la vue baisse. Envoyez une image de fond d'œil : l'IA l'analyse tout de suite, et votre médecin peut vérifier le résultat." />
       <form onSubmit={submit}>
         <h2>{signup ? "Créer un compte" : "Connexion"}</h2>
-        <p className="muted">{signup ? "Un dossier personnel sera créé à votre nom." : "Retrouvez vos demandes et les résultats validés par votre médecin."}</p>
+        <p className="muted">{signup ? "Un dossier personnel sera créé à votre nom." : "Retrouvez vos images, les résultats de l'IA et les avis de votre médecin."}</p>
         {signup && <Field label="Nom complet" value={f.name} onChange={set("name")} />}
         <Field label="Identifiant" value={f.username} onChange={set("username")} autoComplete="username" />
         <Field label="Mot de passe" type="password" value={f.password} onChange={set("password")} autoComplete={signup ? "new-password" : "current-password"} />
@@ -79,55 +80,49 @@ function NewPassword({ onDone, onLogout }) {
   );
 }
 
-// Demande d'avis : envoi d'une image, puis état des demandes. Aucun résultat n'est montré avant la validation du médecin.
-function Requests({ onLogout, onSent, version }) {
-  const [list, setList] = useState([]);
-  const [err, setErr] = useState(null);
-  const fail = (e) => (e.status === 401 ? onLogout() : setErr(e.message));
-  const load = () => api("/portal/timeline").then((x) => { setList(x.filter((e) => e.status === "pending").reverse()); setErr(null); }).catch(fail);
-  useEffect(() => { load(); }, [version]);      // relue en même temps que les résultats
-  const withdraw = async (id) => {
-    if (!window.confirm(tr("Retirer cette demande ? Le médecin ne l'examinera pas."))) return;
-    try { await post(`/portal/timeline/${id}/withdraw`); load(); onSent(); } catch (e) { fail(e); }
-  };
+// Image envoyée par le patient : l'IA répond tout de suite, la vérification du médecin est facultative.
+function Analyse({ onSent }) {
   return (
     <div className="card">
-      <h3>Demander l'avis du médecin</h3>
-      <p className="muted small">1. Envoyez votre image. 2. Le médecin l'examine. 3. Son avis et le compte rendu apparaissent sur cette page.</p>
-      <AddImage label="Envoyer au médecin" onAdded={() => { load(); onSent(); }} />
-      {err && <p className="error" role="alert">{err}</p>}
-      {list.length > 0 && <ul className="my-imgs">{list.map((e) => <li key={e.id}><span>{dFr(e.exam_date)}, {tr(e.eye)}</span><span className="state pending">En attente du médecin</span>{e.mine && <button className="link danger" onClick={() => withdraw(e.id)}>Retirer</button>}</li>)}</ul>}
-      <p className="muted small">En cas de baisse soudaine de la vue ou de douleur, consultez sans attendre cette réponse.</p>
+      <h3>Analyser une image</h3>
+      <p className="muted small">1. Envoyez votre image. 2. L'IA donne son résultat. 3. Si vous le voulez, demandez au médecin de le vérifier.</p>
+      <AddImage label="Analyser mon image" onAdded={(_, id) => onSent(id)} />
+      <p className="muted small">En cas de baisse soudaine de la vue ou de douleur, consultez tout de suite, quel que soit le résultat.</p>
     </div>
   );
 }
 
-function Messages({ list }) {
-  if (!list?.length) return null;
-  return <div className="doc-note">{list.map((m, i) => <p key={i} translate="no"><b>{m.doctor} :</b> {m.text}</p>)}</div>;
+function State({ e }) {
+  if (e.status !== "pending") return <p className="state">{tr("Vérifié par {n}", { n: e.reviewed_by })}</p>;
+  return <p className="state pending">{!hasResult(e) ? "En attente du médecin" : e.asked ? "Résultat de l'IA, vérification demandée" : "Résultat de l'IA, non vérifié"}</p>;
 }
 
 function Record({ onLogout }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
   const [report, setReport] = useState(null);
-  const [version, setVersion] = useState(0);
+  const [shown, setShown] = useState(null);      // examen affiché en grand ; par défaut le plus récent
+  const top = useRef(null);
   const fail = (e) => (e.status === 401 ? onLogout() : setErr(e.message));
-  const load = () => api("/portal/record").then((d) => { setData(d); setVersion((v) => v + 1); }).catch(fail);
+  const load = () => loadRecord().then((d) => { setData(d); setErr(null); }).catch(fail);
   useEffect(() => {
     load();
     const t = setInterval(load, 20000);
     return () => clearInterval(t);
   }, []);
-  if (err) return <p className="error doc-msg">{err}</p>;
-  if (!data) return <Loading />;
-  const { patient: p, exams, waiting, followup: next } = data;
-  const last = exams[0];
-  const verdict = (e) => tr(e.final_detected ? "Signes de rétinopathie" : "Pas de signe de rétinopathie");
+  if (!data) return err ? <p className="error doc-msg">{err}</p> : <Loading />;
+  const { patient: p, followup: next, clinic } = data.record, exams = [...data.exams].reverse();
+  const main = exams.find((e) => e.id === shown) || exams.find(hasResult) || exams[0];
+  const see = (id) => { setShown(id); setTimeout(() => top.current?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" }), 60); };
   const open = async (e) => {
     try {
-      setReport({ id: e.id, name: `compte-rendu_${e.exam_date}.html`, html: await buildReport({ ...e, patient: p, clinic: data.clinic, reviews: [], comments: e.messages.map((m) => ({ doctor: m.doctor, created_at: m.created_at, text: m.text })), ai: {} }, true) });
+      setReport({ id: e.id, name: `compte-rendu_${e.exam_date}.html`, html: await buildReport({ ...e, patient: p, clinic, reviews: [], comments: e.messages.map((m) => ({ doctor: m.doctor, created_at: m.created_at, text: m.text })), ai: {} }, true) });
+      setTimeout(() => document.getElementById("patient-report")?.scrollIntoView({ block: "center" }), 60);
     } catch (x) { fail(x); }
+  };
+  const withdraw = async (id) => {
+    if (!window.confirm(tr("Retirer cette image de votre dossier ?"))) return;
+    try { await post(`/portal/timeline/${id}/withdraw`); if (shown === id) setShown(null); load(); } catch (e) { fail(e); }
   };
   return (
     <div className="portal">
@@ -135,11 +130,12 @@ function Record({ onLogout }) {
         <div>
           <p>{[tr("Dossier {c}", { c: p.code }), p.birth_year && tr("né(e) en {y}", { y: p.birth_year }), p.diabetes && tr("diabète : {d}", { d: tr(p.diabetes) })].filter(Boolean).join(", ")}</p>
           <h2>{tr("Bonjour {n}", { n: p.name || p.code })}</h2>
-          <p className="lead">{last ? tr("Dernier avis reçu pour l'examen du {d}.", { d: dFr(last.exam_date) }) : waiting > 0 ? "Votre médecin n'a pas encore rendu son avis." : "Envoyez une image pour demander un premier avis."}</p>
+          <p className="lead">{main && hasResult(main) ? tr("Dernier résultat : examen du {d}.", { d: dFr(exams.find(hasResult).exam_date) }) : "Envoyez une image de votre rétine pour recevoir un premier résultat."}</p>
         </div>
         <div className="eye"><Retina /></div>
       </header>
-      <Requests onLogout={onLogout} onSent={load} version={version} />
+      {err && <p className="error" role="alert">{err}</p>}
+      <Analyse onSent={async (id) => { await load(); see(id); }} />
       {next && (
         <div className={`next-visit ${next.state}`}>
           <b>{tr(next.state === "overdue" ? "Contrôle en retard" : "Prochain contrôle")} : {dFr(next.due_date)}</b>
@@ -147,28 +143,29 @@ function Record({ onLogout }) {
           <a className="link" href="/api/portal/followup.ics" download>Ajouter à mon agenda</a>
         </div>
       )}
-      {last ? (
-        <div className="p-last" style={{ "--g": last.final_grade != null ? GRADES[last.final_grade].color : "var(--cobalt)" }}>
-          <p className="muted">{tr("Dernier résultat validé, examen du {d}", { d: dFr(last.exam_date) })} ({tr(last.eye)})</p>
-          <h3>{verdict(last)}{last.final_grade ? `, ${tr(GRADES[last.final_grade].name).toLowerCase()}` : ""}</h3>
-          <p>{last.final_grade != null ? GRADES[last.final_grade].advice : last.final_detected ? "Un avis ophtalmologique est recommandé." : GRADES[0].advice}</p>
-          <Messages list={last.messages} />
-        </div>
-      ) : <p className="empty-state">Aucun avis du médecin pour le moment.</p>}
+      <div ref={top} className="p-main">
+        {main ? <><h3 className="sec">{main.id === exams.find(hasResult)?.id ? "Dernier résultat" : "Résultat de l'examen"}</h3><ExamCard key={main.id} id={main.id} data={data} onChange={load} /></> : <p className="empty-state">Aucun résultat pour le moment.</p>}
+      </div>
       {exams.length > 0 && <h3 className="sec">Mes examens</h3>}
       <div className="p-cards">
-        {exams.map((e) => (
-          <article key={e.id}>
-            <img src={`/api/portal/exams/${e.id}/image`} alt={tr("Examen du {d}", { d: dFr(e.exam_date) })} />
-            <div>
-              <b>{dFr(e.exam_date)}, {tr(e.eye)}</b>
-              <p>{verdict(e)}{e.final_grade != null ? `, ${tr("degré {n}", { n: e.final_grade })} / 4` : ""}</p>
-              <p className="muted small">{tr("Vérifié par {n}", { n: e.reviewed_by })}</p>
-              <Messages list={e.messages} />
-              <button className="secondary" onClick={() => open(e)}>Voir le compte rendu</button>
-            </div>
-          </article>
-        ))}
+        {exams.map((e) => {
+          const f = finalOf(e);
+          return (
+            <article key={e.id}>
+              <img src={`/api/portal/timeline/${e.id}/image`} alt={tr("Examen du {d}", { d: dFr(e.exam_date) })} />
+              <div>
+                <b>{dFr(e.exam_date)}, {tr(e.eye)}</b>
+                {hasResult(e) && <p>{verdictOf(e)}{f.grade != null ? `, ${tr("degré {n}", { n: f.grade })} / 4` : ""}</p>}
+                <State e={e} />
+                <div className="p-acts">
+                  {hasResult(e) && e.id !== main.id && <button className="secondary" onClick={() => see(e.id)}>Voir le résultat</button>}
+                  {e.status !== "pending" && <button className="secondary" onClick={() => open(e)}>Voir le compte rendu</button>}
+                  {e.status === "pending" && e.mine && <button className="link danger" onClick={() => withdraw(e.id)}>Retirer</button>}
+                </div>
+              </div>
+            </article>
+          );
+        })}
       </div>
       {report && (
         <>
