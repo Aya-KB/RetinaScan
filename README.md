@@ -111,9 +111,11 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 ## Fonctions de l'application
 - **Interface** : rétine animée qui illustre les cinq stades, balayage pendant l'analyse, jauge du score, cartes d'explication.
   Les animations se coupent si le système demande moins de mouvement ; la police est incluse, sans connexion nécessaire.
-- **Résultat de l'IA, puis avis du médecin** : le patient envoie une image et reçoit tout de suite le résultat de l'IA, présenté comme non vérifié. S'il le veut, il demande la vérification ; l'examen entre alors dans la file du médecin, qui valide ou corrige. Un examen ajouté par le médecin reste masqué jusqu'à sa validation.
+- **Résultat de l'IA, puis avis du médecin** : le patient envoie une image et reçoit tout de suite le résultat, présenté comme une analyse automatique non vérifiée. S'il le veut, il demande la vérification ; l'examen entre alors dans la file du médecin, qui valide ou corrige. Un examen ajouté par le médecin reste masqué jusqu'à sa validation.
 - **Archives** : un dossier ou un examen n'est jamais supprimé, il est archivé avec ses images et peut être restauré par le médecin.
 - **Prudence** : décision vérifiée sous 8 orientations, score proche du seuil, image floue ou qui n'est pas un fond d'oeil.
+- **Compte rendu détaillé** : conclusion, images, score et fiabilité, répartition par degré, évolution, conduite à tenir, observations du médecin et signature. À imprimer ou enregistrer en PDF.
+- **Un seul espace connecté** : passer du patient au médecin ou à l'admin ferme la session et redemande une connexion.
 - **Suivi des contrôles** : date proposée selon le degré validé (ICO 2017), patients en retard, rappel dans l'espace patient.
 - **Performance de l'IA** : réponses de l'IA comparées aux décisions des médecins, en phrases simples (repérés, manqués, fausses alertes) ; sensibilité, spécificité, intervalles et export CSV dans un volet technique.
 - **Aide à la relecture** : examens classés par priorité avec les raisons, niveau d'incertitude, taches claires et sombres contournées et mesurées,

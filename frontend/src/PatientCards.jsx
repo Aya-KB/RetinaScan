@@ -1,26 +1,12 @@
 // Blocs du dossier du patient, utilisés dans les conversations : examen, comparaison, évolution, résumé, contrôle.
 // Une image envoyée par le patient montre le résultat de l'IA, toujours présenté comme non vérifié tant que le médecin n'a pas répondu.
 import { useState } from "react";
-import { GRADES, api } from "./shared.js";
+import { GRADES, MEANING, NEXT, api } from "./shared.js";
 import { Evolution, dFr, evolution, finalOf } from "./Doctor.jsx";
 import { buildReport } from "./report.js";
 import { ask, getLang, tr } from "./lang.js";
 import { Icon, Severity } from "./ui.jsx";
 
-const MEANING = [
-  "Le médecin n'a pas vu de signe de la maladie sur cette image.",
-  "Les petits vaisseaux de la rétine montrent de premiers signes discrets.",
-  "Plusieurs petits vaisseaux de la rétine sont abîmés.",
-  "Beaucoup de vaisseaux sont abîmés : la rétine reçoit moins bien le sang.",
-  "De nouveaux vaisseaux fragiles se forment dans l'œil et peuvent saigner.",
-];
-const NEXT = [
-  "Continuez les contrôles réguliers, même si vous voyez bien.",
-  "Parlez-en à votre médecin et respectez la date du prochain contrôle.",
-  "Une consultation chez l'ophtalmologue est recommandée.",
-  "Prenez rapidement rendez-vous chez l'ophtalmologue.",
-  "Consultez l'ophtalmologue en urgence.",
-];
 // Le patient connaît le résultat : avis du médecin, ou résultat de l'IA pour une image qu'il a envoyée
 export const hasResult = (e) => e.status !== "pending" || e.ai_detected != null;
 export const verdictOf = (e) => {
@@ -36,8 +22,8 @@ export async function loadRecord() {
 const num = (v) => (getLang() === "fr" ? String(v).replace(".", ",") : String(v));
 
 // Le navigateur ouvre sa fenêtre d'impression, où « Enregistrer au format PDF » crée le fichier
-export async function printReport(exam, record) {
-  const html = await buildReport({ ...exam, patient: record.patient, clinic: record.clinic, reviews: [], comments: exam.messages.map((m) => ({ doctor: m.doctor, created_at: m.created_at, text: m.text })), ai: {} }, true);
+export async function printReport(exam, record, history) {
+  const html = await buildReport({ ...exam, patient: record.patient, clinic: record.clinic, reviews: [], comments: exam.messages, followup: record.followup, history }, true);
   document.getElementById("report-print")?.remove();
   const f = document.createElement("iframe");
   f.id = "report-print"; f.title = "PDF"; f.setAttribute("aria-hidden", "true"); f.srcdoc = html;
@@ -56,7 +42,7 @@ export function AskDoctor({ e, onChange }) {
   const [err, setErr] = useState(null);
   if (e.status !== "pending" || !e.mine) return null;
   const send = async (on) => {
-    if (!on && !ask("Annuler la demande ? Le résultat de l'IA reste dans votre dossier.")) return;
+    if (!on && !ask("Annuler la demande ? Le résultat reste dans votre dossier.")) return;
     setBusy(true); setErr(null);
     try { await api(`/portal/timeline/${e.id}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) }); await onChange?.(); }
     catch (x) { setErr(x.message); } finally { setBusy(false); }
@@ -79,7 +65,7 @@ export function ExamCard({ id, data, onChange }) {
   const e = data.exams.find((x) => x.id === id);
   if (!e) return <p className="muted">Cet examen n'est plus disponible dans votre dossier.</p>;
   const shown = hasResult(e), f = finalOf(e), ai = !f.reviewed, unsure = ai && (e.ai_discordant || e.unsure);
-  const pdf = () => { setErr(false); printReport(e, data.record).catch(() => setErr(true)); };
+  const pdf = () => { setErr(false); printReport(e, data.record, data.exams).catch(() => setErr(true)); };
   return (
     <article className="xcard">
       <div className="xpic">
@@ -96,15 +82,15 @@ export function ExamCard({ id, data, onChange }) {
         {shown ? (
           <>
             <h4>{verdictOf(e)}</h4>
-            {ai ? <p className="xstate byai"><Icon name="info" />Résultat de l'IA, non vérifié par un médecin</p>
+            {ai ? <p className="xstate byai"><Icon name="info" />Analyse automatique, pas encore vérifiée par un médecin</p>
               : <p className="xstate ok"><Icon name="check" />{tr(e.status === "corrected" ? "Corrigé par {n}" : "Validé par {n}", { n: e.reviewed_by })}</p>}
             {f.grade != null && <Severity idx={f.grade} />}
-            {view === "cam" && <p className="muted small">Les couleurs montrent ce que l'IA a regardé. Ce n'est pas la preuve d'une lésion.</p>}
-            {f.grade != null && <p>{ai && f.grade === 0 ? "L'IA n'a pas détecté de signe de la maladie sur cette image." : MEANING[f.grade]} {NEXT[f.grade]}</p>}
+            {view === "cam" && <p className="muted small">Les couleurs montrent les zones qui ont compté dans l'analyse. Ce n'est pas la preuve d'une lésion.</p>}
+            {f.grade != null && <p>{ai && f.grade === 0 ? "Aucun signe de la maladie n'a été détecté sur cette image." : MEANING[f.grade]} {NEXT[f.grade]}</p>}
             {f.grade == null && !ai && <p>Demandez à votre médecin d'expliquer ce résultat.</p>}
-            {unsure && <p className="xwarn">L'IA hésite sur cette image. Demandez la vérification du médecin.</p>}
+            {unsure && <p className="xwarn">Cette image est difficile à analyser. Demandez la vérification du médecin.</p>}
             {ai && e.bad_photo && <p className="xwarn">La photo semble de mauvaise qualité : le résultat est moins fiable. Essayez avec une photo plus nette.</p>}
-            {ai && !unsure && <p className="muted small">L'IA peut se tromper et manquer une maladie. Ce résultat n'est pas un diagnostic.</p>}
+            {ai && !unsure && <p className="muted small">L'analyse peut se tromper et manquer une maladie. Ce résultat n'est pas un diagnostic.</p>}
             <DoctorNotes list={e.messages} />
             <AskDoctor e={e} onChange={onChange} />
             <button className="secondary auto" onClick={pdf}><Icon name="reports" />Rapport PDF</button>
@@ -167,7 +153,7 @@ export function Summary({ data }) {
   const eyes = [...new Set(done.map((e) => e.eye))].map((eye) => done.filter((e) => e.eye === eye).at(-1));
   const rows = [
     ["Année de naissance", p.birth_year], ["Diabète", p.diabetes && tr(p.diabetes)], ["Diabétique depuis", p.diabetes_since],
-    ...eyes.map((e) => [e.eye, `${verdictOf(e)} (${dFr(e.exam_date)}${finalOf(e).reviewed ? "" : `, ${tr("IA, non vérifié")}`})`]),
+    ...eyes.map((e) => [e.eye, `${verdictOf(e)} (${dFr(e.exam_date)}${finalOf(e).reviewed ? "" : `, ${tr("non vérifié")}`})`]),
     ["Vérifications demandées", waiting || null], ["HbA1c", h && `${num(h.hba1c)} % (${dFr(h.day)})`], ["Tension", t && `${t.systolic}/${t.diastolic} mmHg (${dFr(t.day)})`],
     ["Prochain contrôle", followup ? dFr(followup.due_date) : tr("non programmé")],
   ].filter(([, v]) => v);

@@ -1,6 +1,6 @@
 // Compte rendu d'un examen : une page HTML autonome (images incluses), utilisée pour l'aperçu, le téléchargement et l'impression
-import { GRADES, pct } from "./shared.js";
-import { dFr, dtFr } from "./Doctor.jsx";
+import { GRADES, MEANING, NEXT, api, pct } from "./shared.js";
+import { dFr, dtFr, finalOf } from "./Doctor.jsx";
 import { dir, getLang, htmlLang, locale, tr } from "./lang.js";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -14,40 +14,74 @@ async function dataUrl(path) {
   } catch { return null; }
 }
 
-// Le compte rendu du patient suit sa langue ; les messages du médecin restent tels qu'il les a écrits
+const LOGO = `<svg viewBox="0 0 40 40" width="46" height="46"><circle cx="20" cy="20" r="19" fill="#e0692f"/><circle cx="12.5" cy="19.5" r="4.2" fill="#ffe7ad"/><path d="M12.5 19C14 11 21 7.5 32 11M12.5 20C14 28.5 21 32.5 32 29M12 18.5C11 12 8.5 9 6 7.5M12 21C11 27.500 8.500 31 6.500 32.500" fill="none" stroke="#7a1d14" stroke-width="1.900" stroke-linecap="round"/></svg>`;
+const RELIABILITY = { faible: "Bonne", moyenne: "Moyenne", "élevée": "Faible" };      // selon le niveau d'incertitude
+const CSS = `
+*{box-sizing:border-box}body{font:13.5px/1.5 "Segoe UI",system-ui,sans-serif;color:#12143a;background:#fff;max-width:820px;margin:0 auto;padding:28px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1{font-size:21px;line-height:1.25;margin:20px 0 2px}h2{font-size:15px;margin:19px 0 7px;padding-bottom:5px;border-bottom:2px solid #12143a}p{margin:0 0 6px}small,.muted{color:#5a5e7d}
+.head{display:flex;align-items:center;gap:13px;padding:16px 20px;border-radius:12px;background:#0d0f35;color:#fff}.head b{display:block;font-size:19px;line-height:1.2}.head small{color:#c9cbea}.head .ref{margin-inline-start:auto;text-align:end;line-height:1.55}
+.state{display:inline-block;margin-top:8px;padding:5px 13px;border-radius:99px;font-weight:600;background:#fdf3dc;color:#6b4403}.state.ok{background:#e0f2ea;color:#0f4c38}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}table{width:100%;border-collapse:collapse}table+p{margin-top:8px}th,td{padding:5px 4px;border-bottom:1px solid #dfe0ee;text-align:start;vertical-align:top}th{font-weight:400;color:#5a5e7d;width:44%}td{font-weight:600}
+.result{padding:17px 20px;border-radius:12px;border-inline-start:7px solid var(--g);background:color-mix(in srgb,var(--g) 10%,#fff);break-inside:avoid}.result strong{display:block;font-size:20px;line-height:1.3}.result p{margin:5px 0 0}
+.scale{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:13px}.scale div{padding:7px 4px;border-radius:8px;text-align:center;background:color-mix(in srgb,var(--c) 16%,#fff);font-size:12px}.scale b{display:block;font-size:16px}.scale .on{background:color-mix(in srgb,var(--c) 85%,#000);color:#fff}
+.imgs{display:grid;grid-template-columns:1fr 1fr;gap:16px;break-inside:avoid}figure{margin:0}figure img{display:block;width:100%;max-height:262px;object-fit:contain;border-radius:10px;background:#05061c}figcaption{margin-top:5px;font-size:12px;color:#5a5e7d}figcaption b{color:#12143a}
+.bars div{display:grid;grid-template-columns:150px 1fr 56px;gap:10px;align-items:center;padding:3px 0}.bars i{display:block;height:11px;border-radius:6px;background:#eceef8;overflow:hidden}.bars i::before{content:"";display:block;height:100%;width:var(--w);background:var(--c);border-radius:6px}.bars b{text-align:end}
+ul{margin:4px 0;padding-inline-start:20px}.note{padding:11px 15px;border-radius:10px;background:#f1f2fb;margin-bottom:8px;white-space:pre-line;break-inside:avoid}.urgent{padding:11px 15px;border-radius:10px;background:#fdeeea;color:#6d2013;break-inside:avoid}
+.guide th{width:150px;color:#12143a;font-weight:600}.guide td{font-weight:400}.guide .on{background:#f1f2fb}tr,.keep{break-inside:avoid}h2{break-after:avoid}
+.sign{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:26px;break-inside:avoid}.sign div{min-height:92px;padding:11px 15px;border:1px solid #c9cbdf;border-radius:10px}
+footer{margin-top:24px;padding-top:9px;border-top:1px solid #c9cbdf;font-size:11.5px;color:#5a5e7d}
+@page{size:A4;margin:13mm}@media print{body{padding:0;max-width:none}}@media screen and (max-width:640px){body{padding:14px}.two,.imgs,.sign{grid-template-columns:1fr}.head{flex-wrap:wrap}.head .ref{margin:0;text-align:start}.bars div{grid-template-columns:104px 1fr 48px}}`;
+
+// Compte rendu détaillé, commun au patient et au médecin. Celui du patient suit sa langue et ne contient pas les mesures expérimentales (taches, macula).
+// e : examen, avec patient, clinic, reviews, comments, followup ; history (patient) : ses examens, pour trouver le précédent.
 export async function buildReport(e, forPatient = false) {
-  const [orig, cam] = forPatient ? [await dataUrl(`/api/portal/timeline/${e.id}/image`), null]
-    : await Promise.all(["original", "gradcam"].map((k) => dataUrl(`/api/exams/${e.id}/image/${k}`)));
-  const p = e.patient, x = e.insight, area = (s) => `${getLang() === "fr" ? String(s.area).replace(".", ",") : s.area} %`;
-  const grade = (g) => (g == null ? tr("non précisé") : `${g} / 4 · ${tr(GRADES[g].name)}`);
-  const row = (k, v) => `<tr><th>${tr(k)}</th><td>${esc(typeof v === "string" ? tr(v) : v)}</td></tr>`;
-  const fig = (src, label) => (src ? `<figure><img src="${src}" alt="${tr(label)}"><figcaption>${tr(label)}</figcaption></figure>` : "");
-  const notes = [...e.reviews.filter((r) => r.comment).map((r) => ({ d: r.doctor, t: r.created_at, x: r.comment })),
-    ...e.comments.map((c) => ({ d: c.doctor, t: c.created_at, x: c.text }))].sort((a, b) => a.t.localeCompare(b.t));
-  return `<!doctype html><html lang="${htmlLang()}" dir="${dir()}"><head><meta charset="utf-8"><title>${tr("Compte rendu")} ${esc(p.code)} ${esc(e.exam_date)}</title><style>
-body{font:14px/1.5 system-ui,sans-serif;color:#000;background:#fff;max-width:760px;margin:0 auto;padding:24px}
-h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:18px 0 6px}
-table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:5px 8px;text-align:start}th{background:#eee;width:34%}
-.imgs{display:flex;gap:12px}figure{margin:0;flex:1;text-align:center;font-size:12px}img{width:100%}
-footer{margin-top:24px;font-size:12px;color:#444}@page{margin:14mm}@media print{body{padding:0}}</style></head><body>
-${e.clinic ? `<div><b>${esc(e.clinic)}</b></div>` : ""}<h1>${tr("Compte rendu de dépistage de la rétinopathie diabétique")}</h1>
-<div>${tr("Édité le")} ${esc(new Date().toLocaleDateString(locale()))}</div>
-<h2>${tr("Patient")}</h2><table>${row("Identifiant patient", p.code)}${row("Nom", p.name || "–")}${row("Année de naissance", p.birth_year || "–")}${row("Diabète", p.diabetes || "Non précisé")}${p.diabetes_since ? row("Diabétique depuis", p.diabetes_since) : ""}</table>
-<h2>${tr("Examen")}</h2><table>${row("Date", dFr(e.exam_date))}${row("Œil", e.eye)}</table>
-${e.status === "pending" ? `<h2>${tr("Résultat de l'IA")}</h2><p><b>${tr("Résultat de l'IA, non vérifié par un médecin")}</b>. ${tr("L'IA peut se tromper et manquer une maladie. Ce résultat n'est pas un diagnostic.")}</p><table>
-${row("Détection", e.ai_discordant ? "Résultat incertain" : e.ai_detected ? "Rétinopathie présente" : "Pas de rétinopathie")}${row("Degré", grade(e.ai_grade))}</table>` : `<h2>${tr("Conclusion du médecin")}</h2><table>
-${row("Détection", e.final_detected ? "Rétinopathie présente" : "Pas de rétinopathie")}${row("Degré", grade(e.final_grade))}
-${row(e.status === "validated" ? "Validé par" : "Corrigé par", `${e.reviewed_by}, ${dtFr(e.reviewed_at)}`)}</table>`}
-${forPatient ? "" : `<h2>${tr("Proposition de l'IA")}</h2><table>
-${row("Détection", `${e.ai_detected ? "Détectée" : "Non détectée"} (score ${pct(e.ai_probability)}, seuil ${pct(e.ai.threshold, 0)})`)}
-${row("Degré", e.ai_discordant ? "non déterminé (modèles discordants)" : grade(e.ai_grade))}
-${row("Incertitude", `${tr(x.uncertainty.level)}${x.uncertainty.reasons.length ? ` : ${x.uncertainty.reasons.map((r) => tr(r)).join(", ").toLowerCase()}` : ""}`)}
-${x.lesions ? row("Lésions possibles (non validé)", `${x.lesions.bright.count} taches claires, ${area(x.lesions.bright)} de l'image ; ${x.lesions.dark.count} sombres, ${area(x.lesions.dark)}`) : ""}
-${x.macula?.suspected ? row("Macula", "Taches claires proches du centre : à vérifier par un examen spécialisé (OCT)") : ""}
-${x.progression ? row("Depuis l'examen précédent", `degré ${x.progression.old_grade} le ${dFr(x.progression.old_date)}, puis ${x.progression.new_grade}`) : ""}</table>`}
-<h2>${tr("Images")}</h2><div class="imgs">${fig(orig, "Image analysée")}${fig(cam, "Carte Grad-CAM")}</div>
-${notes.length ? `<h2>${tr("Commentaires")}</h2>${notes.map((n) => `<p><b>${esc(n.d)}</b>, ${esc(dtFr(n.t))} : ${esc(n.x)}</p>`).join("")}` : ""}
-<footer>${tr("Prototype académique d'aide au dépistage, non certifié.")} ${forPatient ? tr("Pour toute question, parlez-en à votre médecin.") : tr("La carte Grad-CAM montre ce qui influence le modèle, pas une preuve de lésion.")}</footer>
+  const base = forPatient ? `/api/portal/exams/${e.id}` : `/api/exams/${e.id}/image`;
+  const [orig, cam, detail] = await Promise.all([dataUrl(forPatient ? `/api/portal/timeline/${e.id}/image` : `${base}/original`), dataUrl(`${base}/gradcam`),
+    forPatient ? api(`/portal/exams/${e.id}/report`) : { ai: e.ai, uncertainty: e.insight.uncertainty }]);
+  const { ai, uncertainty: u } = detail, p = e.patient, x = e.insight, f = finalOf(e), g = f.grade, vague = !f.reviewed && e.ai_discordant;
+  const num = (v) => (getLang() === "fr" ? String(v).replace(".", ",") : String(v));
+  const name = (i) => tr(i ? GRADES[i].name : "Aucune"), degree = (i) => (i == null ? tr("non précisé") : `${i} / 4 · ${tr(GRADES[i].name)}`);
+  const row = (k, v) => (v == null || v === "" ? "" : `<tr><th>${tr(k)}</th><td>${esc(typeof v === "string" ? tr(v) : v)}</td></tr>`);
+  const h2 = (t) => `<h2>${tr(t)}</h2>`, fig = (src, t, text) => (src ? `<figure><img src="${src}" alt="${tr(t)}"><figcaption><b>${tr(t)}</b><br>${tr(text)}</figcaption></figure>` : "");
+  const verdict = tr(vague ? "Résultat incertain" : f.detected ? "Signes de rétinopathie diabétique" : "Pas de signe de rétinopathie diabétique");
+  const notes = [...e.reviews.filter((r) => r.comment).map((r) => ({ d: r.doctor, t: r.created_at, x: r.comment })), ...e.comments.map((c) => ({ d: c.doctor, t: c.created_at, x: c.text }))].sort((a, b) => a.t.localeCompare(b.t));
+  // examen précédent du même œil
+  let before = null;
+  if (forPatient) {
+    const same = (e.history || []).filter((o) => o.eye === e.eye && finalOf(o).grade != null), at = same.findIndex((o) => o.id === e.id);
+    if (at > 0) before = { date: same[at - 1].exam_date, grade: finalOf(same[at - 1]).grade };
+  } else if (x.progression) before = { date: x.progression.old_date, grade: x.progression.old_grade };
+  const trend = before && g != null && (g > before.grade ? "Degré plus élevé qu'à l'examen précédent" : g < before.grade ? "Degré plus bas qu'à l'examen précédent" : "Degré stable");
+  const probs = ai.stage?.probs?.map((s) => s.p), warnings = ai.quality?.warnings || [];
+  const meaning = vague ? "L'analyse n'a pas donné de degré fiable pour cette image." : g == null ? "Le degré n'a pas été précisé." : g === 0 ? "Aucun signe de la maladie n'a été détecté sur cette image." : MEANING[g];
+  const advice = vague ? "Faites vérifier cette image par un médecin." : g == null ? "Demandez à votre médecin d'expliquer ce résultat." : NEXT[g];
+  const spots = (s) => `${s.count} (${num(s.area)} %)`;
+  return `<!doctype html><html lang="${htmlLang()}" dir="${dir()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${tr("Compte rendu")} ${esc(p.code)} ${esc(e.exam_date)}</title><style>${CSS}</style></head><body>
+<div class="head">${LOGO}<div><b>${esc(e.clinic || "RetinaScan")}</b><small>${tr("Dépistage de la rétinopathie diabétique")}</small></div><div class="ref"><small>${tr("Compte rendu n°")} <span dir="ltr">RS-${String(e.id).padStart(5, "0")}</span><br>${tr("Édité le")} ${esc(new Date().toLocaleDateString(locale()))}</small></div></div>
+<h1>${tr("Compte rendu d'examen du fond d'œil")}</h1>
+<span class="state ${f.reviewed ? "ok" : ""}">${f.reviewed ? `${tr(e.status === "validated" ? "Validé par" : "Corrigé par")} ${esc(e.reviewed_by)}, ${esc(dtFr(e.reviewed_at))}` : tr("Analyse automatique, pas encore vérifiée par un médecin")}</span>
+<div class="two"><div>${h2("Patient")}<table>${row("Nom", p.name || "–")}${row("Identifiant patient", p.code)}${row("Année de naissance", p.birth_year || "–")}${row("Diabète", p.diabetes || "Non précisé")}${row("Diabétique depuis", p.diabetes_since)}</table></div>
+<div>${h2("Examen")}<table>${row("Date", dFr(e.exam_date))}${row("Œil", e.eye)}${row("Type d'examen", "Photographie du fond d'œil")}${row("Qualité de la photo", warnings.length ? "À vérifier" : "Correcte")}</table></div></div>
+${h2("Conclusion")}<div class="result" style="--g:${vague || g == null ? "#d9962b" : GRADES[g].color}"><strong>${verdict}</strong><p>${tr("Degré")} : <b>${degree(g)}</b></p><p>${tr(meaning)}</p>
+<div class="scale">${GRADES.map((c, i) => `<div class="${i === g ? "on" : ""}" style="--c:${c.color}"><b>${i}</b>${name(i)}</div>`).join("")}</div></div>
+<div class="keep">${h2("Images")}<div class="imgs">${fig(orig, "Image analysée", "Photographie du fond d'œil utilisée pour l'analyse.")}${fig(cam, "Zones importantes pour l'analyse", "Les couleurs chaudes montrent les zones qui ont le plus compté. Ce n'est pas la preuve d'une lésion.")}</div></div>
+${h2("Analyse détaillée de l'image")}<div class="two"><table>
+${forPatient ? "" : row("Proposition de l'IA", `${tr(e.ai_detected ? "Rétinopathie présente" : "Pas de rétinopathie")}, ${e.ai_discordant ? tr("modèles discordants") : degree(e.ai_grade)}`)}
+${row("Score de détection", `${pct(ai.probability)} (${tr("seuil")} ${pct(ai.threshold, 0)})`)}${row("Fiabilité de l'analyse", RELIABILITY[u.level])}
+${ai.stability ? row("Stabilité", tr("même réponse pour {a} orientations de l'image sur {n}", { a: ai.stability.agree, n: ai.stability.n })) : ""}
+${!forPatient && x.lesions ? row("Taches claires (part de l'image)", spots(x.lesions.bright)) + row("Taches sombres (part de l'image)", spots(x.lesions.dark)) : ""}
+${!forPatient && x.macula?.suspected ? row("Macula", "Taches claires proches du centre : à vérifier par un examen spécialisé (OCT)") : ""}</table>
+${probs ? `<div class="bars keep"><small>${tr("Répartition de l'analyse entre les degrés")}</small>${probs.map((v, i) => `<div><span>${i} · ${name(i)}</span><i style="--w:${(v * 100).toFixed(1)}%;--c:${GRADES[i].color}"></i><b>${pct(v, 0)}</b></div>`).join("")}</div>` : ""}</div>
+<p class="muted">${e.status === "corrected" ? `<b>${tr("Le médecin a corrigé l'analyse automatique : c'est sa conclusion qui compte.")}</b> ` : ""}${tr("Une rétinopathie est signalée quand le score atteint le seuil. Le score n'est pas la probabilité d'être malade.")}${!forPatient && x.lesions ? ` ${tr("Le comptage des taches est expérimental et n'a pas de valeur clinique établie.")}` : ""}</p>
+${u.reasons.length || warnings.length ? `<div class="note"><b>${tr("Points à vérifier")}</b><ul>${[...u.reasons, ...warnings].map((r) => `<li>${esc(tr(r))}</li>`).join("")}</ul></div>` : ""}
+<div class="keep">${h2("Évolution")}${before ? `<table>${row("Examen précédent (même œil)", `${dFr(before.date)}, ${tr("degré")} ${degree(before.grade)}`)}${row("Examen actuel", `${dFr(e.exam_date)}, ${tr("degré")} ${degree(g)}`)}${row("Comparaison", trend)}</table>` : `<p>${tr("Aucun examen précédent du même œil avec un degré connu.")}</p>`}</div>
+${h2("Conduite à tenir")}<div class="keep"><p><b>${tr(advice)}</b></p><table>${row("Prochain contrôle", e.followup ? dFr(e.followup.due_date) : "À fixer avec le médecin")}${e.followup?.note ? `<tr><th>${tr("Consigne du médecin")}</th><td>${esc(e.followup.note)}</td></tr>` : ""}</table>
+<p>${tr("Un bon équilibre de la glycémie et de la tension aide à protéger la rétine.")}</p></div><p class="urgent"><b>${tr("Consultez en urgence")}</b> ${tr("en cas de baisse soudaine de la vue, de douleur, d'éclairs, de taches noires ou d'un voile devant l'œil.")}</p>
+${f.reviewed || notes.length ? h2("Observations du médecin") + (notes.length ? notes.map((n) => `<div class="note"><b>${esc(n.d)}</b> <small>${esc(dtFr(n.t))}</small><div dir="auto">${esc(n.x)}</div></div>`).join("") : `<p>${tr("Aucune observation.")}</p>`) : ""}
+<div class="keep">${h2("Comprendre les degrés")}<table class="guide">${GRADES.map((c, i) => `<tr class="${i === g ? "on" : ""}"><th>${i} · ${name(i)}</th><td>${tr(i ? MEANING[i] : "Aucun signe visible de la maladie.")}</td></tr>`).join("")}</table></div>
+<div class="keep">${h2("Méthode et limites")}<ul><li>${tr("L'image est analysée par un programme entraîné sur des photographies de fond d'œil (base APTOS 2019).")}</li><li>${tr("L'analyse peut se tromper et manquer une maladie. Ce résultat n'est pas un diagnostic.")}</li><li>${tr("L'œdème de la macula et les autres maladies de l'œil ne sont pas recherchés.")}</li></ul></div>
+${f.reviewed ? `<div class="sign"><div><small>${tr("Médecin")}</small><br><b>${esc(e.reviewed_by)}</b><br>${esc(dtFr(e.reviewed_at))}</div><div><small>${tr("Signature et cachet")}</small></div></div>` : ""}
+<footer>${tr("Prototype académique d'aide au dépistage, non certifié.")} ${forPatient ? tr("Pour toute question, parlez-en à votre médecin.") : ""}</footer>
 </body></html>`;
 }
 

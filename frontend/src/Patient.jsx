@@ -40,10 +40,10 @@ function Login({ onDone, register }) {
   const switchMode = () => { setSignup(!signup); setErr(null); setF({ name: "", username: "", password: "", confirm: "" }); };
   return (
     <div className="login">
-      <RetinaStages title="Dépister avant les premiers symptômes." text="Le diabète peut abîmer la rétine sans que la vue baisse. Envoyez une image de fond d'œil : l'IA l'analyse tout de suite, et votre médecin peut vérifier le résultat." />
+      <RetinaStages title="Dépister avant les premiers symptômes." text="Le diabète peut abîmer la rétine sans que la vue baisse. Envoyez une image de fond d'œil : elle est analysée tout de suite, et votre médecin peut vérifier le résultat." />
       <form onSubmit={submit}>
         <h2>{signup ? "Créer un compte" : "Connexion"}</h2>
-        <p className="muted">{signup ? "Un dossier personnel sera créé à votre nom." : "Retrouvez vos images, les résultats de l'IA et les avis de votre médecin."}</p>
+        <p className="muted">{signup ? "Un dossier personnel sera créé à votre nom." : "Retrouvez vos images, vos résultats et les avis de votre médecin."}</p>
         {signup && <Field label="Nom complet" value={f.name} onChange={set("name")} />}
         <Field label="Identifiant" value={f.username} onChange={set("username")} autoComplete="username" />
         <Field label="Mot de passe" type="password" value={f.password} onChange={set("password")} autoComplete={signup ? "new-password" : "current-password"} />
@@ -85,7 +85,7 @@ function Analyse({ onSent }) {
   return (
     <div className="card">
       <h3>Analyser une image</h3>
-      <p className="muted small">1. Envoyez votre image. 2. L'IA donne son résultat. 3. Si vous le voulez, demandez au médecin de le vérifier.</p>
+      <p className="muted small">1. Envoyez votre image. 2. Le résultat s'affiche. 3. Si vous le voulez, demandez au médecin de le vérifier.</p>
       <AddImage label="Analyser mon image" onAdded={(_, id) => onSent(id)} />
       <p className="muted small">En cas de baisse soudaine de la vue ou de douleur, consultez tout de suite, quel que soit le résultat.</p>
     </div>
@@ -94,7 +94,7 @@ function Analyse({ onSent }) {
 
 function State({ e }) {
   if (e.status !== "pending") return <p className="state">{tr("Vérifié par {n}", { n: e.reviewed_by })}</p>;
-  return <p className="state pending">{!hasResult(e) ? "En attente du médecin" : e.asked ? "Résultat de l'IA, vérification demandée" : "Résultat de l'IA, non vérifié"}</p>;
+  return <p className="state pending">{!hasResult(e) ? "En attente du médecin" : e.asked ? "Vérification demandée au médecin" : "Pas encore vérifié par un médecin"}</p>;
 }
 
 function Record({ onLogout }) {
@@ -116,7 +116,7 @@ function Record({ onLogout }) {
   const see = (id) => { setShown(id); setTimeout(() => top.current?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" }), 60); };
   const open = async (e) => {
     try {
-      setReport({ id: e.id, name: `compte-rendu_${e.exam_date}.html`, html: await buildReport({ ...e, patient: p, clinic, reviews: [], comments: e.messages.map((m) => ({ doctor: m.doctor, created_at: m.created_at, text: m.text })), ai: {} }, true) });
+      setReport({ id: e.id, name: `compte-rendu_${e.exam_date}.html`, html: await buildReport({ ...e, patient: p, clinic, reviews: [], comments: e.messages, followup: next, history: data.exams }, true) });
       setTimeout(() => document.getElementById("patient-report")?.scrollIntoView({ block: "center" }), 60);
     } catch (x) { fail(x); }
   };
@@ -159,7 +159,7 @@ function Record({ onLogout }) {
                 <State e={e} />
                 <div className="p-acts">
                   {hasResult(e) && e.id !== main.id && <button className="secondary" onClick={() => see(e.id)}>Voir le résultat</button>}
-                  {e.status !== "pending" && <button className="secondary" onClick={() => open(e)}>Voir le compte rendu</button>}
+                  {hasResult(e) && <button className="secondary" onClick={() => open(e)}>Voir le compte rendu</button>}
                   {e.status === "pending" && e.mine && <button className="link danger" onClick={() => withdraw(e.id)}>Retirer</button>}
                 </div>
               </div>

@@ -27,7 +27,7 @@ export const gradeLabel = (g, discordant) => (g == null ? (discordant ? "incerta
 // Évolution entre deux examens (a = le plus ancien, b = le plus récent)
 export function evolution(a, b) {
   const x = finalOf(a), y = finalOf(b);
-  const out = (text, tone, n) => ({ text: tr(text, { n }) + (x.reviewed && y.reviewed ? "" : ` ${tr("(inclut des résultats IA non validés)")}`), tone });
+  const out = (text, tone, n) => ({ text: tr(text, { n }) + (x.reviewed && y.reviewed ? "" : ` ${tr("(inclut des résultats non vérifiés)")}`), tone });
   if (x.grade == null || y.grade == null) {
     if (x.detected !== y.detected) return y.detected ? out("Apparition de signes de rétinopathie", "worse") : out("Disparition des signes détectés", "better");
     return out("Évolution non évaluable : degré indisponible", "unknown");
@@ -228,7 +228,7 @@ export function Evolution({ exams }) {      // onPick : points cliquables (espac
             {list.length > 1 && <polyline className="trace" pathLength="1" fill="none" stroke={EYE_COLOR[eye]} strokeWidth="2" points={list.map((p) => `${x(p.t)},${y(p.g)}`).join(" ")} />}
             {list.map((p) => (
               <circle key={p.e.id} cx={x(p.t)} cy={y(p.g)} r={6} stroke={EYE_COLOR[eye]} strokeWidth="2.5" fill={finalOf(p.e).reviewed ? EYE_COLOR[eye] : "#fff"}>
-                <title>{`${dFr(p.e.exam_date)} · ${tr(eye)} · ${tr("degré {n}", { n: p.g })} ${tr(finalOf(p.e).reviewed ? "(validé)" : "(IA, non validé)")}`}</title>
+                <title>{`${dFr(p.e.exam_date)} · ${tr(eye)} · ${tr("degré {n}", { n: p.g })} ${tr(finalOf(p.e).reviewed ? "(validé)" : "(non vérifié)")}`}</title>
               </circle>
             ))}
           </g>
@@ -238,7 +238,7 @@ export function Evolution({ exams }) {      // onPick : points cliquables (espac
       </svg>
       <p className="muted small">
         {Object.keys(groups).map((eye) => <span key={eye} className="leg"><i style={{ background: EYE_COLOR[eye] }} />{eye}</span>)}
-        {pts.some((p) => !finalOf(p.e).reviewed) && "Point plein : résultat validé par un médecin ; point creux : résultat de l'IA non validé."}
+        {pts.some((p) => !finalOf(p.e).reviewed) && "Point plein : résultat vérifié par un médecin ; point creux : résultat non vérifié."}
       </p>
     </div>
   );
@@ -295,7 +295,7 @@ export function CompareExams({ exams }) {
               <img src={`/api/exams/${e.id}/image/${kind}`} alt={`Examen ${k ? "B" : "A"}`} />
               <figcaption>
                 <b>{k ? "B" : "A"} · {dFr(e.exam_date)} · {e.eye}</b><br />
-                {f.detected ? "Rétinopathie" : "Pas de rétinopathie"}, degré {f.grade ?? "n.d."} {f.reviewed ? "(validé)" : "(IA, non validé)"}<br />
+                {f.detected ? "Rétinopathie" : "Pas de rétinopathie"}, degré {f.grade ?? "n.d."} {f.reviewed ? "(validé)" : "(non vérifié)"}<br />
                 <small>Score IA {pct(e.ai_probability)}</small>
               </figcaption>
             </figure>

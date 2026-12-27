@@ -133,6 +133,9 @@ def test_patient_gets_ai_result_then_may_ask_the_doctor(client):
     added = exam(client, mine)["id"]                                         # examen ajouté par le médecin : masqué jusqu'à sa validation
     hidden = next(x for x in p.get("/api/portal/timeline").json() if x["id"] == added)
     assert not any(k.startswith("ai") for k in hidden) and p.get(f"/api/portal/exams/{added}/gradcam").status_code == 404
+    assert p.get(f"/api/portal/exams/{added}/report").status_code == 404 and other.get(f"/api/portal/exams/{eid}/report").status_code == 404
+    detail = p.get(f"/api/portal/exams/{eid}/report").json()
+    assert len(detail["ai"]["stage"]["probs"]) == 5 and detail["uncertainty"]["level"] in ("faible", "moyenne", "élevée")
     client.post(f"/api/exams/{added}/archive")
     assert p.get("/api/portal/record").json()["exams"] == []
     assert p.post("/api/predict", files=image()).status_code == 401          # pas de contournement par l'analyse brute

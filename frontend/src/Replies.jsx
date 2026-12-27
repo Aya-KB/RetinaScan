@@ -77,7 +77,7 @@ export default function Reply({ m, mode, data, onAttach, onOpen, onChange }) {
     case "records": return <Records d={d} onOpen={onOpen} />;
     case "exam": return <><p>L'image est analysée et enregistrée dans le dossier.</p><DoctorExam id={d.exam} onOpen={onOpen} /></>;
     case "doc": return <p>{tr("Le document est ajouté à la bibliothèque ({n} passage(s)). Posez une question sur son contenu.", { n: d.parts })}</p>;
-    case "send": return <><p>Importez une photo de votre rétine. L'IA donne un résultat tout de suite. Vous pourrez ensuite demander la vérification du médecin.</p><button className="primary auto" onClick={onAttach}><Icon name="upload" />Importer une image</button></>;
+    case "send": return <><p>Importez une photo de votre rétine. Le résultat s'affiche tout de suite. Vous pourrez ensuite demander la vérification du médecin.</p><button className="primary auto" onClick={onAttach}><Icon name="upload" />Importer une image</button></>;
     case "sent": return <ExamCard id={d.exam} data={data} onChange={onChange} />;
     case "result": return <><p>Voici votre dernier résultat.</p><ExamCard id={d.exam} data={data} onChange={onChange} /></>;
     case "noresult": return <p>{data.exams.length ? "Votre médecin n'a pas encore validé votre examen. Le résultat apparaîtra dans « Mes résultats »." : "Vous n'avez pas encore d'examen. Importez une image de votre rétine pour la faire analyser."}</p>;

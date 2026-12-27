@@ -274,7 +274,7 @@ function Reports({ exams, fail }) {
     setBusy(true); setReport(null);
     try {
       const e = await api(`/exams/${x.id}`);
-      setReport({ id: e.id, html: await buildReport(e), name: `compte-rendu_${e.patient.code.replace(/[^A-Za-z0-9_-]+/g, "-")}_${e.exam_date}.html` });
+      setReport({ id: e.id, html: await buildReport({ ...e, followup: (await api(`/patients/${e.patient.id}/followup`)).followup }), name: `compte-rendu_${e.patient.code.replace(/[^A-Za-z0-9_-]+/g, "-")}_${e.exam_date}.html` });
     } catch (err) { fail(err); } finally { setBusy(false); }
   };
   const print = () => { const w = document.getElementById("report-frame").contentWindow; w.focus(); w.print(); };

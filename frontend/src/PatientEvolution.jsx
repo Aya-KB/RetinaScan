@@ -9,8 +9,8 @@ const EYES = ["Œil droit", "Œil gauche", "Non précisé"];
 const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const describe = (e) => {
   const f = finalOf(e);
-  if (!f.reviewed && e.ai_discordant) return `${tr("Résultat incertain")} (${tr("IA, non vérifié")})`;
-  return `${tr(f.detected ? "Signes de rétinopathie" : "Pas de signe détecté")}${f.grade != null ? `, ${tr("degré {n}", { n: f.grade })} / 4` : ""}${f.reviewed ? "" : ` (${tr("IA, non vérifié")})`}`;
+  if (!f.reviewed && e.ai_discordant) return `${tr("Résultat incertain")} (${tr("non vérifié")})`;
+  return `${tr(f.detected ? "Signes de rétinopathie" : "Pas de signe détecté")}${f.grade != null ? `, ${tr("degré {n}", { n: f.grade })} / 4` : ""}${f.reviewed ? "" : ` (${tr("non vérifié")})`}`;
 };
 
 export function AddImage({ onAdded, label, initial = null }) {
@@ -80,7 +80,7 @@ export default function PatientEvolution({ onLogout }) {
   const list = exams.filter((e) => e.eye === current);   // on ne compare jamais un œil avec l'autre
   return (
     <div className="portal">
-      <div className="phead"><div><h2>Mon évolution</h2><p className="muted">Vos résultats dans le temps : ceux de l'IA et ceux vérifiés par le médecin.</p></div></div>
+      <div className="phead"><div><h2>Mon évolution</h2><p className="muted">Vos résultats dans le temps : ceux de vos images et ceux vérifiés par le médecin.</p></div></div>
       {!exams.length ? <p className="empty-state">Votre évolution apparaîtra ici après une première image analysée.</p> : (
         <>
           {eyes.length > 1 && <div className="tabs-l">{eyes.map((x) => <button key={x} className={x === current ? "active" : ""} onClick={() => setEye(x)}>{x}</button>)}</div>}

@@ -70,7 +70,7 @@ function About({ mode, onBack }) {
       <ul>
         <li>Il ne pose pas de diagnostic : la décision revient au médecin.</li>
         <li>Il reconnaît des mots-clés et retrouve des textes déjà écrits. Une phrase inhabituelle peut être mal comprise.</li>
-        {mode === "patient" && <li>Le résultat de l'IA peut être faux : seule la vérification du médecin le confirme.</li>}
+        {mode === "patient" && <li>Le résultat automatique peut être faux : seule la vérification du médecin le confirme.</li>}
       </ul>
       <h3>Vos données</h3>
       <ul>

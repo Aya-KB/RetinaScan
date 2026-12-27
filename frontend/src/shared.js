@@ -8,6 +8,21 @@ export const GRADES = [
   { name: "Sévère", color: "#d1642f", advice: "Une consultation spécialisée rapide est recommandée." },
   { name: "Proliférante", color: "#b3342a", advice: "Une consultation spécialisée urgente est recommandée." },
 ];
+// Explication et conduite à tenir pour chaque degré (patient et compte rendu)
+export const MEANING = [
+  "Le médecin n'a pas vu de signe de la maladie sur cette image.",
+  "Les petits vaisseaux de la rétine montrent de premiers signes discrets.",
+  "Plusieurs petits vaisseaux de la rétine sont abîmés.",
+  "Beaucoup de vaisseaux sont abîmés : la rétine reçoit moins bien le sang.",
+  "De nouveaux vaisseaux fragiles se forment dans l'œil et peuvent saigner.",
+];
+export const NEXT = [
+  "Continuez les contrôles réguliers, même si vous voyez bien.",
+  "Parlez-en à votre médecin et respectez la date du prochain contrôle.",
+  "Une consultation chez l'ophtalmologue est recommandée.",
+  "Prenez rapidement rendez-vous chez l'ophtalmologue.",
+  "Consultez l'ophtalmologue en urgence.",
+];
 export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 // Espace insécable avant la ponctuation double : jamais de « ? » ou de « : » seul en début de ligne
 export const fr = (s) => s.replace(/ ([?!:;»])/g, "\u00a0$1").replace(/« /g, "«\u00a0");
