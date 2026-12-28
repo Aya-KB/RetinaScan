@@ -405,7 +405,9 @@ Dans une première version, le patient attendait la validation du médecin avant
 Ce choix rend l'outil plus utile, mais il crée un risque : un malade non détecté pourrait être rassuré à tort. L'interface le limite sans le supprimer. Elle rappelle que l'analyse peut manquer une maladie, affiche \og Résultat incertain \fg{} lorsque les deux modèles se contredisent et conseille de consulter sans attendre en cas de symptôme. Un examen ajouté par le médecin reste, lui, masqué jusqu'à sa validation. Les corrections peuvent ensuite servir à réentraîner le modèle.
 
 \subsection{Compte rendu d'examen}
-Chaque résultat donne lieu à un compte rendu imprimable ou enregistrable en PDF. Il réunit la conclusion, l'image et sa carte Grad-CAM, le score et sa fiabilité, la répartition entre les degrés, l'évolution depuis l'examen précédent du même œil, la conduite à tenir, les observations du médecin et un emplacement pour sa signature. Tant que l'examen n'est pas vérifié, le document l'indique clairement.
+Chaque résultat donne lieu à un compte rendu imprimable ou enregistrable en PDF. Il réunit la conclusion, l'image et sa carte Grad-CAM, l'évolution depuis l'examen précédent du même œil, la conduite à tenir, les observations du médecin et un emplacement pour sa signature. Tant que l'examen n'est pas vérifié, le document l'indique clairement.
+
+Le document existe en deux versions. Celle du médecin contient une analyse détaillée : score, fiabilité, stabilité et répartition entre les degrés. Le patient n'a pas besoin de ces mesures techniques : sa version les remplace par une phrase simple lorsque le résultat est peu fiable.
 
 \subsection{Risque de progression}
 Le projet ne possède pas de données de suivi : il ne calcule donc pas de probabilité personnelle. Le dossier affiche à la place un risque publié, observé sur une cohorte britannique de 50~254 yeux~\cite{lee}.
@@ -485,7 +487,7 @@ L'écran de relecture réunit l'image, les zones suspectes, la proposition de l'
 Le dossier rassemble les examens et leur évolution dans le temps. Deux dates peuvent être comparées.
 \renewcommand{\hautcap}{0.33}\capture{ui_risque.png}{Risque de progression et facteurs cliniques}
 Le risque publié pour le degré du patient est affiché avec sa source, au-dessus des facteurs présents dans le dossier.
-\begin{figure}[H]\centering\fbox{\includegraphics[page=1,width=0.46\textwidth]{compte_rendu.pdf}}\hfill\fbox{\includegraphics[page=2,width=0.46\textwidth]{compte_rendu.pdf}}\caption{Compte rendu d'examen (deux premières pages)}\end{figure}
+\begin{figure}[H]\centering\fbox{\includegraphics[page=1,width=0.46\textwidth]{compte_rendu.pdf}}\hfill\fbox{\includegraphics[page=2,width=0.46\textwidth]{compte_rendu.pdf}}\caption{Compte rendu d'examen, version du médecin (deux premières pages)}\end{figure}
 Dans cet exemple, l'IA proposait le degré 4 et le médecin a retenu le degré 3. Le compte rendu garde les deux informations et précise que la conclusion du médecin est celle qui compte.
 \renewcommand{\hautcap}{0.3}\capture{ui_performance.png}{Performance de l'IA expliquée au médecin (extrait)}
 Cette page remplace les termes techniques par des phrases simples. Elle présente le test sur 569 images, puis compare les réponses de l'IA aux décisions du médecin sur ses propres patients. Les mesures techniques restent accessibles dans un volet séparé.

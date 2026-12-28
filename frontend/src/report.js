@@ -33,7 +33,7 @@ ul{margin:4px 0;padding-inline-start:20px}.note{padding:11px 15px;border-radius:
 /* marge de page nulle : le navigateur n'imprime ni adresse ni date ; l'en-tête et le pied vides du tableau refont la marge sur chaque page */
 @page{size:A4;margin:0}@media print{body{padding:0 13mm;max-width:none}.page>thead td,.page>tfoot td{height:13mm}}@media screen and (max-width:640px){body{padding:14px}.two,.imgs,.sign{grid-template-columns:1fr}.head{flex-wrap:wrap}.head .ref{margin:0;text-align:start}.bars div{grid-template-columns:104px 1fr 48px}}`;
 
-// Compte rendu détaillé, commun au patient et au médecin. Celui du patient suit sa langue et ne contient pas les mesures expérimentales (taches, macula).
+// Compte rendu détaillé, commun au patient et au médecin. Celui du patient suit sa langue et ne contient pas l'analyse détaillée (score, fiabilité, répartition), réservée au médecin.
 // e : examen, avec patient, clinic, reviews, comments, followup ; history (patient) : ses examens, pour trouver le précédent.
 export async function buildReport(e, forPatient = false) {
   const base = forPatient ? `/api/portal/exams/${e.id}` : `/api/exams/${e.id}/image`;
@@ -57,6 +57,18 @@ export async function buildReport(e, forPatient = false) {
   const meaning = vague ? "L'analyse n'a pas donné de degré fiable pour cette image." : g == null ? "Le degré n'a pas été précisé." : g === 0 ? "Aucun signe de la maladie n'a été détecté sur cette image." : MEANING[g];
   const advice = vague ? "Faites vérifier cette image par un médecin." : g == null ? "Demandez à votre médecin d'expliquer ce résultat." : NEXT[g];
   const spots = (s) => `${s.count} (${num(s.area)} %)`;
+  // Le patient lit une phrase simple si le résultat est peu fiable ; les mesures de l'analyse sont réservées au médecin
+  const cautions = f.reviewed ? [] : [!vague && u.level === "élevée" && "Cette image est difficile à analyser. Demandez la vérification du médecin.",
+    warnings.length > 0 && "La photo semble de mauvaise qualité : le résultat est moins fiable. Essayez avec une photo plus nette."].filter(Boolean);
+  const analysis = forPatient ? "" : `${h2("Analyse détaillée de l'image")}<div class="two"><table>
+${row("Proposition de l'IA", `${tr(e.ai_detected ? "Rétinopathie présente" : "Pas de rétinopathie")}, ${e.ai_discordant ? tr("modèles discordants") : degree(e.ai_grade)}`)}
+${row("Score de détection", `${pct(ai.probability)} (${tr("seuil")} ${pct(ai.threshold, 0)})`)}${row("Fiabilité de l'analyse", RELIABILITY[u.level])}
+${ai.stability ? row("Stabilité", tr("même réponse pour {a} orientations de l'image sur {n}", { a: ai.stability.agree, n: ai.stability.n })) : ""}
+${x.lesions ? row("Taches claires (part de l'image)", spots(x.lesions.bright)) + row("Taches sombres (part de l'image)", spots(x.lesions.dark)) : ""}
+${x.macula?.suspected ? row("Macula", "Taches claires proches du centre : à vérifier par un examen spécialisé (OCT)") : ""}</table>
+${probs ? `<div class="bars keep"><small>${tr("Répartition de l'analyse entre les degrés")}</small>${probs.map((v, i) => `<div><span>${i} · ${name(i)}</span><i style="--w:${(v * 100).toFixed(1)}%;--c:${GRADES[i].color}"></i><b>${pct(v, 0)}</b></div>`).join("")}</div>` : ""}</div>
+<p class="muted">${e.status === "corrected" ? `<b>${tr("Le médecin a corrigé l'analyse automatique : c'est sa conclusion qui compte.")}</b> ` : ""}${tr("Une rétinopathie est signalée quand le score atteint le seuil. Le score n'est pas la probabilité d'être malade.")}${x.lesions ? ` ${tr("Le comptage des taches est expérimental et n'a pas de valeur clinique établie.")}` : ""}</p>
+${u.reasons.length || warnings.length ? `<div class="note"><b>${tr("Points à vérifier")}</b><ul>${[...u.reasons, ...warnings].map((r) => `<li>${esc(tr(r))}</li>`).join("")}</ul></div>` : ""}`;
   return `<!doctype html><html lang="${htmlLang()}" dir="${dir()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${tr("Compte rendu")} ${esc(p.code)} ${esc(e.exam_date)}</title><style>${CSS}</style></head><body><table class="page"><thead><tr><td></td></tr></thead><tbody><tr><td>
 <div class="head">${LOGO}<div><b>${esc(e.clinic || "RetinaScan")}</b><small>${tr("Dépistage de la rétinopathie diabétique")}</small></div><div class="ref"><small>${tr("Compte rendu n°")} <span dir="ltr">RS-${String(e.id).padStart(5, "0")}</span><br>${tr("Édité le")} ${esc(new Date().toLocaleDateString(locale()))}</small></div></div>
 <h1>${tr("Compte rendu d'examen du fond d'œil")}</h1>
@@ -66,17 +78,8 @@ export async function buildReport(e, forPatient = false) {
 ${h2("Conclusion")}<div class="result" style="--g:${vague || g == null ? "#d9962b" : GRADES[g].color}"><strong>${verdict}</strong><p>${tr("Degré")} : <b>${degree(g)}</b></p><p>${tr(meaning)}</p>
 <div class="scale">${GRADES.map((c, i) => `<div class="${i === g ? "on" : ""}" style="--c:${c.color}"><b>${i}</b>${name(i)}</div>`).join("")}</div></div>
 <div class="keep">${h2("Images")}<div class="imgs">${fig(orig, "Image analysée", "Photographie du fond d'œil utilisée pour l'analyse.")}${fig(cam, "Zones importantes pour l'analyse", "Les couleurs chaudes montrent les zones qui ont le plus compté. Ce n'est pas la preuve d'une lésion.")}</div></div>
-${h2("Analyse détaillée de l'image")}<div class="two"><table>
-${forPatient ? "" : row("Proposition de l'IA", `${tr(e.ai_detected ? "Rétinopathie présente" : "Pas de rétinopathie")}, ${e.ai_discordant ? tr("modèles discordants") : degree(e.ai_grade)}`)}
-${row("Score de détection", `${pct(ai.probability)} (${tr("seuil")} ${pct(ai.threshold, 0)})`)}${row("Fiabilité de l'analyse", RELIABILITY[u.level])}
-${ai.stability ? row("Stabilité", tr("même réponse pour {a} orientations de l'image sur {n}", { a: ai.stability.agree, n: ai.stability.n })) : ""}
-${!forPatient && x.lesions ? row("Taches claires (part de l'image)", spots(x.lesions.bright)) + row("Taches sombres (part de l'image)", spots(x.lesions.dark)) : ""}
-${!forPatient && x.macula?.suspected ? row("Macula", "Taches claires proches du centre : à vérifier par un examen spécialisé (OCT)") : ""}</table>
-${probs ? `<div class="bars keep"><small>${tr("Répartition de l'analyse entre les degrés")}</small>${probs.map((v, i) => `<div><span>${i} · ${name(i)}</span><i style="--w:${(v * 100).toFixed(1)}%;--c:${GRADES[i].color}"></i><b>${pct(v, 0)}</b></div>`).join("")}</div>` : ""}</div>
-<p class="muted">${e.status === "corrected" ? `<b>${tr("Le médecin a corrigé l'analyse automatique : c'est sa conclusion qui compte.")}</b> ` : ""}${tr("Une rétinopathie est signalée quand le score atteint le seuil. Le score n'est pas la probabilité d'être malade.")}${!forPatient && x.lesions ? ` ${tr("Le comptage des taches est expérimental et n'a pas de valeur clinique établie.")}` : ""}</p>
-${u.reasons.length || warnings.length ? `<div class="note"><b>${tr("Points à vérifier")}</b><ul>${[...u.reasons, ...warnings].map((r) => `<li>${esc(tr(r))}</li>`).join("")}</ul></div>` : ""}
-<div class="keep">${h2("Évolution")}${before ? `<table>${row("Examen précédent (même œil)", `${dFr(before.date)}, ${tr("degré")} ${degree(before.grade)}`)}${row("Examen actuel", `${dFr(e.exam_date)}, ${tr("degré")} ${degree(g)}`)}${row("Comparaison", trend)}</table>` : `<p>${tr("Aucun examen précédent du même œil avec un degré connu.")}</p>`}</div>
-${h2("Conduite à tenir")}<div class="keep"><p><b>${tr(advice)}</b></p><table>${row("Prochain contrôle", e.followup ? dFr(e.followup.due_date) : "À fixer avec le médecin")}${e.followup?.note ? `<tr><th>${tr("Consigne du médecin")}</th><td>${esc(e.followup.note)}</td></tr>` : ""}</table>
+${analysis}<div class="keep">${h2("Évolution")}${before ? `<table>${row("Examen précédent (même œil)", `${dFr(before.date)}, ${tr("degré")} ${degree(before.grade)}`)}${row("Examen actuel", `${dFr(e.exam_date)}, ${tr("degré")} ${degree(g)}`)}${row("Comparaison", trend)}</table>` : `<p>${tr("Aucun examen précédent du même œil avec un degré connu.")}</p>`}</div>
+${h2("Conduite à tenir")}<div class="keep"><p><b>${tr(advice)}</b></p>${forPatient ? cautions.map((c) => `<div class="note">${tr(c)}</div>`).join("") : ""}<table>${row("Prochain contrôle", e.followup ? dFr(e.followup.due_date) : "À fixer avec le médecin")}${e.followup?.note ? `<tr><th>${tr("Consigne du médecin")}</th><td>${esc(e.followup.note)}</td></tr>` : ""}</table>
 <p>${tr("Un bon équilibre de la glycémie et de la tension aide à protéger la rétine.")}</p></div><p class="urgent"><b>${tr("Consultez en urgence")}</b> ${tr("en cas de baisse soudaine de la vue, de douleur, d'éclairs, de taches noires ou d'un voile devant l'œil.")}</p>
 ${f.reviewed || notes.length ? h2("Observations du médecin") + (notes.length ? notes.map((n) => `<div class="note"><b>${esc(n.d)}</b> <small>${esc(dtFr(n.t))}</small><div dir="auto">${esc(n.x)}</div></div>`).join("") : `<p>${tr("Aucune observation.")}</p>`) : ""}
 <div class="keep">${h2("Comprendre les degrés")}<table class="guide">${GRADES.map((c, i) => `<tr class="${i === g ? "on" : ""}"><th>${i} · ${name(i)}</th><td>${tr(i ? MEANING[i] : "Aucun signe visible de la maladie.")}</td></tr>`).join("")}</table></div>

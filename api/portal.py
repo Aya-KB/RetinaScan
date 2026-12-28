@@ -321,13 +321,13 @@ def timeline_image(eid: int, a=Depends(ready_patient)):
 
 @router.get("/portal/exams/{eid}/report")
 def report_data(eid: int, a=Depends(ready_patient)):
-    """Mesures de l'analyse pour le compte rendu détaillé, si le patient connaît le résultat de l'examen."""
+    """Fiabilité de l'analyse pour le compte rendu, si le patient connaît le résultat. Les scores restent côté médecin."""
     with db() as c:
         r = c.execute(f"SELECT ai_json FROM live_exams WHERE id = ? AND patient_id = ? AND {VISIBLE}", (eid, a["patient_id"])).fetchone()
     if r is None:
         raise HTTPException(404, "Examen introuvable.")
     ai = json.loads(r["ai_json"])
-    return dict(ai={k: ai.get(k) for k in ("probability", "threshold", "stage", "quality", "stability")}, uncertainty=insight.uncertainty(ai))
+    return dict(ai=dict(quality=ai.get("quality")), uncertainty=dict(level=insight.uncertainty(ai)["level"]))
 
 
 class Ask(BaseModel):
