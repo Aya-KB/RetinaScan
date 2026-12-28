@@ -121,7 +121,6 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Aide à la relecture** : examens classés par priorité avec les raisons, niveau d'incertitude, taches claires et sombres contournées et mesurées,
   doute sur la macula, comparaison avec l'examen précédent.
 - **Données cliniques** : HbA1c, glycémie, tension et durée du diabète dans le temps, réunies avec le degré de l'image.
-- **Risque de progression** : part des yeux passés au stade proliférant en 5 ans selon le degré, d'après une cohorte publiée (Lee et al., 2017), à lire avec les facteurs cliniques.
 - **Alertes** : aggravation, degré élevé, HbA1c en hausse. Elles s'affichent dans l'application (ni SMS ni courriel).
 - **Recherche en langage naturel** : « patients avec aggravation et sans rendez-vous ». Les critères compris sont toujours affichés.
 - **Un seul assistant pour le patient et le médecin** : un bouton ouvre la même fenêtre dans les deux espaces. Conversations enregistrées, à chercher, épingler, renommer ou supprimer ;
@@ -139,8 +138,8 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Espace admin** : comptes des médecins et des patients, suivi des examens, version des modèles, notifications, réglages, journal,
   sauvegarde chiffrée par mot de passe et restauration. Un médecin n'est accepté que sur preuves : spécialité, numéro d'Ordre, lieu d'exercice, contact et justificatif (photo ou PDF), avec trois points à contrôler ; un refus est motivé et le demandeur lit le motif. L'application ne confirme pas elle-même le numéro auprès de l'Ordre. Il gère l'identité et les accès, jamais les données médicales. Connexion par nom et mot de passe. Comptes médecin et administrateur séparés : chacun n'ouvre que son espace. Le premier compte créé est administrateur ; il crée ensuite les autres comptes, ou accepte les demandes faites avec « Créer un compte » sur les écrans de connexion médecin et admin ; la réponse s'affiche sur l'écran de connexion du navigateur qui a fait la demande. Seuls des totaux anonymes y figurent.
 
-**Limites de ces aides** : ce sont des règles choisies pour le projet, sans validation clinique. Le risque de progression est une moyenne de groupe publiée,
-pas une probabilité personnelle : le projet n'a pas de données de suivi. L'œdème maculaire n'est pas diagnostiqué. La mesure des lésions n'a pas été comparée à des annotations d'experts : elle
+**Limites de ces aides** : ce sont des règles choisies pour le projet, sans validation clinique. L'application ne calcule pas de probabilité
+personnelle d'aggravation : le projet n'a pas de données de suivi. L'œdème maculaire n'est pas diagnostiqué. La mesure des lésions n'a pas été comparée à des annotations d'experts : elle
 confond parfois des cicatrices de laser avec des lésions et manque les microanévrismes. Les traductions sont à relire.
 
 ## Tests

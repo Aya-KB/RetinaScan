@@ -82,7 +82,7 @@ def _exams(c, pid):
 def clinical(pid: int, doc=Depends(current_doctor)):
     with db(doc) as c:
         p, m, e = _patient(c, pid), _measures(c, pid), _exams(c, pid)
-    return dict(diabetes_since=p["diabetes_since"], measures=m, factors=insight.factors(p, m, e), prognosis=insight.prognosis(e), progression=insight.progression(e))
+    return dict(diabetes_since=p["diabetes_since"], measures=m, factors=insight.factors(p, m, e), progression=insight.progression(e))
 
 
 class SinceIn(BaseModel):

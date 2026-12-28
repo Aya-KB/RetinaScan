@@ -72,7 +72,6 @@ def test_clinical_factors(client, case):
     r = client.get(f"/api/patients/{case}/clinical").json()
     f = r["factors"]
     assert (f["present"], f["known"], f["level"]) == (5, 5, "surveillance renforcée")
-    assert (r["prognosis"]["grade"], r["prognosis"]["percent"], r["prognosis"]["reviewed"]) == (3, 45.5, True)
     assert r["progression"][0]["change"] == 2 and r["progression"][0]["reviewed"]
     bad = [dict(hba1c=50), dict(systolic=120), dict(systolic=80, diastolic=90), {}, dict(hba1c=7, day=(TODAY + dt.timedelta(1)).isoformat())]
     assert all(client.post(f"/api/patients/{case}/measures", json=dict(dict(day=TODAY.isoformat()), **b)).status_code == 422 for b in bad)
