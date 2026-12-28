@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GRADES, pct, summarize, cautionsOf, api } from "./shared.js";
 import { LesionsImage, LesionsControls } from "./Lesions.jsx";
 import { FollowupCard } from "./Followup.jsx";
@@ -76,7 +76,7 @@ export function DoctorPassword({ space = "doctor", forced, onDone, onCancel }) {
   );
 }
 
-export function AuthForm({ status, onDone, admin = false }) {
+export function AuthForm({ status, onDone, admin = false, active = true }) {
   const [asking, setAsking] = useState(false);      // demande de compte, à accepter par un administrateur
   const [req, setReq] = useState(status.request);      // suite donnée à la demande faite depuis ce navigateur
   const setup = admin && status.first, create = setup || asking, space = admin ? "admin" : "doctor";      // le premier compte est toujours un administrateur
@@ -120,6 +120,12 @@ export function AuthForm({ status, onDone, admin = false }) {
     }).catch(() => {}), 5000);
     return () => clearInterval(t);
   }, [waiting, space]);
+  const seen = useRef(false);
+  useEffect(() => {      // « Compte accepté » ne s'affiche qu'une fois : il disparaît quand on quitte ou recharge la page
+    if (req?.state !== "accepted") return;
+    if (active && !seen.current) { seen.current = true; api(`/auth/request?space=${space}`, { method: "DELETE" }).catch(() => {}); }
+    else if (!active && seen.current) setReq(null);
+  }, [req?.state, active, space]);
   const forget = () => { setReq(null); api(`/auth/request?space=${space}`, { method: "DELETE" }).catch(() => {}); };
   const swap = () => { setAsking(!asking); setErr(null); setF({ ...f, password: "", confirm: "" }); };
   return (
@@ -486,7 +492,7 @@ export default function DoctorSpace({ onUser, target, active }) {      // target
   const logout = async (expired) => { if (!expired) await api("/auth/logout?space=doctor", { method: "POST" }).catch(() => {}); load(); };
   if (error) return <p className="error doc-msg">{error}</p>;
   if (!status) return <Loading />;
-  if (!status.user) return <AuthForm status={status} onDone={load} />;
+  if (!status.user) return <AuthForm status={status} onDone={load} active={active} />;
   if (status.user.must_change) return <div className="gate"><div className="mini-form"><DoctorPassword forced onDone={load} onCancel={() => logout(false)} /></div></div>;
   return <Workspace key={status.user.id} user={status.user} target={target} onLogout={logout} />;
 }

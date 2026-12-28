@@ -394,7 +394,7 @@ export default function AdminSpace({ active, onUser }) {
   if (error) return <p className="error doc-msg">{error}</p>;
   if (!status) return <Loading />;
   const u = status.user;
-  if (!u) return <AuthForm status={status} onDone={load} admin />;
+  if (!u) return <AuthForm status={status} onDone={load} active={active} admin />;
   if (u.must_change) return <div className="gate"><div className="mini-form"><DoctorPassword space="admin" forced onDone={load} onCancel={() => logout(false)} /></div></div>;
   return <AdminWorkspace key={u.id} onLogout={logout} />;
 }

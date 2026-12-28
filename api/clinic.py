@@ -330,7 +330,7 @@ def forget_request(request: Request, response: Response, space: Space = "doctor"
 
 
 @router.post("/auth/login")
-def auth_login(body: LoginIn, response: Response, space: Space = "doctor"):
+def auth_login(body: LoginIn, request: Request, response: Response, space: Space = "doctor"):
     key = name_key(body.name)
     count, until = FAILS.get(key, (0, 0))
     if until > time.time():
@@ -354,7 +354,8 @@ def auth_login(body: LoginIn, response: Response, space: Space = "doctor"):
         raise HTTPException(403, "Ce compte est un compte administrateur : utilisez l'espace admin." if row["is_admin"] else "Ce compte est un compte médecin : utilisez l'espace médecin.")
     _open_session(response, row)
     with db() as c:
-        c.execute("DELETE FROM account_requests WHERE doctor_id = ? AND state = 'accepted'", (row["id"],))      # suivi terminé
+        # Suivi terminé : pour ce compte, et pour toute réponse déjà affichée dans ce navigateur, même si un autre compte s'y connecte
+        c.execute("DELETE FROM account_requests WHERE (doctor_id = ? AND state = 'accepted') OR (token_hash = ? AND state != 'pending')", (row["id"], _request_key(request, space)))
         log(c, row["name"], "Connexion", "Espace admin" if row["is_admin"] else "Espace médecin")
     return _public(row)
 

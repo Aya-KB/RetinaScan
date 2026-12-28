@@ -123,6 +123,12 @@ def test_request_tracking(admin):
     assert yes.post("/api/auth/login", json=dict(name="Dr Suivi Oui", password="monmotdepasse")).status_code == 200
     assert follow(yes) is None                              # connecté : le message disparaît
     assert no.delete("/api/auth/request").status_code == 200 and follow(no) is None
+    shared = other()                                        # un autre médecin se connecte sur le même navigateur
+    ask_account(shared, "Dr Suivi Partage", "SUI-403")
+    login = lambda: shared.post("/api/auth/login", json=dict(name="Dr Suivi Oui", password="monmotdepasse")).status_code
+    assert login() == 200 and follow(shared)["state"] == "pending"      # sans réponse : le suivi reste
+    assert admin.post(f"/api/admin/doctors/{account(admin, 'Dr Suivi Partage')['id']}/accept", json=CHECKED).status_code == 200
+    assert follow(shared)["state"] == "accepted" and login() == 200 and follow(shared) is None
 
 
 def test_doctor_must_prove_who_he_is(admin):
