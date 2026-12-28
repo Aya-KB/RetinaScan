@@ -18,15 +18,36 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from api import vault
-from api.clinic import BASE, DB, FILES, PatientIn, SetupIn, _by_name, _create_doctor, _hash, apply_schemas, close_request, create_patient, current_admin, db, log, name_key, now, settings
+from api.clinic import BASE, DB, FILES, PROOFS, PatientIn, SetupIn, _by_name, _create_doctor, _hash, apply_schemas, close_request, create_patient, current_admin, db, log, name_key, now, save_pro, settings
 from api.portal import create_access, remove_access
+from api.proof import TYPES, check_order, clean
 
 router = APIRouter(prefix="/api/admin")
 
 
-class DoctorIn(BaseModel):
+class ProIn(BaseModel):
+    """Informations professionnelles saisies par l'administrateur, justificatif contrôlé en main propre (seen)."""
+    specialty: str = Field(default="", max_length=60)
+    order_number: str = Field(default="", max_length=40)
+    workplace: str = Field(default="", max_length=130)
+    city: str = Field(default="", max_length=70)
+    contact: str = Field(default="", max_length=130)
+    seen: bool = False
+
+
+class DoctorIn(ProIn):
     name: str = Field(min_length=2, max_length=80)
     is_admin: bool = False
+
+
+class Checks(BaseModel):      # les trois points contrôlés avant d'accepter un médecin
+    name_ok: bool = False
+    order_ok: bool = False
+    document_ok: bool = False
+
+
+class Refusal(BaseModel):
+    reason: str = Field(max_length=300)
 
 
 class DoctorPatch(BaseModel):      # le type de compte (médecin ou admin) ne change jamais
@@ -60,20 +81,37 @@ def overview(doc=Depends(current_admin)):
 @router.get("/doctors")
 def list_doctors(doc=Depends(current_admin)):
     with db() as c:
-        rows = c.execute("SELECT id, name, is_admin, active, pending, must_change, last_login, created_at, "
+        rows = c.execute("SELECT id, name, is_admin, active, pending, must_change, last_login, created_at, specialty, order_number, workplace, city, contact, proof, verified_at, verified_by, "
                          "(SELECT COUNT(*) FROM reviews r WHERE r.doctor_id = d.id) AS reviews FROM doctors d ORDER BY pending DESC, active DESC, name").fetchall()
-    return [dict(r, is_admin=bool(r["is_admin"]), active=bool(r["active"]), pending=bool(r["pending"]), must_change=bool(r["must_change"]), me=r["id"] == doc["id"]) for r in rows]
+    return [dict(r, is_admin=bool(r["is_admin"]), active=bool(r["active"]), pending=bool(r["pending"]), must_change=bool(r["must_change"]), me=r["id"] == doc["id"],
+                 proof=r["proof"] and r["proof"].rsplit(".", 1)[-1]) for r in rows]
 
 
 @router.post("/doctors")
 def create_doctor(body: DoctorIn, doc=Depends(current_admin)):
     """Le mot de passe provisoire n'est renvoyé qu'une fois ; le médecin le change à sa première connexion."""
-    password = secrets.token_urlsafe(9)
+    password, pro = secrets.token_urlsafe(9), None if body.is_admin else _seen(body)
     with db() as c:
+        if pro:
+            check_order(c, pro["order_number"])
         row = _create_doctor(c, SetupIn(name=body.name, password=password), body.is_admin)
         c.execute("UPDATE doctors SET must_change = 1 WHERE id = ?", (row["id"],))
+        if pro:
+            save_pro(c, row["id"], pro)
+            _verified(c, row["id"], doc)
         log(c, doc["name"], "Compte administrateur créé" if body.is_admin else "Compte médecin créé", row["name"])
     return dict(name=row["name"], password=password)
+
+
+def _seen(body: ProIn):
+    pro = clean(body.specialty, body.order_number, body.workplace, body.city, body.contact)
+    if not body.seen:
+        raise HTTPException(400, "Contrôlez d'abord le justificatif du médecin.")
+    return pro
+
+
+def _verified(c, did, doc):
+    c.execute("UPDATE doctors SET verified_at = ?, verified_by = ? WHERE id = ?", (now(), doc["name"], did))
 
 
 def _other(c, did, doc):
@@ -114,6 +152,8 @@ def update_doctor(did: int, body: DoctorPatch, doc=Depends(current_admin)):
         if body.active is None:
             return dict(ok=True)
         row = _other(c, did, doc)
+        if row["pending"] and not row["is_admin"]:
+            raise HTTPException(400, "Examinez d'abord la demande de ce médecin.")
         if body.active != bool(row["active"]):
             c.execute("UPDATE doctors SET active = ?, pending = 0 WHERE id = ?", (int(body.active), did))
             close_request(c, did, "accepted" if body.active else "refused")
@@ -123,16 +163,64 @@ def update_doctor(did: int, body: DoctorPatch, doc=Depends(current_admin)):
     return dict(ok=True)
 
 
-@router.delete("/doctors/{did}")
-def refuse_doctor(did: int, doc=Depends(current_admin)):
-    """Refus d'une demande : seul un compte jamais accepté peut être supprimé, il n'a donc rien signé."""
+@router.get("/doctors/{did}/proof")
+def doctor_proof(did: int, doc=Depends(current_admin)):
+    with db() as c:
+        row = c.execute("SELECT proof FROM doctors WHERE id = ?", (did,)).fetchone()
+    path = PROOFS / row["proof"] if row and row["proof"] else None
+    if path is None or not path.is_file():
+        raise HTTPException(404, "Aucun justificatif enregistré.")
+    return FileResponse(path, media_type=TYPES[path.suffix], headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/doctors/{did}/accept")
+def accept_doctor(did: int, body: Checks, doc=Depends(current_admin)):
+    """Accepte la demande d'un médecin, une fois les trois points contrôlés sur son justificatif."""
+    with db() as c:
+        row = _other(c, did, doc)
+        if not row["pending"] or row["is_admin"]:
+            raise HTTPException(400, "Ce compte n'est pas une demande de médecin en attente.")
+        if not row["proof"] or not (PROOFS / row["proof"]).is_file():
+            raise HTTPException(400, "Demande sans justificatif : refusez-la, le médecin pourra en refaire une complète.")
+        if not (body.name_ok and body.order_ok and body.document_ok):
+            raise HTTPException(400, "Contrôlez les trois points avant d'accepter.")
+        c.execute("UPDATE doctors SET active = 1, pending = 0 WHERE id = ?", (did,))
+        _verified(c, did, doc)
+        close_request(c, did, "accepted")
+        log(c, doc["name"], "Demande de compte acceptée", f"{row['name']} : nom, numéro d'Ordre et document contrôlés")
+    return dict(ok=True)
+
+
+@router.put("/doctors/{did}/pro")
+def verify_doctor(did: int, body: ProIn, doc=Depends(current_admin)):
+    """Compte ouvert avant la demande de preuves : l'administrateur complète les informations et note son contrôle."""
+    pro = _seen(body)
+    with db() as c:
+        row = _other(c, did, doc)
+        if row["is_admin"] or row["pending"]:
+            raise HTTPException(400, "Ce compte ne se vérifie pas ici.")
+        check_order(c, pro["order_number"], did)
+        save_pro(c, did, pro)
+        _verified(c, did, doc)
+        log(c, doc["name"], "Médecin vérifié", row["name"])
+    return dict(ok=True)
+
+
+@router.post("/doctors/{did}/refuse")
+def refuse_doctor(did: int, body: Refusal, doc=Depends(current_admin)):
+    """Refus motivé : seul un compte jamais accepté peut être supprimé, il n'a donc rien signé. Le justificatif est effacé aussi."""
+    reason = " ".join(body.reason.split())
+    if len(reason) < 5:
+        raise HTTPException(400, "Écrivez le motif du refus : le demandeur le verra.")
     with db() as c:
         row = _other(c, did, doc)
         if not row["pending"]:
             raise HTTPException(400, "Ce compte a déjà été accepté : désactivez-le.")
-        close_request(c, did, "refused")
+        close_request(c, did, "refused", reason)
         c.execute("DELETE FROM doctors WHERE id = ?", (did,))
-        log(c, doc["name"], "Demande de compte refusée", row["name"])
+        log(c, doc["name"], "Demande de compte refusée", f"{row['name']} : {reason}")
+    if row["proof"]:
+        (PROOFS / row["proof"]).unlink(missing_ok=True)
     return dict(ok=True)
 
 

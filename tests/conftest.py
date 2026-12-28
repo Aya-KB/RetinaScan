@@ -80,10 +80,13 @@ def client(models):
         yield c
 
 
+PRO = dict(specialty="Ophtalmologie", workplace="Clinique Test", city="Rabat", contact="05 00 00 00 00")
+
+
 def login_both(c):
     boss, doc = dict(name="Admin Test", password="motdepasse"), dict(name="Dr Test", password="motdepasse")
     if c.post("/api/auth/setup", json=boss).status_code == 200:
-        first = c.post("/api/admin/doctors", json=dict(name=doc["name"])).json()
+        first = c.post("/api/admin/doctors", json=dict(PRO, name=doc["name"], order_number="TEST-0001", seen=True)).json()
         assert c.post("/api/auth/login", json=first).status_code == 200
         assert c.post("/api/auth/password", json=dict(current=first["password"], new=doc["password"])).status_code == 200
     else:

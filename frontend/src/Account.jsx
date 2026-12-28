@@ -44,7 +44,7 @@ function Profile({ space, user }) {
   useEffect(() => { if (space === "patient") api("/portal/record").then((r) => setP({ ...r.patient, exams: r.exams.length })).catch((e) => setErr(e.message)); }, []);
   const rows = space === "patient"
     ? [["Nom complet", p?.name], ["Identifiant", user.username], ["Numéro de dossier", p?.code], ["Année de naissance", p?.birth_year], ["Diabète", p?.diabetes && tr(p.diabetes)], ["Diabétique depuis", p?.diabetes_since], ["Examens validés", p?.exams], ["Compte créé le", day(user.created_at)]]
-    : [["Nom complet", user.name], ["Rôle", tr(ROLE[space])], ["Compte créé le", day(user.created_at)]];
+    : [["Nom complet", user.name], ["Rôle", tr(ROLE[space])], ...(space === "doctor" ? [["Spécialité", user.specialty && tr(user.specialty)], ["Numéro d'Ordre", user.order_number], ["Lieu d'exercice", [user.workplace, user.city].filter(Boolean).join(", ") || null]] : []), ["Compte créé le", day(user.created_at)]];
   return (
     <>
       <div className="account-card"><Avatar name={user.name} /><p><b translate="no">{user.name}</b><span>{ROLE[space]}</span></p></div>

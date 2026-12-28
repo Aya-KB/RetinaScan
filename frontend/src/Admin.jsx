@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GRADES, api, pct } from "./shared.js";
 import { AuthForm, DoctorPassword, dFr, dtFr } from "./Doctor.jsx";
+import { Dossier, NO_PRO, ProFields, proError, proOf } from "./Credentials.jsx";
 import { CountUp, Icon, Loading } from "./ui.jsx";
 import { ask, tr } from "./lang.js";
 
@@ -83,6 +84,7 @@ function Doctors({ fail }) {
   const [form, setForm] = useState(null);      // { name, is_admin }
   const [secret, setSecret] = useState(null);
   const [mine, setMine] = useState(false);
+  const [open, setOpen] = useState(null);      // compte dont le dossier est affiché
   const [err, setErr] = useState(null);
   const load = () => api("/admin/doctors").then(setList).catch(fail);
   useEffect(() => { load(); }, []);
@@ -93,28 +95,34 @@ function Doctors({ fail }) {
   const create = async (e) => {
     e.preventDefault(); setErr(null);
     if (form.name.trim().length < 2) return setErr("Indiquez un nom.");
-    try { setSecret(await api("/admin/doctors", json("POST", form))); setForm(null); load(); } catch (x) { x.status === 401 ? fail(x) : setErr(x.message); }
+    const bad = !form.is_admin && proError(form);
+    if (bad) return setErr(bad);
+    try { setSecret(await api("/admin/doctors", json("POST", form.is_admin ? { name: form.name, is_admin: true } : { name: form.name, ...proOf(form), seen: form.seen }))); setForm(null); load(); } catch (x) { x.status === 401 ? fail(x) : setErr(x.message); }
   };
   const rename = (d) => async () => {
     const name = window.prompt(tr(`Nouveau nom pour ${d.name} (il sert aussi à se connecter) :`), d.name)?.trim();
     if (name && name !== d.name) run(null, patch(d, { name }))();
   };
   const patch = (d, body) => () => api(`/admin/doctors/${d.id}`, json("PATCH", body));
+  const show = (d) => { setOpen(d); setForm(null); setSecret(null); window.scrollTo({ top: 0, behavior: "smooth" }); };
   if (!list) return <Loading />;
   return (
     <>
-      <Head title="Médecins et admins" text="Deux types de comptes séparés : un médecin n'ouvre que l'espace médecin, un administrateur que l'espace admin."><button className="primary auto" onClick={() => { setForm({ name: "", is_admin: false }); setSecret(null); }}>Ajouter un compte</button></Head>
+      <Head title="Médecins et admins" text="Deux types de comptes séparés : un médecin n'ouvre que l'espace médecin, un administrateur que l'espace admin."><button className="primary auto" onClick={() => { setForm({ name: "", is_admin: false, seen: false, ...NO_PRO }); setSecret(null); setOpen(null); setErr(null); }}>Ajouter un compte</button></Head>
       {form && (
         <form className="mini-form" onSubmit={create}>
           <h3>Nouveau compte</h3>
           <label>Nom<input autoFocus value={form.name} placeholder={form.is_admin ? "Nom et prénom" : "Dr Martin"} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
           <label>Type de compte<select value={form.is_admin ? "admin" : "doctor"} onChange={(e) => setForm({ ...form, is_admin: e.target.value === "admin" })}><option value="doctor">Médecin</option><option value="admin">Administrateur</option></select></label>
+          {!form.is_admin && <><ProFields f={form} set={(k) => (e) => setForm({ ...form, [k]: e.target.value })} />
+            <label className="check"><input type="checkbox" checked={form.seen} onChange={(e) => setForm({ ...form, seen: e.target.checked })} /> J'ai contrôlé son justificatif (carte, diplôme ou attestation)</label></>}
           {err && <p className="error" role="alert">{err}</p>}
-          <div className="actions"><button className="primary auto">Créer le compte</button><button type="button" className="secondary auto" onClick={() => setForm(null)}>Annuler</button></div>
+          <div className="actions"><button className="primary auto" disabled={!form.is_admin && !form.seen}>Créer le compte</button><button type="button" className="secondary auto" onClick={() => setForm(null)}>Annuler</button></div>
         </form>
       )}
       {secret && <Secret value={secret} onClose={() => setSecret(null)} />}
       {mine && <div className="mini-form"><DoctorPassword space="admin" onDone={() => { setMine(false); load(); }} onCancel={() => setMine(false)} /></div>}
+      {open && <Dossier key={open.id} d={open} fail={fail} onClose={() => setOpen(null)} onDone={() => { setOpen(null); load(); }} />}
       <div className="tablewrap">
         <table className="etable flat acts">
           <thead><tr><th>Nom</th><th>Type</th><th>Relectures</th><th>Dernière connexion</th><th>État</th><th>Actions</th></tr></thead>
@@ -122,15 +130,13 @@ function Doctors({ fail }) {
             {list.map((d) => (
               <tr key={d.id} className={d.active ? "" : "off"}>
                 <td>{d.name}{d.me ? " (vous)" : ""}</td>
-                <td>{d.is_admin ? "Administrateur" : "Médecin"}</td><td className="opt">{d.is_admin ? "–" : d.reviews}</td><td className="opt">{d.last_login ? dFr(d.last_login) : "Jamais"}</td>
+                <td>{d.is_admin ? "Administrateur" : "Médecin"}{!d.is_admin && (d.verified_at ? <small>Vérifié</small> : <small className="unver">Non vérifié</small>)}</td><td className="opt">{d.is_admin ? "–" : d.reviews}</td><td className="opt">{d.last_login ? dFr(d.last_login) : "Jamais"}</td>
                 <td>{d.pending ? <State color={WAIT}>À accepter</State> : !d.active ? <State color={OFF}>Désactivé</State> : d.must_change ? <State color={WAIT}>Provisoire</State> : <State color={OK}>Actif</State>}</td>
                 <td><div className="row-actions">
+                  {!d.pending && !d.is_admin && <button className="link" onClick={() => show(d)}>{d.verified_at ? "Dossier" : "Vérifier"}</button>}
                   {!d.pending && <button className="link" onClick={rename(d)}>Renommer</button>}
                   {d.pending ? (
-                    <>
-                      <button className="link" onClick={run(`Accepter ${d.name} comme ${d.is_admin ? "administrateur" : "médecin"} ? Vérifiez d'abord son identité.`, patch(d, { active: true }))}>Accepter</button>
-                      <button className="link danger" onClick={run(`Refuser la demande de ${d.name} ? Elle sera supprimée.`, () => api(`/admin/doctors/${d.id}`, { method: "DELETE" }))}>Refuser</button>
-                    </>
+                    <button className="link" onClick={() => show(d)}>Examiner la demande</button>
                   ) : d.me ? <button className="link" onClick={() => setMine(true)}>Mon mot de passe</button> : d.active ? (
                     <>
                       <button className="link" onClick={run(`Réinitialiser le mot de passe de ${d.name} ? Sa session sera fermée.`, () => api(`/admin/doctors/${d.id}/reset`, { method: "POST" }))}>Nouveau mot de passe</button>
@@ -143,7 +149,7 @@ function Doctors({ fail }) {
           </tbody>
         </table>
       </div>
-      <p className="muted small">« À accepter » : demande faite depuis l'écran de connexion. « Provisoire » : la personne n'a pas encore choisi son mot de passe. Un compte se désactive mais ne se supprime pas : les validations signées par ce médecin restent ainsi traçables.</p>
+      <p className="muted small">« À accepter » : demande faite depuis l'écran de connexion. « Non vérifié » : médecin accepté avant la demande de preuves, son justificatif reste à contrôler. « Provisoire » : la personne n'a pas encore choisi son mot de passe. Un compte se désactive mais ne se supprime pas : les validations signées par ce médecin restent ainsi traçables.</p>
     </>
   );
 }

@@ -471,3 +471,12 @@ details > summary { cursor: pointer; } .card details > summary { font-weight: 56
 .p-acts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 4px; }
 @media (max-width: 720px) { .p-main .xcard { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; } }
 .review .row2 select { padding-inline: 12px 4px; text-overflow: ellipsis; }
+/* preuves du médecin : inscription longue, dossier examiné par l'administrateur */
+.login.long { grid-template-columns: minmax(0, 1fr) 560px; } .login form h3 { margin: 6px 0 -6px; font-size: 1.02rem; }
+.dossier { display: grid; gap: 16px; margin-bottom: 18px; } .dossier form { display: grid; gap: 14px; max-width: 640px; } .dossier-info { display: grid; gap: 14px; align-content: start; } .dossier .account-info { box-shadow: none; background: var(--wash); margin: 0; }
+.dossier-grid { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(0, 3fr); gap: 24px; align-items: start; }
+.proof { display: grid; gap: 10px; justify-items: center; padding: 14px; border-radius: 14px; background: var(--wash); color: var(--muted); text-align: center; } .proof img { display: block; max-width: 100%; max-height: 380px; border-radius: 8px; } .proof.none, .proof-pdf { padding: 48px 16px; display: grid; gap: 10px; justify-items: center; } .proof .icon { width: 42px; height: 42px; }
+.checks { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; } .checks legend { font-weight: 580; margin-bottom: 10px; padding: 0; }
+.chips-r { display: flex; flex-wrap: wrap; gap: 8px; } .chips-r button { border: 1px solid var(--line); background: var(--wash); color: var(--ink); border-radius: 99px; padding: 6px 13px; font-size: .88rem; } .chips-r button:hover { border-color: var(--cobalt); }
+.etable small.unver { color: #a8660b; font-weight: 580; } [data-theme=dark] .etable small.unver { color: #f0b95c; }
+@media (max-width: 1000px) { .login.long, .dossier-grid { grid-template-columns: minmax(0, 1fr); } }

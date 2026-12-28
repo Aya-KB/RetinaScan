@@ -7,6 +7,7 @@ import sys
 import zipfile
 
 import pytest
+from tests.conftest import PRO
 from fastapi.testclient import TestClient
 
 @pytest.fixture
@@ -19,13 +20,26 @@ def other():
     return TestClient(app)
 
 
+def ask_account(c, name, number="", space="doctor", password="monmotdepasse", proof=None, **changes):
+    """Demande de compte : un médecin joint ses preuves, un administrateur non."""
+    from tests.conftest import fake_fundus, png
+    data, files = dict(name=name, password=password), None
+    if space == "doctor":
+        data.update(dict(PRO, order_number=number), **changes)
+        files = dict(proof=("carte.png", png(fake_fundus(1)) if proof is None else proof))
+    return c.post(f"/api/auth/register?space={space}", data=data, files=files)
+
+
+CHECKED = dict(name_ok=True, order_ok=True, document_ok=True)
+
+
 def account(admin, name):
     return next(d for d in admin.get("/api/admin/doctors").json() if d["name"] == name)
 
 
 def test_doctor_life_cycle(admin):
-    login = admin.post("/api/admin/doctors", json=dict(name="Dr Nadia Élan")).json()
-    assert admin.post("/api/admin/doctors", json=dict(name="nadia  ELAN")).status_code == 409
+    login = admin.post("/api/admin/doctors", json=dict(PRO, name="Dr Nadia Élan", order_number="NAD-100", seen=True)).json()
+    assert admin.post("/api/admin/doctors", json=dict(PRO, name="nadia  ELAN", order_number="NAD-101", seen=True)).status_code == 409
     did = account(admin, "Dr Nadia Élan")["id"]
     d = other()
     assert d.post("/api/auth/login", json=login).json()["must_change"]
@@ -74,20 +88,24 @@ def test_account_requests(admin):
     """« Créer un compte » : rien ne s'ouvre avant l'accord d'un administrateur."""
     for space, page, name in (("doctor", "patients", "Dr Demande"), ("admin", "admin/overview", "Chef Demande")):
         me, c = dict(name=name, password="monmotdepasse"), other()
-        assert c.post(f"/api/auth/register?space={space}", json=dict(me, password="court")).status_code == 422
-        assert c.post(f"/api/auth/register?space={space}", json=me).json() == dict(pending=True)
-        assert c.post(f"/api/auth/register?space={space}", json=me).status_code == 409
+        assert ask_account(c, name, "DEM-200", space, password="court").status_code == 422
+        assert ask_account(c, name, "DEM-200", space).json() == dict(pending=True)
+        assert ask_account(c, name, "DEM-201", space).status_code == 409
         r = c.post(f"/api/auth/login?space={space}", json=me)
         assert r.status_code == 403 and "attend" in r.json()["detail"] and c.get(f"/api/{page}").status_code == 401
         row = account(admin, name)
         assert row["pending"] and not row["active"] and row["is_admin"] == (space == "admin")
         assert c.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=True)).status_code == 401      # il ne s'accepte pas lui-même
-        assert admin.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=True)).status_code == 200
+        if space == "doctor":
+            assert admin.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=True)).status_code == 400      # pas sans contrôle
+            assert admin.post(f"/api/admin/doctors/{row['id']}/accept", json=CHECKED).status_code == 200
+        else:
+            assert admin.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=True)).status_code == 200
         assert c.post(f"/api/auth/login?space={space}", json=me).status_code == 200 and c.get(f"/api/{page}").status_code == 200
-        assert admin.delete(f"/api/admin/doctors/{row['id']}").status_code == 400      # accepté : ne se supprime plus
+        assert admin.post(f"/api/admin/doctors/{row['id']}/refuse", json=dict(reason="Trop tard")).status_code == 400      # accepté : ne se supprime plus
         admin.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=False))
-    other().post("/api/auth/register", json=dict(name="Dr Refus", password="monmotdepasse"))
-    assert admin.delete(f"/api/admin/doctors/{account(admin, 'Dr Refus')['id']}").status_code == 200
+    ask_account(other(), "Dr Refus", "REF-300")
+    assert admin.post(f"/api/admin/doctors/{account(admin, 'Dr Refus')['id']}/refuse", json=dict(reason="Document illisible")).status_code == 200
     assert other().post("/api/auth/login", json=dict(name="Dr Refus", password="monmotdepasse")).status_code == 401
 
 
@@ -95,16 +113,60 @@ def test_request_tracking(admin):
     """La réponse de l'administrateur n'est visible que dans le navigateur qui a fait la demande."""
     follow = lambda c, space="doctor": c.get(f"/api/auth/status?space={space}").json()["request"]
     yes, no, stranger = other(), other(), other()
-    for c, name in ((yes, "Dr Suivi Oui"), (no, "Dr Suivi Non")):
-        c.post("/api/auth/register", json=dict(name=name, password="monmotdepasse"))
-        assert follow(c) == dict(name=name, state="pending") and follow(c, "admin") is None
+    for c, name, number in ((yes, "Dr Suivi Oui", "SUI-401"), (no, "Dr Suivi Non", "SUI-402")):
+        ask_account(c, name, number)
+        assert follow(c) == dict(name=name, state="pending", reason=None) and follow(c, "admin") is None
     assert follow(stranger) is None
-    assert admin.patch(f"/api/admin/doctors/{account(admin, 'Dr Suivi Oui')['id']}", json=dict(active=True)).status_code == 200
-    assert admin.delete(f"/api/admin/doctors/{account(admin, 'Dr Suivi Non')['id']}").status_code == 200
-    assert follow(yes)["state"] == "accepted" and follow(no)["state"] == "refused" and follow(stranger) is None
+    assert admin.post(f"/api/admin/doctors/{account(admin, 'Dr Suivi Oui')['id']}/accept", json=CHECKED).status_code == 200
+    assert admin.post(f"/api/admin/doctors/{account(admin, 'Dr Suivi Non')['id']}/refuse", json=dict(reason="Document illisible")).status_code == 200
+    assert follow(yes)["state"] == "accepted" and (follow(no)["state"], follow(no)["reason"]) == ("refused", "Document illisible") and follow(stranger) is None
     assert yes.post("/api/auth/login", json=dict(name="Dr Suivi Oui", password="monmotdepasse")).status_code == 200
     assert follow(yes) is None                              # connecté : le message disparaît
     assert no.delete("/api/auth/request").status_code == 200 and follow(no) is None
+
+
+def test_doctor_must_prove_who_he_is(admin):
+    """Un nom ne suffit pas : preuves obligatoires, contrôle de l'administrateur, justificatif privé."""
+    c, name = other(), "Dr Preuve"
+    for bad in (dict(specialty="Magicien"), dict(number="abc"), dict(workplace=""), dict(city=" "), dict(contact="rien"), dict(proof=b"MZ faux document"), dict(proof=b"\x89PNG abime")):
+        assert ask_account(c, name, **{"number": "PRE-500", **bad}).status_code == 400, bad
+    assert c.post("/api/auth/register", data=dict(PRO, name=name, password="monmotdepasse", order_number="PRE-500")).status_code == 400      # sans justificatif
+    assert ask_account(c, name, "PRE-500", proof=b"%PDF-1.4 exemple").status_code == 200
+    assert ask_account(other(), "Dr Copieur", "pre 500").status_code == 409      # numéro d'Ordre déjà pris
+    row = account(admin, name)
+    url = f"/api/admin/doctors/{row['id']}"
+    assert row["proof"] == "pdf" and row["order_number"] == "PRE-500" and row["verified_at"] is None
+    seen = admin.get(f"{url}/proof")
+    assert seen.content == b"%PDF-1.4 exemple" and seen.headers["content-type"] == "application/pdf"
+    doctor = other()
+    doctor.post("/api/auth/login", json=dict(name="Dr Test", password="motdepasse"))
+    assert c.get(f"{url}/proof").status_code == doctor.get(f"{url}/proof").status_code == 401      # ni le demandeur ni un autre médecin
+    assert admin.post(f"{url}/accept", json=dict(CHECKED, order_ok=False)).status_code == 400
+    assert admin.post(f"{url}/refuse", json=dict(reason=" ")).status_code == 400
+    assert admin.post(f"{url}/accept", json=CHECKED).status_code == 200
+    row = account(admin, name)
+    assert row["active"] and row["verified_by"] == "Admin Test" and row["verified_at"]
+    from api.clinic import PROOFS
+    before = len(list(PROOFS.iterdir()))
+    ask_account(other(), "Dr Efface", "EFF-600")
+    assert len(list(PROOFS.iterdir())) == before + 1
+    admin.post(f"/api/admin/doctors/{account(admin, 'Dr Efface')['id']}/refuse", json=dict(reason="Nom différent"))
+    assert len(list(PROOFS.iterdir())) == before                            # refus : le document est effacé
+    assert ask_account(other(), "Dr Efface", "EFF-600").status_code == 200      # et la demande peut être refaite
+
+
+def test_old_doctor_can_be_verified(admin):
+    """Comptes ouverts avant la demande de preuves : utilisables, « non vérifiés » jusqu'au contrôle de l'administrateur."""
+    from api.clinic import db
+    did = account(admin, "Dr Test")["id"]
+    with db() as c:
+        c.execute("UPDATE doctors SET order_number = NULL, verified_at = NULL, verified_by = NULL WHERE id = ?", (did,))
+    pro = dict(PRO, order_number="OLD-700")
+    assert admin.get("/api/patients").status_code == 200
+    assert admin.put(f"/api/admin/doctors/{did}/pro", json=pro).status_code == 400      # justificatif non contrôlé
+    assert admin.put(f"/api/admin/doctors/{did}/pro", json=dict(pro, seen=True)).status_code == 200
+    assert account(admin, "Dr Test")["verified_by"] == "Admin Test"
+    assert admin.post("/api/admin/doctors", json=dict(name="Dr Sans Preuve")).status_code == 400
 
 
 def test_admin_cannot_lock_himself_out(admin):

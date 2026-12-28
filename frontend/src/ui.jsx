@@ -121,10 +121,10 @@ function useSeconds(on) {
 }
 
 // Choix d'une image avec aperçu (formulaires du médecin et du patient)
-export function FilePick({ file, onPick, busy, accept = "image/*" }) {
+export function FilePick({ file, onPick, busy, accept = "image/*", label = "Choisir une image de fond d'œil", hint = "Fichier JPG ou PNG" }) {
   const [url, setUrl] = useState(null);
   useEffect(() => {
-    if (!file) return setUrl(null);
+    if (!file || !file.type.startsWith("image/")) return setUrl(null);
     const u = URL.createObjectURL(file);
     setUrl(u);
     return () => URL.revokeObjectURL(u);
@@ -132,8 +132,8 @@ export function FilePick({ file, onPick, busy, accept = "image/*" }) {
   return (
     <label className={`filepick ${file ? "has" : ""}`}>
       <input type="file" accept={accept} disabled={busy} onChange={(e) => onPick(e.target.files[0] || null)} />
-      <span className="thumb">{url ? <img src={url} alt="" /> : <Icon name="upload" />}{busy && <i className="beam" />}</span>
-      <span><b>{file ? file.name : "Choisir une image de fond d'œil"}</b><small>{busy ? "Analyse en cours…" : file ? "Cliquez pour changer d'image" : "Fichier JPG ou PNG"}</small></span>
+      <span className="thumb">{url ? <img src={url} alt="" /> : <Icon name={file ? "reports" : "upload"} />}{busy && <i className="beam" />}</span>
+      <span><b>{file ? file.name : label}</b><small>{busy ? "Analyse en cours…" : file ? "Cliquez pour changer d'image" : hint}</small></span>
     </label>
   );
 }

@@ -26,9 +26,11 @@ from pydantic import BaseModel, Field
 from api import insight
 from api import lesions as L
 from api.images import read_image
+from api.proof import check_order, clean, read_proof
 
 BASE = Path(os.getenv("PFA_CLINIC_DIR", Path(__file__).resolve().parents[1] / "outputs" / "clinic"))
 FILES, DB = BASE / "files", BASE / "clinic.db"
+PROOFS = FILES / "proofs"      # justificatifs des médecins, lus par l'administrateur seulement
 COOKIES, SESSION_HOURS = dict(doctor="pfa_session", admin="pfa_admin"), 8      # deux sessions indépendantes
 EYES = ("Non précisé", "Œil droit", "Œil gauche")
 router = APIRouter(prefix="/api")
@@ -100,7 +102,8 @@ schema(SCHEMA, (("doctors", "active", "INTEGER NOT NULL DEFAULT 1"), ("doctors",
                 ("doctors", "last_login", "TEXT"), ("doctors", "pending", "INTEGER NOT NULL DEFAULT 0"), ("patients", "diabetes_since", "INTEGER"),
                 ("patients", "archived_at", "TEXT"), ("patients", "archived_by", "TEXT"), ("exams", "archived_at", "TEXT"), ("exams", "archived_by", "TEXT"),
                 ("exams", "ai_only", "INTEGER NOT NULL DEFAULT 0"), ("exams", "asked_at", "TEXT"),      # image du patient : 1 tant qu'il ne demande pas la vérification du médecin
-                ("journal", "alert", "INTEGER NOT NULL DEFAULT 0")))
+                *[("doctors", k, "TEXT") for k in ("specialty", "order_number", "workplace", "city", "contact", "proof", "verified_at", "verified_by")],
+                ("account_requests", "reason", "TEXT"), ("journal", "alert", "INTEGER NOT NULL DEFAULT 0")))
 
 
 def now():
@@ -132,7 +135,8 @@ def _hash(password, salt):
 
 
 def _public(row):
-    return dict(id=row["id"], name=row["name"], is_admin=bool(row["is_admin"]), must_change=bool(row["must_change"]), created_at=row["created_at"])
+    return dict(id=row["id"], name=row["name"], is_admin=bool(row["is_admin"]), must_change=bool(row["must_change"]), created_at=row["created_at"],
+                specialty=row["specialty"], order_number=row["order_number"], workplace=row["workplace"], city=row["city"])
 
 
 Space = Literal["doctor", "admin"]      # un compte appartient à UN seul espace : médecin (is_admin = 0) ou admin (is_admin = 1)
@@ -217,6 +221,10 @@ def _create_doctor(c, body: SetupIn, admin: bool):
     return c.execute("SELECT * FROM doctors WHERE id = ?", (cur.lastrowid,)).fetchone()
 
 
+def save_pro(c, did, pro):
+    c.execute("UPDATE doctors SET specialty = :specialty, order_number = :order_number, workplace = :workplace, city = :city, contact = :contact WHERE id = :id", dict(pro, id=did))
+
+
 REQUEST_COOKIES, REQUEST_DAYS = dict(doctor="pfa_request", admin="pfa_request_admin"), 30
 
 
@@ -224,9 +232,9 @@ def _request_key(request: Request, space):
     return hashlib.sha256(request.cookies.get(REQUEST_COOKIES[space], "").encode()).hexdigest()
 
 
-def close_request(c, did, state):
+def close_request(c, did, state, reason=None):
     """Réponse de l'administrateur, lue par le navigateur qui a fait la demande."""
-    c.execute("UPDATE account_requests SET state = ? WHERE doctor_id = ? AND state = 'pending'", (state, did))
+    c.execute("UPDATE account_requests SET state = ?, reason = ? WHERE doctor_id = ? AND state = 'pending'", (state, reason, did))
 
 
 @router.get("/auth/status")
@@ -235,7 +243,7 @@ def auth_status(request: Request, space: Space = "doctor"):
     request : suite donnée à la demande de compte faite depuis ce navigateur (pending, accepted, refused)."""
     with db() as c:
         n = dict(c.execute("SELECT is_admin, COUNT(*) FROM doctors GROUP BY is_admin").fetchall())
-        req = c.execute("SELECT name, state FROM account_requests WHERE token_hash = ? AND is_admin = ?", (_request_key(request, space), int(space == "admin"))).fetchone()
+        req = c.execute("SELECT name, state, reason FROM account_requests WHERE token_hash = ? AND is_admin = ?", (_request_key(request, space), int(space == "admin"))).fetchone()
     try:
         user = _public(session_user(request, space))
     except HTTPException:
@@ -256,15 +264,31 @@ def auth_setup(body: SetupIn, response: Response):
 
 
 @router.post("/auth/register")
-def auth_register(body: SetupIn, response: Response, space: Space = "doctor"):
-    """Demande de compte depuis l'écran de connexion. Le compte reste fermé tant qu'un administrateur ne l'a pas accepté."""
+def auth_register(response: Response, space: Space = "doctor", name: str = Form(..., min_length=2, max_length=80), password: str = Form(..., min_length=8, max_length=128),
+                  specialty: str = Form(""), order_number: str = Form(""), workplace: str = Form(""), city: str = Form(""), contact: str = Form(""),
+                  proof: Optional[UploadFile] = File(None)):
+    """Demande de compte depuis l'écran de connexion. Le compte reste fermé tant qu'un administrateur ne l'a pas accepté.
+    Un médecin doit prouver sa qualité : informations professionnelles et justificatif obligatoires."""
+    pro, stored = None, None
+    if space == "doctor":
+        pro = clean(specialty, order_number, workplace, city, contact)
+        if proof is None:
+            raise HTTPException(400, "Ajoutez un justificatif : carte professionnelle, diplôme ou attestation de l'Ordre.")
+        stored = read_proof(proof)
     with db() as c:
         if c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] == 0:
             raise HTTPException(403, "Créez d'abord le compte administrateur dans l'espace admin.")
         if c.execute("SELECT COUNT(*) FROM doctors WHERE pending = 1").fetchone()[0] >= 20:
             raise HTTPException(429, "Trop de demandes en attente : contactez l'administrateur.")
-        row = _create_doctor(c, body, space == "admin")
+        if pro:
+            check_order(c, pro["order_number"])
+        row = _create_doctor(c, SetupIn(name=name, password=password), space == "admin")
         c.execute("UPDATE doctors SET active = 0, pending = 1 WHERE id = ?", (row["id"],))
+        if pro:
+            save_pro(c, row["id"], pro)
+            PROOFS.mkdir(parents=True, exist_ok=True)
+            (PROOFS / stored[0]).write_bytes(stored[1])
+            c.execute("UPDATE doctors SET proof = ? WHERE id = ?", (stored[0], row["id"]))
         log(c, row["name"], "Demande de compte administrateur" if row["is_admin"] else "Demande de compte médecin", row["name"], alert=True)
         token = secrets.token_urlsafe(32)      # seul ce navigateur peut lire la réponse : elle n'est pas consultable par nom
         c.execute("DELETE FROM account_requests WHERE created_at < ?", ((dt.datetime.now() - dt.timedelta(days=REQUEST_DAYS)).isoformat(),))

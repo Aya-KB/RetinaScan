@@ -4,6 +4,7 @@ import { LesionsImage, LesionsControls } from "./Lesions.jsx";
 import { FollowupCard } from "./Followup.jsx";
 import { Gauge, Severity, Loading, FilePick, Grade, EyeThumb } from "./ui.jsx";
 import { RetinaStages } from "./Retina.jsx";
+import { NO_PRO, ProFields, proError, proOf } from "./Credentials.jsx";
 import Workspace from "./Workspace.jsx";
 import { ExamInsight, LesionTable } from "./Insight.jsx";
 import { locale, tr } from "./lang.js";
@@ -79,7 +80,9 @@ export function AuthForm({ status, onDone, admin = false }) {
   const [asking, setAsking] = useState(false);      // demande de compte, à accepter par un administrateur
   const [req, setReq] = useState(status.request);      // suite donnée à la demande faite depuis ce navigateur
   const setup = admin && status.first, create = setup || asking, space = admin ? "admin" : "doctor";      // le premier compte est toujours un administrateur
-  const [f, setF] = useState({ name: status.request?.state === "accepted" ? status.request.name : "", password: "", confirm: "" });
+  const [f, setF] = useState({ name: status.request?.state === "accepted" ? status.request.name : "", password: "", confirm: "", ...NO_PRO });
+  const [proof, setProof] = useState(null);      // justificatif joint par un médecin
+  const pro = asking && !admin;
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
@@ -89,12 +92,21 @@ export function AuthForm({ status, onDone, admin = false }) {
       if (f.password.length < 8) return setErr("Mot de passe : 8 caractères minimum.");
       if (f.password !== f.confirm) return setErr("Les deux mots de passe ne correspondent pas.");
     }
+    if (pro) {
+      const bad = proError(f) || (!proof && "Ajoutez un justificatif : carte professionnelle, diplôme ou attestation de l'Ordre.");
+      if (bad) return setErr(bad);
+    }
     setBusy(true);
     try {
-      await api(setup ? "/auth/setup" : `/auth/${asking ? "register" : "login"}?space=${space}`, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: f.name.trim(), password: f.password }) });
+      const who = { name: f.name.trim(), password: f.password };
+      if (asking) {
+        const form = new FormData();
+        Object.entries(pro ? { ...who, ...proOf(f) } : who).forEach(([k, v]) => form.append(k, v));
+        if (pro) form.append("proof", proof);
+        await api(`/auth/register?space=${space}`, { method: "POST", body: form });
+      } else await api(setup ? "/auth/setup" : `/auth/login?space=${space}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(who) });
       if (!asking) return onDone();
-      setAsking(false); setReq({ name: f.name.trim(), state: "pending" }); setF({ name: f.name, password: "", confirm: "" });
+      setAsking(false); setReq({ name: f.name.trim(), state: "pending" }); setF({ ...NO_PRO, name: f.name, password: "", confirm: "" }); setProof(null);
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -111,26 +123,30 @@ export function AuthForm({ status, onDone, admin = false }) {
   const forget = () => { setReq(null); api(`/auth/request?space=${space}`, { method: "DELETE" }).catch(() => {}); };
   const swap = () => { setAsking(!asking); setErr(null); setF({ ...f, password: "", confirm: "" }); };
   return (
-    <div className="login">
+    <div className={`login ${pro ? "long" : ""}`}>
     {admin ? <RetinaStages title="Gérer les accès en toute clarté." text="Créez les comptes, suivez l'activité et sauvegardez les données de l'application." />
       : <RetinaStages title="L'IA propose, le médecin décide." text="Relisez les images, validez ou corrigez chaque résultat, puis programmez le prochain contrôle." />}
     <form onSubmit={submit}>
       <h2>{setup ? "Créer le compte administrateur" : asking ? (admin ? "Créer un compte admin" : "Créer un compte médecin") : admin ? "Espace admin" : "Espace médecin"}</h2>
-      <p className="muted">{setup ? "Premier lancement : ce compte gère l'application et permet de créer les comptes des médecins." : asking ? "Un administrateur doit accepter votre compte avant la première connexion." : admin ? "Accès réservé aux administrateurs." : "Accès réservé aux médecins autorisés."}</p>
+      <p className="muted">{setup ? "Premier lancement : ce compte gère l'application et permet de créer les comptes des médecins." : pro ? "Un administrateur vérifie votre identité et votre numéro d'Ordre avant d'ouvrir le compte." : asking ? "Un administrateur doit accepter votre compte avant la première connexion." : admin ? "Accès réservé aux administrateurs." : "Accès réservé aux médecins autorisés."}</p>
       {!admin && status.first && <p className="notice">Commencez par créer le compte administrateur dans l'espace admin.</p>}
       {req && !asking && (
         <div className={`notice req ${req.state}`} role="status">
           <b>{{ pending: "Demande envoyée, en attente", accepted: "Compte accepté", refused: "Demande refusée" }[req.state]}</b>
           <span>{{ pending: `La réponse à la demande de ${req.name} s'affichera ici.`, accepted: `${req.name}, vous pouvez maintenant vous connecter avec votre mot de passe.`,
-            refused: `L'administrateur n'a pas accepté la demande de ${req.name}. Contactez-le pour en savoir plus.` }[req.state]}</span>
-          {req.state === "refused" && <button type="button" className="link" onClick={forget}>J'ai compris</button>}
+            refused: `L'administrateur n'a pas accepté la demande de ${req.name}.${req.reason ? "" : " Contactez-le pour en savoir plus."}` }[req.state]}</span>
+          {req.reason && <span>Motif : <b translate="no">{req.reason}</b></span>}
+          {req.state === "refused" && <button type="button" className="link" onClick={() => { forget(); setAsking(true); setErr(null); setF({ ...f, name: req.name }); }}>Refaire une demande</button>}
         </div>
       )}
       <label>Nom<input value={f.name} onChange={set("name")} placeholder={admin ? "Votre nom" : "Dr Martin"} autoComplete="username" /></label>
       <label>Mot de passe<input type="password" value={f.password} onChange={set("password")} autoComplete={create ? "new-password" : "current-password"} /></label>
       {create && <label>Confirmer le mot de passe<input type="password" value={f.confirm} onChange={set("confirm")} autoComplete="new-password" /></label>}
+      {pro && <><h3>Votre activité</h3><ProFields f={f} set={set} />
+        <h3>Votre justificatif</h3><FilePick file={proof} onPick={(x) => { setProof(x); setErr(null); }} busy={false} accept="image/png,image/jpeg,application/pdf" label="Carte professionnelle, diplôme ou attestation" hint="Photo JPG ou PNG, ou PDF, 10 Mo maximum" />
+        <p className="muted small">Seul l'administrateur peut voir ce document.</p></>}
       {err && <p className="error" role="alert">{err}</p>}
-      <button className="primary" disabled={busy}>{busy ? "Vérification…" : create ? "Créer le compte" : "Se connecter"}</button>
+      <button className="primary" disabled={busy}>{busy ? "Vérification…" : pro ? "Envoyer la demande" : create ? "Créer le compte" : "Se connecter"}</button>
       {!status.first && <p className="signup">{asking ? "Vous avez déjà un compte ?" : "Pas encore de compte ?"} <button type="button" className="link" onClick={swap}>{asking ? "Se connecter" : "Créer un compte"}</button></p>}
       <p className="muted small">Les données des patients sont enregistrées sur cet ordinateur (dossier outputs/clinic). Prototype : n'exposez pas cette application sur un réseau.</p>
     </form>
