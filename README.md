@@ -32,7 +32,8 @@ api/vault.py           chiffrement des sauvegardes (AES-256-GCM)
 api/chat.py            conversations de l'assistant (patient et médecin)
 api/corpus.py          fiches de l'assistant, avec leurs sources (fr, en, ar)
 src/feedback.py        réentraînement à partir des corrections des médecins
-api/followup.py        prochains contrôles, performance de l'IA face aux médecins
+api/followup.py        prochains contrôles
+api/appointments.py    horaires du médecin et rendez-vous
 frontend/              interface React (Vite)                                           (R12)
 outputs/               résultats générés (graphiques, métriques, modèles)
 notebooks/resultats.ipynb         résultats obtenus, avec leurs sorties (n'entraîne rien)
@@ -117,7 +118,8 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Compte rendu détaillé** : conclusion, images, évolution, conduite à tenir, observations du médecin et signature. Le médecin enregistre sa signature et son cachet une seule fois (dessin ou photo, menu « Mon compte ») ; ils sont placés sur les comptes rendus qu'il a vérifiés, jamais sur un examen non vérifié. C'est une image, pas une signature électronique certifiée. Celui du médecin ajoute l'analyse détaillée (score, fiabilité, répartition par degré) ; celui du patient la remplace par une phrase simple si le résultat est peu fiable. À imprimer ou enregistrer en PDF.
 - **Un seul espace connecté** : passer du patient au médecin ou à l'admin ferme la session et redemande une connexion.
 - **Suivi des contrôles** : date proposée selon le degré validé (ICO 2017), patients en retard, rappel dans l'espace patient.
-- **Performance de l'IA** : réponses de l'IA comparées aux décisions des médecins, en phrases simples (repérés, manqués, fausses alertes) ; sensibilité, spécificité, intervalles et export CSV dans un volet technique.
+- **Rendez-vous** : le médecin fixe ses horaires et ses absences ; le patient demande un créneau libre (60 jours), réservé dès la demande ; le médecin confirme ou refuse avec un message. Notifications dans l'application et fichier d'agenda.
+- **Mon dossier médical** : le patient lit et imprime sur une page ses informations, son suivi, l'état de ses yeux, ses examens, ses mesures et les avis du médecin.
 - **Aide à la relecture** : examens classés par priorité avec les raisons, niveau d'incertitude, taches claires et sombres contournées et mesurées,
   doute sur la macula, comparaison avec l'examen précédent.
 - **Données cliniques** : HbA1c, glycémie, tension et durée du diabète dans le temps, réunies avec le degré de l'image.
@@ -127,7 +129,7 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
   import par bouton, glisser-déposer ou coller ; question écrite ou dictée ; réponse à copier ou à écouter ; grand écran ; page « À propos ».
   Patient : résultat, Grad-CAM, comparaison, évolution, résumé et rapport PDF. Médecin : recherche dans les dossiers, sources cliniques, documents PDF, analyse d'une image.
   Les questions sont reconnues par des mots-clés, et les passages retrouvés affichent leur source. Avec un modèle Ollama local, réglé par l'admin, il les reformule.
-- **Apprentissage des corrections** : export sans identité, puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
+- **Apprentissage des corrections** : export sans identité à l'adresse `/api/learning/export.zip` (médecin connecté), puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
 - **Mon compte** (trois espaces) : menu en haut à droite avec profil, paramètres (langue, mode sombre, assistant), changement de mot de passe et déconnexion.
 - **Langues** : français, anglais ou arabe dans les trois espaces (patient, médecin, admin) ; darija dans l'espace patient (ailleurs, l'arabe la remplace).
 - **Voix** : question dictée (le navigateur envoie alors la voix à son service, après accord) et réponse lue par une voix installée sur l'appareil.

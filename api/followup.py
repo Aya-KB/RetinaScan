@@ -1,12 +1,7 @@
-"""Suivi dans le temps, deux outils pour le médecin :
- 1) PROCHAIN CONTRÔLE de chaque patient (en retard, proche, prévu) : le dépistage n'est utile que si le patient revient ;
- 2) PERFORMANCE RÉELLE DE L'IA : comparaison de ses propositions avec les décisions des médecins."""
-import csv
+"""Prochain contrôle de chaque patient (en retard, proche, prévu) : le dépistage n'est utile que si le patient revient."""
 import datetime as dt
-import io
-import math
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from api.clinic import current_doctor, db, notify, now, schema
@@ -53,7 +48,8 @@ def _state(c, pid, f):
 
 def _full(c, pid):
     f = c.execute("SELECT f.*, d.name AS doctor FROM followups f LEFT JOIN doctors d ON d.id = f.doctor_id WHERE f.patient_id = ?", (pid,)).fetchone()
-    return dict(state=_state(c, pid, f), suggestion=_suggest(c, pid),
+    from api.appointments import next_visit      # import tardif : ce module dépend du nôtre
+    return dict(state=_state(c, pid, f), suggestion=_suggest(c, pid), visit=next_visit(c, pid),
                 followup=dict(due_date=f["due_date"], note=f["note"], doctor=f["doctor"], created_at=f["created_at"]) if f else None)
 
 
@@ -61,7 +57,7 @@ def patient_followup(pid):
     """Vue du patient : la date et la consigne, sans la proposition automatique."""
     with db() as c:
         x = _full(c, pid)
-    return dict(x["followup"], state=x["state"]) if x["followup"] and x["state"] != "received" else None
+    return dict(x["followup"], state=x["state"], visit=x["visit"]) if x["followup"] and x["state"] != "received" else None
 
 
 class FollowupIn(BaseModel):
@@ -113,48 +109,3 @@ def list_followups(doc=Depends(current_doctor)):
                 out.append(dict(x, patient_id=p["id"], code=p["code"], name=p["name"]))
     return out
 
-
-# ------------------------------------------------------------------ performance de l'IA face aux médecins
-def wilson(k, n, z=1.96):
-    """Proportion et intervalle de confiance à 95 % de Wilson, correct même pour de petits effectifs."""
-    if n == 0:
-        return None
-    p, d = k / n, 1 + z * z / n
-    mid, half = (p + z * z / (2 * n)) / d, z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
-    return dict(value=p, low=max(0.0, mid - half), high=min(1.0, mid + half), k=k, n=n)
-
-
-def _reviewed(c):
-    return c.execute("SELECT * FROM live_exams WHERE status != 'pending' ORDER BY id").fetchall()
-
-
-@router.get("/monitoring")
-def monitoring(doc=Depends(current_doctor)):
-    with db(doc) as c:
-        rows = _reviewed(c)
-        pending = c.execute("SELECT COUNT(*) FROM live_exams WHERE status = 'pending' AND ai_only = 0").fetchone()[0]
-    count = lambda ai, med: sum(r["ai_detected"] == ai and r["final_detected"] == med for r in rows)
-    tp, fp, fn, tn = count(1, 1), count(1, 0), count(0, 1), count(0, 0)
-    graded = [r for r in rows if r["ai_grade"] is not None and r["final_grade"] is not None]
-    matrix = [[sum(r["final_grade"] == i and r["ai_grade"] == j for r in graded) for j in range(5)] for i in range(5)]
-    return dict(
-        reviewed=len(rows), pending=pending, tp=tp, fp=fp, fn=fn, tn=tn,
-        corrected=wilson(sum(r["status"] == "corrected" for r in rows), len(rows)),
-        sensitivity=wilson(tp, tp + fn), specificity=wilson(tn, tn + fp),
-        grade_exact=wilson(sum(r["ai_grade"] == r["final_grade"] for r in graded), len(graded)),
-        grade_within_1=wilson(sum(abs(r["ai_grade"] - r["final_grade"]) <= 1 for r in graded), len(graded)),
-        discordant=sum(r["ai_discordant"] for r in rows), matrix=matrix, missed=[r["id"] for r in rows if r["final_detected"] and not r["ai_detected"]],
-    )
-
-
-@router.get("/monitoring/export.csv")
-def export(doc=Depends(current_doctor)):
-    """Examens relus, sans identité, date ni commentaire : base d'une future évaluation ou d'un réentraînement."""
-    cols = ("id", "eye", "ai_detected", "ai_probability", "ai_grade", "ai_discordant", "status", "final_detected", "final_grade")
-    buf = io.StringIO()
-    w = csv.writer(buf, delimiter=";")
-    w.writerow(("examen",) + cols[1:])
-    with db(doc) as c:
-        w.writerows([r[k] for k in cols] for r in _reviewed(c))
-    return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": 'attachment; filename="ia_vs_medecin.csv"', "Cache-Control": "no-store"})

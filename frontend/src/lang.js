@@ -11,6 +11,7 @@ export const getLang = () => lang;
 export const dir = () => (lang === "ar" || lang === "ma" ? "rtl" : "ltr");
 export const htmlLang = () => (lang === "ma" ? "ar-MA" : lang);
 export const locale = () => ({ fr: "fr-FR", en: "en-GB", ar: "en-GB", ma: "en-GB" })[lang];      // dates en chiffres, lisibles dans les deux sens
+export const wordLocale = () => ({ ar: "ar-MA-u-nu-latn", ma: "ar-MA-u-nu-latn" })[lang] || locale();      // dates avec le nom du jour et du mois
 
 // Phrases à trous de translationsPro.js (« Examen n° {a} »), les plus précises d'abord : elles reconnaissent les phrases déjà composées
 const HOLE = /\{\w+\}/g;

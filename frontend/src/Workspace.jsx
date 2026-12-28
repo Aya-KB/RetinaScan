@@ -2,18 +2,19 @@ import { useEffect, useState } from "react";
 import { GRADES, pct, api } from "./shared.js";
 import { NewPatientForm, NewExamForm, ExamDetail, StatusBadge, Evolution, ExamTable, CompareExams, finalOf, dFr } from "./Doctor.jsx";
 import { FollowupCard, Followups } from "./Followup.jsx";
-import Monitoring from "./Monitoring.jsx";
+import { DoctorVisits } from "./Visits.jsx";
 import { Icon, CountUp, Donut, Grade, EyeThumb } from "./ui.jsx";
 import { Alerts, ClinicalCard, EXAMPLES, FOLLOW, Library, PriorityBadge, change } from "./Insight.jsx";
 import Retina from "./Retina.jsx";
 import { buildReport, downloadReport } from "./report.js";
-import { ask, getLang, locale, tr } from "./lang.js";
+import { ask, getLang, tr, wordLocale } from "./lang.js";
 
 const SECTIONS = [["dashboard", "Tableau de bord"], ["patients", "Gestion des patients"], ["records", "Dossiers médicaux"],
-  ["exams", "Examens"], ["alerts", "Alertes"], ["followups", "Suivi des contrôles"], ["reports", "Comptes rendus"], ["monitoring", "Performance de l'IA"], ["library", "Bibliothèque"], ["archives", "Archives"]];
+  ["exams", "Examens"], ["alerts", "Alertes"], ["visits", "Rendez-vous"], ["followups", "Suivi des contrôles"], ["reports", "Comptes rendus"], ["library", "Bibliothèque"], ["archives", "Archives"]];
 
 const matches = (q, ...values) => values.some((v) => (v || "").toLowerCase().includes(q.trim().toLowerCase()));
 const byPriority = (a, b) => (b.priority?.score ?? 0) - (a.priority?.score ?? 0);
+const waiting = (items) => items.filter((v) => v.coming && v.state === "asked").length;
 const who = (x) => `${x.code}${x.name ? ` · ${x.name}` : ""}`;
 
 function Head({ title, text, children }) {
@@ -48,19 +49,19 @@ function ExamList({ exams, selected, onOpen, action, empty }) {
 }
 
 // 1. Tableau de bord
-function Dashboard({ user, patients, exams, overdue, alerts, onExam, go }) {
+function Dashboard({ user, patients, exams, overdue, alerts, asked, onExam, go }) {
   const pending = exams.filter((e) => e.status === "pending" && !e.ai_only);
   const reviewed = exams.filter((e) => e.status !== "pending").length, total = reviewed + pending.length;      // sans les images dont la vérification n'est pas demandée
   const rate = total ? Math.round((reviewed / total) * 100) : 0;
   const counts = GRADES.map((_, i) => exams.filter((e) => finalOf(e).grade === i).length);
   const max = Math.max(1, ...counts);
   const kpis = [["Patients suivis", patients.length, "patients"], ["Examens réalisés", exams.length, "exams"],
-    ["En attente de validation", pending.length, "exams"], ["Alertes à traiter", alerts, "alerts", true], ["Contrôles en retard", overdue, "followups", true]];
+    ["En attente de validation", pending.length, "exams"], ["Alertes à traiter", alerts, "alerts", true], ["Rendez-vous à confirmer", asked, "visits", true], ["Contrôles en retard", overdue, "followups", true]];
   return (
     <>
       <header className="hero-band">
         <div>
-          <p>{new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
+          <p>{new Date().toLocaleDateString(wordLocale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
           <h2>Bonjour {user.name}</h2>
           <p className="lead">{pending.length === 0 ? "Aucun examen n'attend votre avis." : pending.length === 1 ? "Un examen attend votre avis." : `${pending.length} examens attendent votre avis.`}</p>
           <div className="actions">
@@ -332,10 +333,11 @@ export default function Workspace({ user, target, onLogout }) {
   const [version, setVersion] = useState(0);
   const [overdue, setOverdue] = useState(0);   // contrôles en retard
   const [alerts, setAlerts] = useState([]);
+  const [asked, setAsked] = useState(0);       // demandes de rendez-vous à confirmer
   const [err, setErr] = useState(null);
   const fail = (e) => (e.status === 401 ? onLogout(true) : setErr(e.status === 405 || e.status === 404 ? `${e.message} : vérifiez que l'API a été relancée.` : e.message));
-  const loadLists = () => Promise.all([api("/patients"), api("/exams"), api("/followups"), api("/alerts")])
-    .then(([p, x, f, a]) => { setPatients(p); setExams(x); setAlerts(a); setOverdue(f.filter((y) => y.state === "overdue").length); setErr(null); }).catch(fail);
+  const loadLists = () => Promise.all([api("/patients"), api("/exams"), api("/followups"), api("/alerts"), api("/appointments")])
+    .then(([p, x, f, a, v]) => { setAsked(waiting(v.items)); setPatients(p); setExams(x); setAlerts(a); setOverdue(f.filter((y) => y.state === "overdue").length); setErr(null); }).catch(fail);
   const refresh = () => { setVersion((v) => v + 1); loadLists(); };
   useEffect(refresh, [section]);
   const openRecord = (id) => { setPatientId(id); setSection("records"); };
@@ -348,14 +350,14 @@ export default function Workspace({ user, target, onLogout }) {
         <nav className="sidenav" aria-label="Espace médecin" style={{ "--i": SECTIONS.findIndex(([k]) => k === section) }}>
           {SECTIONS.map(([k, label]) => (
             <button key={k} className={section === k ? "on" : ""} aria-current={section === k ? "page" : undefined} onClick={() => setSection(k)}>
-              <Icon name={k} /><span>{label}</span>{k === "exams" && pending > 0 && <i>{pending}</i>}{k === "followups" && overdue > 0 && <i title="Contrôles en retard">{overdue}</i>}{k === "alerts" && alerts.length > 0 && <i className="hot">{alerts.length}</i>}
+              <Icon name={k} /><span>{label}</span>{k === "exams" && pending > 0 && <i>{pending}</i>}{k === "followups" && overdue > 0 && <i title="Contrôles en retard">{overdue}</i>}{k === "visits" && asked > 0 && <i title="Demandes à confirmer">{asked}</i>}{k === "alerts" && alerts.length > 0 && <i className="hot">{alerts.length}</i>}
             </button>
           ))}
         </nav>
       </aside>
       <section className="pmain" key={section}>
         {err && <p className="error" role="alert">{err}</p>}
-        {section === "dashboard" && <Dashboard user={user} patients={patients} exams={exams} overdue={overdue} alerts={alerts.length} onExam={openExam} go={setSection} />}
+        {section === "dashboard" && <Dashboard user={user} patients={patients} exams={exams} overdue={overdue} alerts={alerts.length} asked={asked} onExam={openExam} go={setSection} />}
         {section === "patients" && <Patients patients={patients} onOpen={openRecord} onCreated={(p) => { refresh(); openRecord(p.id); }} />}
         {section === "records" && <Records patients={patients} patientId={patientId} setPatientId={setPatientId} version={version} onExam={openExam} refresh={loadLists} fail={fail}
           onNewExam={(id) => { setPatientId(id); setExamId(null); setSection("exams"); }} onArchived={() => { setPatientId(null); setExamId(null); refresh(); }} />}
@@ -365,7 +367,7 @@ export default function Workspace({ user, target, onLogout }) {
         {section === "archives" && <Archives fail={fail} />}
         {section === "library" && <Library fail={fail} />}
         {section === "followups" && <Followups onOpen={openRecord} fail={fail} />}
-        {section === "monitoring" && <Monitoring fail={fail} onExam={(id) => { const e = exams.find((x) => x.id === id); if (e) openExam(e); }} />}
+        {section === "visits" && <DoctorVisits onOpen={openRecord} onChange={(items) => setAsked(waiting(items))} fail={fail} />}
         {section === "reports" && <Reports exams={exams} me={user.id} fail={fail} />}
       </section>
     </div>

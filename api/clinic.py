@@ -724,4 +724,5 @@ from api.admin import router as admin_router         # noqa: E402
 from api.smart import router as smart_router         # noqa: E402
 from api.chat import router as chat_router           # noqa: E402
 from api.signature import router as signature_router # noqa: E402
-router.routes.extend(portal_router.routes + followup_router.routes + admin_router.routes + smart_router.routes + chat_router.routes + signature_router.routes)
+from api.appointments import router as visit_router    # noqa: E402
+router.routes.extend(portal_router.routes + followup_router.routes + admin_router.routes + smart_router.routes + chat_router.routes + signature_router.routes + visit_router.routes)

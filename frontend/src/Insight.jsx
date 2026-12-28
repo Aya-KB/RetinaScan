@@ -142,25 +142,6 @@ export function Library({ fail }) {
   );
 }
 
-export function Learning({ fail }) {
-  const [d, setD] = useState(null);
-  useEffect(() => { api("/learning").then(setD).catch(fail); }, []);
-  if (!d) return null;
-  return (
-    <div className="card">
-      <h3>Apprendre des corrections</h3>
-      {d.total === 0 ? <p className="muted">Les examens validés ou corrigés serviront à réentraîner le modèle de gravité.</p> : (
-        <>
-          <p><b>{d.total}</b> examen(s) relu(s), dont <b>{d.corrected}</b> corrigé(s). Par degré, de 0 à 4 : {d.grades.join(", ")}.</p>
-          {d.total < 100 && <p className="notice">{d.total} image(s), c'est trop peu pour améliorer le modèle de façon mesurable. Continuez à relire des examens.</p>}
-          <a className="secondary auto btn" href="/api/learning/export.zip" download>Exporter les images relues (sans identité)</a>
-        </>
-      )}
-      <p className="muted small">Le modèle ne change jamais tout seul. Après l'export, la commande <code>python -m src.feedback</code> le réentraîne là où se trouvent les images APTOS, et ne garde la nouvelle version que si elle n'est pas moins bonne sur le jeu de validation.</p>
-    </div>
-  );
-}
-
 const EXAMPLES = ["Patients avec aggravation et sans rendez-vous", "Type 2 avec HbA1c supérieure à 8", "Degré 3 ou plus en attente de validation", "Contrôle en retard"];
 const FOLLOW = { overdue: "En retard", soon: "Dans les 30 jours", none: "À programmer", received: "Examen reçu", planned: "Programmé" };
 export { EXAMPLES, FOLLOW, change };

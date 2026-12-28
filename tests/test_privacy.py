@@ -81,7 +81,7 @@ def test_lists_only_show_own_patients(client, second, case):
         assert bool(chat["messages"][1]["data"]["rows"]) == some
         assert bool(c.get(f"/api/chats/{chat['chat']['id']}").json()["messages"][1]["data"]["rows"]) == some
     assert second.post("/api/chats", json=dict(text="", exam=case["eid"])).status_code == 404
-    assert second.get("/api/monitoring").json()["pending"] == 0 and second.get("/api/learning").json()["total"] == 0
+    assert second.get("/api/appointments").json()["items"] == [] and second.get("/api/learning").json()["total"] == 0
     client.post(f"/api/patients/{case['pid']}/archive")
     assert second.get("/api/archives").json() == dict(patients=[], exams=[]) and second.post(f"/api/patients/{case['pid']}/restore").status_code == 404
     assert client.post(f"/api/patients/{case['pid']}/restore").status_code == 200

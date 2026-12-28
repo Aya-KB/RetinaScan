@@ -3,9 +3,11 @@ import { useEffect } from "react";
 import { api } from "./shared.js";
 import { dFr, dtFr } from "./Doctor.jsx";
 import { tr } from "./lang.js";
+import { whenFr } from "./Visits.jsx";
 
 const TEXT = {
   review: ["Votre médecin a donné son avis", "Examen du {d}"], comment: ["Nouveau message de votre médecin", "Examen du {d}"], followup: ["Contrôle programmé", "Date prévue : {d}"],
+  visit_yes: ["Rendez-vous confirmé", "{d}"], visit_no: ["Rendez-vous refusé : choisissez un autre créneau", "{d}"], visit_off: ["Rendez-vous annulé par votre médecin", "{d}"],
 };
 const REMIND = {
   late: "Votre contrôle est en retard de {n} jour(s). Prenez rendez-vous dès que possible.", today: "Votre contrôle est prévu aujourd'hui.",
@@ -31,9 +33,9 @@ export default function Notifications({ data, onRead, go }) {
         <ul className="notes-list">
           {data.items.map((n) => (
             <li key={n.id} className={n.read_at ? "" : "new"}>
-              <div><b>{TEXT[n.kind][0]}</b><p>{tr(TEXT[n.kind][1], { d: dFr(n.detail) })}</p></div>
+              <div><b>{TEXT[n.kind][0]}</b><p>{tr(TEXT[n.kind][1], { d: n.kind.startsWith("visit") ? whenFr(n.detail) : dFr(n.detail) })}</p></div>
               <small>{dtFr(n.created_at)}</small>
-              <button className="link" onClick={() => go("record")}>Voir</button>
+              <button className="link" onClick={() => go(n.kind.startsWith("visit") ? "visits" : "record")}>Voir</button>
             </li>
           ))}
         </ul>

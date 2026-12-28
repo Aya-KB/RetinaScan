@@ -22,6 +22,7 @@ from api import insight
 from api.clinic import FILES, current_doctor, db, log, now, schema, settings
 from api.corpus import FICHES
 from api.followup import _state, patient_followup
+from api.appointments import next_visit
 from api.portal import current_patient, ready_patient
 
 router = APIRouter(prefix="/api")
@@ -124,7 +125,7 @@ def _snapshot(c):
         f = c.execute("SELECT * FROM followups WHERE patient_id = ?", (p["id"],)).fetchone()
         h = [m for m in measures if m["hba1c"] is not None]
         t = [m for m in measures if m["systolic"] is not None]
-        out.append(dict(p=p, exams=exams, prog=insight.progression(exams), due=f and f["due_date"], state=_state(c, p["id"], f), hba1c=h, pressure=t[-1] if t else None,
+        out.append(dict(p=p, exams=exams, prog=insight.progression(exams), due=f and f["due_date"], state=_state(c, p["id"], f), visit=next_visit(c, p["id"]), hba1c=h, pressure=t[-1] if t else None,
                         grade=max((insight.grade_of(e) for e in {e["eye"]: e for e in exams if insight.grade_of(e) is not None}.values()), default=None)))
     return out
 
@@ -207,7 +208,7 @@ def parse_query(q):
     if re.search(r"retard|manqu|rate|oubli", t):
         out.append(("contrôle en retard", lambda s: s["state"] == "overdue"))
     elif re.search(r"(sans|pas de|aucun) (prochain )?(controle|rendez|suivi)", t):
-        out.append(("aucun contrôle programmé", lambda s: s["state"] == "none"))
+        out.append(("aucun contrôle programmé", lambda s: s["state"] == "none" and not s["visit"]))
     if re.search(r"attente|a valider|non valide|pas (encore )?valide", t):
         out.append(("examen en attente de validation", lambda s: any(e["status"] == "pending" and not e["ai_only"] for e in s["exams"])))
     if re.search(r"(sans|aucun|pas d') ?(examen|image)", t):
@@ -492,7 +493,7 @@ def notifications(a=Depends(ready_patient)):
     with db() as c:
         rows = [dict(r) for r in c.execute("SELECT id, kind, detail, created_at, read_at FROM notifications WHERE patient_id = ? ORDER BY id DESC LIMIT 50", (a["patient_id"],))]
     reminder = None
-    if f:
+    if f and not f["visit"]:      # un rendez-vous confirmé remplace le rappel
         left = (dt.date.fromisoformat(f["due_date"]) - dt.date.today()).days
         if left <= 30:
             reminder = dict(kind="late" if left < 0 else "today" if left == 0 else "week" if left <= 7 else "month", days=abs(left), detail=f["due_date"])

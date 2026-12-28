@@ -196,7 +196,7 @@ Conclusion : les scores globaux sont probablement optimistes pour un nouvel hôp
 2. Résolution de 512 pixels ; perte ordinale pour les stades.
 3. Vraie détection de lésions avec les annotations d'IDRiD.
 4. Étude en aveugle avec un ophtalmologue marocain.
-5. Réentraînement avec les corrections des médecins (`ia_vs_medecin.csv`), après accord éthique.
+5. Réentraînement avec les corrections des médecins (`corrections.zip`), après accord éthique.
 
 ## Sources
 

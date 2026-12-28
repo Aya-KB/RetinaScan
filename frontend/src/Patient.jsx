@@ -10,6 +10,8 @@ import Assistant from "./Assistant.jsx";
 import PatientEvolution, { AddImage } from "./PatientEvolution.jsx";
 import { Loading } from "./ui.jsx";
 import { ConsentGate } from "./Privacy.jsx";
+import Dossier from "./Dossier.jsx";
+import { PatientVisits, whenFr } from "./Visits.jsx";
 import Retina, { RetinaStages } from "./Retina.jsx";
 
 const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
@@ -98,7 +100,7 @@ function State({ e }) {
   return <p className="state pending">{!hasResult(e) ? "En attente du médecin" : e.asked ? "Vérification demandée au médecin" : "Pas encore vérifié par un médecin"}</p>;
 }
 
-function Record({ onLogout }) {
+function Record({ onLogout, go }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
   const [report, setReport] = useState(null);
@@ -112,7 +114,7 @@ function Record({ onLogout }) {
     return () => clearInterval(t);
   }, []);
   if (!data) return err ? <p className="error doc-msg">{err}</p> : <Loading />;
-  const { patient: p, followup: next, clinic } = data.record, exams = [...data.exams].reverse();
+  const { patient: p, followup: next, visit, clinic } = data.record, exams = [...data.exams].reverse();
   const main = exams.find((e) => e.id === shown) || exams.find(hasResult) || exams[0];
   const see = (id) => { setShown(id); setTimeout(() => top.current?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" }), 60); };
   const open = async (e) => {
@@ -140,10 +142,11 @@ function Record({ onLogout }) {
       {next && (
         <div className={`next-visit ${next.state}`}>
           <b>{tr(next.state === "overdue" ? "Contrôle en retard" : "Prochain contrôle")} : {dFr(next.due_date)}</b>
-          <p>{next.state === "overdue" ? "Prenez rendez-vous dès que possible." : "Un contrôle régulier est important même si vous voyez bien."}{next.note ? ` ${tr("Consigne :")} ${next.note}` : ""}</p>
-          <a className="link" href="/api/portal/followup.ics" download>Ajouter à mon agenda</a>
+          {next.visit ? <p>{tr("Rendez-vous confirmé : {d}", { d: whenFr(next.visit) })}</p> : <p>{next.state === "overdue" ? "Prenez rendez-vous dès que possible." : "Un contrôle régulier est important même si vous voyez bien."}{next.note ? ` ${tr("Consigne :")} ${next.note}` : ""}</p>}
+          <div className="actions"><button className="light" onClick={() => go("visits")}>{next.visit ? "Voir le rendez-vous" : "Demander un rendez-vous"}</button>{!next.visit && <a className="link" href="/api/portal/followup.ics" download>Ajouter à mon agenda</a>}</div>
         </div>
       )}
+      {!next && visit && <div className="next-visit"><b>{tr("Rendez-vous confirmé : {d}", { d: whenFr(visit) })}</b><div className="actions"><button className="light" onClick={() => go("visits")}>Voir le rendez-vous</button></div></div>}
       <div ref={top} className="p-main">
         {main ? <><h3 className="sec">{main.id === exams.find(hasResult)?.id ? "Dernier résultat" : "Résultat de l'examen"}</h3><ExamCard key={main.id} id={main.id} data={data} onChange={load} /></> : <p className="empty-state">Aucun résultat pour le moment.</p>}
       </div>
@@ -201,7 +204,7 @@ function MyMeasures({ onLogout }) {
   );
 }
 
-const TABS = [["record", "Mes résultats"], ["evolution", "Mon évolution"], ["measures", "Mes mesures"], ["notes", "Notifications"]];
+const TABS = [["record", "Mes résultats"], ["dossier", "Mon dossier médical"], ["visits", "Rendez-vous"], ["evolution", "Mon évolution"], ["measures", "Mes mesures"], ["notes", "Notifications"]];
 
 const ready = (u) => !!u && !u.must_change && !!u.consent_at && !u.choose;      // mot de passe choisi, accord donné, médecin connu
 
@@ -239,7 +242,9 @@ export default function PatientSpace({ onUser, onAccount }) {
       {tab === "evolution" && <div className="screen-only"><PatientEvolution onLogout={logout} /></div>}
       {tab === "measures" && <div className="screen-only"><MyMeasures onLogout={logout} /></div>}
       {tab === "notes" && notes && <div className="screen-only"><Notifications data={notes} onRead={loadNotes} go={setTab} /></div>}
-      {tab === "record" && <div className="screen-only"><Record key={sent} onLogout={logout} /></div>}
+      {tab === "dossier" && <div className="screen-only"><Dossier user={status.user} go={setTab} onLogout={logout} /></div>}
+      {tab === "visits" && <div className="screen-only"><PatientVisits onLogout={logout} /></div>}
+      {tab === "record" && <div className="screen-only"><Record key={sent} go={setTab} onLogout={logout} /></div>}
       <Assistant key={name} mode="patient" onLogout={logout} onAccount={onAccount} onSent={() => setSent((n) => n + 1)} />
     </>
   );

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { GRADES, api } from "./shared.js";
 import { dFr } from "./Doctor.jsx";
 import { Loading } from "./ui.jsx";
+import { whenFr } from "./Visits.jsx";
 
 export const STATES = {
   overdue: { label: "En retard", color: "#b3342a" }, soon: { label: "Dans les 30 jours", color: "#a96f0c" },
@@ -45,6 +46,7 @@ export function FollowupCard({ pid, version, onChanged, fail }) {
     <form className="card followup" onSubmit={(e) => { e.preventDefault(); send("PUT", { due_date: date, note }); }}>
       <div className="sec-row"><h3>Prochain contrôle</h3><StateBadge state={state} /></div>
       {f && <p>Prévu le <b>{dFr(f.due_date)}</b>{f.doctor ? `, fixé par ${f.doctor} le ${dFr(f.created_at)}` : ""}.{state === "received" ? " Un examen a été ajouté depuis : validez-le, puis programmez le contrôle suivant." : ""}</p>}
+      {data.visit && <p>{tr("Rendez-vous confirmé : {d}", { d: whenFr(data.visit) })}</p>}
       {s ? (
         <p className="muted small">
           Proposition : {dFr(s.due_date)} ({s.grade == null ? "rétinopathie de degré non précisé" : `degré ${s.grade}, ${GRADES[s.grade].name.toLowerCase()}`}, {s.eye.toLowerCase()}).

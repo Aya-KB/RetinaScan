@@ -6,6 +6,7 @@ import { Evolution, dFr, evolution, finalOf } from "./Doctor.jsx";
 import { buildReport } from "./report.js";
 import { ask, getLang, tr } from "./lang.js";
 import { Icon, Severity } from "./ui.jsx";
+import { whenFr } from "./Visits.jsx";
 
 // Le patient connaît le résultat : avis du médecin, ou résultat de l'IA pour une image qu'il a envoyée
 export const hasResult = (e) => e.status !== "pending" || e.ai_detected != null;
@@ -139,7 +140,7 @@ export function NextVisit({ next }) {
   return (
     <div className={`next-visit ${next.state}`}>
       <b>{tr(next.state === "overdue" ? "Contrôle en retard" : "Prochain contrôle")} : {dFr(next.due_date)}</b>
-      <p>{next.state === "overdue" ? "Prenez rendez-vous dès que possible." : "Un contrôle régulier est important même si vous voyez bien."}</p>
+      <p>{next.visit ? tr("Rendez-vous confirmé : {d}", { d: whenFr(next.visit) }) : next.state === "overdue" ? "Prenez rendez-vous dès que possible." : "Un contrôle régulier est important même si vous voyez bien."}</p>
       {next.note && <p>{tr("Consigne :")} <span translate="no">{next.note}</span></p>}
       <a className="link" href="/api/portal/followup.ics" download>Ajouter à mon agenda</a>
     </div>

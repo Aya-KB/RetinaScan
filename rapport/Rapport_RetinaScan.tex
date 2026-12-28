@@ -243,7 +243,7 @@ FastAPI expose les modèles et les données sous forme d'une API REST en Python.
 \subsection{React et Vite}
 React, associé à l'outil Vite, permet de construire les trois espaces de l'application avec des composants réutilisables.
 \subsection{Kaggle, Git et tests automatisés}
-Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 65 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
+Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 66 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
 
 \section*{Conclusion}
 Ce chapitre a présenté les notions et les outils à la base de RetinaScan. Le chapitre suivant précise les besoins auxquels la solution doit répondre.
@@ -255,9 +255,9 @@ Une aide au dépistage s'adresse à des personnes dont les attentes sont très d
 
 \section{Identification des parties prenantes}
 \subsection{Patient}
-Le patient choisit son médecin, envoie une image et reçoit aussitôt le résultat de l'analyse automatique. S'il le souhaite, il demande au médecin de le vérifier. Il consulte ses comptes rendus et la date de son prochain contrôle, suit ses mesures et pose des questions à un assistant. Il a besoin d'un langage simple, dans sa langue, et doit savoir qui a ouvert son dossier.
+Le patient choisit son médecin, envoie une image et reçoit aussitôt le résultat de l'analyse automatique. S'il le souhaite, il demande au médecin de le vérifier. Il consulte son dossier médical et ses comptes rendus, demande un rendez-vous, suit ses mesures et pose des questions à un assistant. Il a besoin d'un langage simple, dans sa langue, et doit savoir qui a ouvert son dossier.
 \subsection{Médecin}
-Le médecin suit uniquement les patients qu'il a ajoutés ou qui l'ont choisi. Il gère leurs dossiers et leurs archives, ajoute des images, relit la proposition de l'IA, puis la valide ou la corrige. Il a besoin de comprendre la décision du modèle et de repérer rapidement les cas prioritaires. Sa décision remplace toujours celle de l'IA.
+Le médecin suit uniquement les patients qu'il a ajoutés ou qui l'ont choisi. Il gère leurs dossiers et leurs archives, ajoute des images, relit la proposition de l'IA, puis la valide ou la corrige. Il fixe ses horaires et répond aux demandes de rendez-vous. Il a besoin de comprendre la décision du modèle et de repérer rapidement les cas prioritaires. Sa décision remplace toujours celle de l'IA.
 \subsection{Administrateur}
 L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur compte, gère les accès des patients, suit l'activité, règle l'application et gère les sauvegardes. Son compte est distinct de celui d'un médecin et n'ouvre aucun dossier médical : il gère l'identité et les accès, et ses statistiques sont des totaux anonymes.
 
@@ -280,7 +280,8 @@ L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur com
 \item Suivre dans le temps le degré, l'HbA1c, la glycémie et la tension.
 \item Réunir les facteurs cliniques associés à la rétinopathie et montrer ceux qui sont présents chez le patient.
 \item Produire un compte rendu détaillé, imprimable et signé par le médecin, et rechercher des dossiers en langage naturel.
-\item Présenter la performance de l'IA au médecin en phrases simples.
+\item Permettre au patient de demander un rendez-vous sur un créneau libre, que le médecin confirme ou refuse.
+\item Réunir le dossier médical du patient sur une page qu'il peut lire et imprimer.
 \item Donner au patient un accès personnel à ses résultats et à ses rappels.
 \item Proposer au patient et au médecin un assistant qui conserve leurs conversations.
 \item Permettre à une personne de demander un compte, ouvert seulement après l'accord d'un administrateur ; un médecin doit fournir un justificatif.
@@ -414,6 +415,9 @@ Le médecin enregistre sa signature et son cachet une seule fois, par un dessin 
 \subsection{Facteurs de progression}
 Le dossier réunit le degré lu sur l'image et les données cliniques : durée du diabète, HbA1c, tension et aggravation récente. L'application indique les facteurs présents, absents ou non renseignés, puis propose un niveau de surveillance. Elle suit des règles simples et non un modèle entraîné sur l'image et les données cliniques. Le projet ne possède pas de données de suivi : il n'annonce donc aucune probabilité personnelle d'aggravation.
 
+\subsection{Rendez-vous}
+Le médecin indique ses jours, ses heures, la durée d'un rendez-vous et ses absences. L'application en déduit les créneaux libres des 60 prochains jours. Le patient en choisit un et donne un motif ; le créneau est réservé dès la demande, ce qui empêche deux patients de prendre le même. Le médecin confirme, ou refuse en expliquant pourquoi, et le patient reçoit une notification dans l'application. Un patient ne peut avoir qu'un seul rendez-vous à venir. S'il change de médecin, ce rendez-vous est annulé.
+
 \subsection{Assistant et bibliothèque}
 \begin{figure}[H]\centering\begin{tikzpicture}[node distance=0.55cm and 1cm]
 \node[b] (q) {Question écrite ou dictée};\node[b,below=of q] (u) {Signes d'urgence ?};\node[b,right=of u] (c) {Consulter immédiatement};
@@ -464,6 +468,10 @@ Le médecin remplit ses informations professionnelles et joint son justificatif.
 Cet écran apparaît à la première connexion. Le bouton reste inactif tant que le patient n'a pas choisi son médecin et coché son accord.
 \renewcommand{\hautcap}{0.42}\capture{ui_resultat.png}{Résultat immédiat de l'analyse automatique}
 Le patient envoie son image et lit aussitôt le résultat, présenté comme non vérifié. Un bouton lui permet de demander l'avis du médecin. Plus bas, chaque examen indique s'il a été vérifié et par qui.
+\renewcommand{\hautcap}{0.5}\capture{ui_dossier_patient.png}{Dossier médical consulté par le patient}
+Le patient retrouve sur une seule page ses informations, son suivi, l'état de chaque œil, ses examens, ses mesures et les avis de son médecin. Il peut l'imprimer ou l'enregistrer en PDF.
+\renewcommand{\hautcap}{0.36}\capture{ui_rdv_patient.png}{Demande de rendez-vous par le patient}
+Seuls les créneaux libres sont proposés. Un message rappelle de ne pas attendre un rendez-vous en cas d'urgence.
 \renewcommand{\hautcap}{0.42}\capture{ui_patient.png}{Suivi de l'évolution par le patient}
 L'évolution est tracée œil par œil. Un point plein correspond à un résultat vérifié par un médecin, un point creux à un résultat non vérifié.
 \renewcommand{\hautcap}{0.42}\capture{ui_assistant.png}{Assistant de l'espace patient}
@@ -473,7 +481,7 @@ Le menu \og Mon compte \fg{} regroupe, dans les trois espaces, le profil, les pa
 
 \subsection{Espace médecin}
 \renewcommand{\hautcap}{0.34}\capture{ui_tableau.png}{Tableau de bord du médecin}
-Le tableau de bord résume l'activité du médecin avec ses propres patients : examens en attente, alertes et contrôles en retard. Les dossiers archivés n'y sont pas comptés.
+Le tableau de bord résume l'activité du médecin avec ses propres patients : examens en attente, alertes, rendez-vous à confirmer et contrôles en retard. Les dossiers archivés n'y sont pas comptés.
 \renewcommand{\hautcap}{0.4}\capture{ui_examen.png}{Relecture d'un examen}
 L'écran de relecture réunit l'image, les zones suspectes, la proposition de l'IA et ses raisons. Le médecin valide le résultat ou le corrige en choisissant un autre degré.
 \renewcommand{\hautcap}{0.43}\capture{ui_dossier.png}{Dossier d'un patient}
@@ -484,8 +492,8 @@ Chaque facteur est affiché avec sa valeur, son état et la raison de sa présen
 Le médecin peut remplacer ou supprimer ces images à tout moment. L'administrateur ne les voit pas.
 \begin{figure}[H]\centering\fbox{\includegraphics[page=1,width=0.31\textwidth]{compte_rendu.pdf}}\hfill\fbox{\includegraphics[page=2,width=0.31\textwidth]{compte_rendu.pdf}}\hfill\fbox{\includegraphics[page=3,width=0.31\textwidth]{compte_rendu.pdf}}\caption{Compte rendu d'examen signé, version du médecin (signature et cachet fictifs)}\end{figure}
 Dans cet exemple, l'IA proposait le degré 4 et le médecin a retenu le degré 3. Le compte rendu garde les deux informations et précise que la conclusion du médecin est celle qui compte.
-\renewcommand{\hautcap}{0.3}\capture{ui_performance.png}{Performance de l'IA expliquée au médecin (extrait)}
-Cette page remplace les termes techniques par des phrases simples. Elle présente le test sur 569 images, puis compare les réponses de l'IA aux décisions du médecin sur ses propres patients. Les mesures techniques restent accessibles dans un volet séparé.
+\renewcommand{\hautcap}{0.3}\capture{ui_rdv_medecin.png}{Demandes de rendez-vous chez le médecin}
+Le médecin voit les demandes de ses patients, jour par jour, avec leur motif. Il règle ses horaires dans l'onglet \og Mes horaires \fg.
 \renewcommand{\hautcap}{0.42}\capture{ui_archives.png}{Archives de l'espace médecin}
 Les dossiers et examens archivés restent disponibles. Le médecin peut les restaurer.
 
@@ -707,7 +715,8 @@ pfa-retinopathie/
 \item \textbf{admin.py :} espace administrateur, sauvegarde et restauration.
 \item \textbf{vault.py :} chiffrement des sauvegardes.
 \item \textbf{insight.py et lesions.py :} incertitude, priorité, facteurs cliniques, taches et macula.
-\item \textbf{followup.py :} contrôles à venir et comparaison entre l'IA et les médecins.
+\item \textbf{followup.py :} contrôles à venir.
+\item \textbf{appointments.py :} horaires et rendez-vous.
 \item \textbf{smart.py et corpus.py :} recherche dans les dossiers et les documents, alertes et fiches sourcées.
 \end{itemize}
 

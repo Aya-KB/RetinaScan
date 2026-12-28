@@ -195,6 +195,8 @@ def set_doctor(c, pid, did, actor):
         raise HTTPException(404, "Patient introuvable.")
     if p["doctor_id"] != did:
         c.execute("UPDATE patients SET doctor_id = ? WHERE id = ?", (did, pid))
+        c.execute("UPDATE appointments SET state = 'cancelled', answer = 'Changement de médecin', answered_at = ? WHERE patient_id = ? AND state IN ('asked', 'confirmed') AND at > ?",
+                  (now(), pid, now()))      # rendez-vous pris avec l'ancien médecin
         log(c, actor, "Médecin du patient choisi", f"{p['code']} : {new['name']}")
     return new
 
@@ -271,7 +273,10 @@ def record(a=Depends(ready_patient)):
                           "JOIN doctors d ON d.id = m.doctor_id JOIN live_exams e ON e.id = m.exam_id "
                           "WHERE e.patient_id = ? AND e.status != 'pending' ORDER BY m.created_at", (a["patient_id"],)).fetchall()
     exams = [dict(e, messages=[dict(n) for n in notes if n["exam_id"] == e["id"]]) for e in exams]
-    return dict(patient=dict(p), clinic=settings()["clinic_name"], followup=patient_followup(a["patient_id"]), waiting=sum(e["status"] == "pending" for e in exams),
+    with db() as c:
+        from api.appointments import next_visit      # import tardif : ce module dépend du nôtre
+        visit = next_visit(c, a["patient_id"])
+    return dict(patient=dict(p), visit=visit, clinic=settings()["clinic_name"], followup=patient_followup(a["patient_id"]), waiting=sum(e["status"] == "pending" for e in exams),
                 exams=[dict(e, final_detected=bool(e["final_detected"])) for e in exams if e["status"] != "pending"])
 
 

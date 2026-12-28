@@ -48,7 +48,7 @@ def test_followup_life_cycle(client):
     from api.clinic import db
     pid = patient(client, "SUIVI")
     url = f"/api/patients/{pid}/followup"
-    assert client.get(url).json() == dict(state="none", suggestion=None, followup=None)
+    assert client.get(url).json() == dict(state="none", suggestion=None, followup=None, visit=None)
     review(client, exam(client, pid), 0)
     assert client.get(url).json()["suggestion"]["days"] == 365
     review(client, exam(client, pid, eye="Œil gauche"), 3)                     # l'œil le plus urgent fixe la date
@@ -73,22 +73,6 @@ def test_old_exam_suggests_today(client):
     assert client.get(f"/api/patients/{pid}/followup").json()["suggestion"]["due_date"] == TODAY.isoformat()
 
 
-def test_monitoring_counts(client):
-    m = client.get("/api/monitoring").json()
-    exams = [e for e in client.get("/api/exams").json() if e["status"] != "pending"]
-    assert m["reviewed"] == len(exams) == m["tp"] + m["fp"] + m["fn"] + m["tn"]
-    assert m["fn"] == len(m["missed"])
-    csv = client.get("/api/monitoring/export.csv").text
-    assert len(csv.strip().splitlines()) == len(exams) + 1 and "SUIVI" not in csv
-
-
-def test_wilson():
-    from api.followup import wilson
-    assert wilson(0, 0) is None
-    w = wilson(8, 10)
-    assert (round(w["low"], 3), round(w["high"], 3)) == (0.490, 0.943)
-
-
 def test_access_rules(client):
     from fastapi.testclient import TestClient
     from api.main import app
@@ -97,7 +81,7 @@ def test_access_rules(client):
     client.put(f"/api/patients/{pid}/followup", json=dict(due_date=(TODAY + dt.timedelta(60)).isoformat(), note="contrôle"))
     access = client.post(f"/api/patients/{pid}/access").json()
     p = TestClient(app)
-    for url in ("/api/followups", "/api/monitoring", "/api/monitoring/export.csv", f"/api/patients/{pid}/followup"):
+    for url in ("/api/followups", "/api/appointments", f"/api/patients/{pid}/followup"):
         assert p.get(url).status_code == 401
     p.post("/api/portal/login", json=access)
     assert p.get("/api/portal/record").status_code == 403                    # mot de passe provisoire à changer
@@ -121,7 +105,7 @@ def test_patient_gets_ai_result_then_may_ask_the_doctor(client):
     eid, seen = sent["id"], lambda: next(e for e in client.get("/api/exams").json() if e["id"] == sent["id"])
     assert row["status"] == "pending" and not row["asked"] and row["final_detected"] is None
     assert (row["ai_detected"], row["ai_grade"], row["ai_discordant"]) == tuple(seen()[k] for k in ("ai_detected", "ai_grade", "ai_discordant"))
-    waiting = lambda: (client.get("/api/monitoring").json()["pending"], next(x for x in client.get("/api/patients").json() if x["code"] == "attente1")["pending"])
+    waiting = lambda: (sum(x["status"] == "pending" and not x["ai_only"] for x in client.get("/api/exams").json()), next(x for x in client.get("/api/patients").json() if x["code"] == "attente1")["pending"])
     before = waiting()
     assert seen()["ai_only"] and seen()["priority"] is None and before[1] == 0
     ask = lambda on, who=p: who.post(f"/api/portal/timeline/{eid}/ask", json=dict(on=on)).status_code
@@ -167,9 +151,10 @@ def test_archive_and_restore(client):
     image_url = f"/api/exams/{e['id']}/image/original"
     listed = lambda: "ARCHIVE" in str([client.get(f"/api/{u}").json() for u in ("patients", "exams", "followups", "alerts")])
     assert client.delete(f"/api/patients/{pid}").status_code == 405 and client.delete(f"/api/exams/{e['id']}").status_code == 405
-    before = client.get("/api/monitoring").json()["reviewed"]
+    reviewed = lambda: sum(x["status"] != "pending" for x in client.get("/api/exams").json())
+    before = reviewed()
     assert client.post(f"/api/patients/{pid}/archive").status_code == 200
-    assert not listed() and client.get("/api/monitoring").json()["reviewed"] == before - 1
+    assert not listed() and reviewed() == before - 1
     for url in (f"/api/patients/{pid}", f"/api/exams/{e['id']}", image_url, f"/api/patients/{pid}/clinical"):
         assert client.get(url).status_code == 404
     assert client.post(f"/api/exams/{e['id']}/comments", json=dict(text="x")).status_code == 404

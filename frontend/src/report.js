@@ -96,3 +96,17 @@ export function downloadReport(html, name) {
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+// Imprime un bloc de l'écran avec la mise en page des comptes rendus ; les éléments data-noprint sont retirés
+export function printPage(node, title, code, clinic) {
+  const copy = node.cloneNode(true);
+  copy.querySelectorAll("[data-noprint]").forEach((x) => x.remove());
+  document.getElementById("report-print")?.remove();
+  const f = document.createElement("iframe");
+  f.id = "report-print"; f.title = "PDF"; f.setAttribute("aria-hidden", "true");
+  f.srcdoc = `<!doctype html><html lang="${htmlLang()}" dir="${dir()}"><head><meta charset="utf-8"><title>${esc(title)} ${esc(code)}</title><style>${CSS}
+h3{font-size:15px;margin:19px 0 7px;padding-bottom:5px;border-bottom:2px solid #12143a;break-after:avoid}.eyes{display:grid;grid-template-columns:1fr 1fr;gap:12px}.eyes div{padding:11px 15px;border-radius:10px;border-inline-start:6px solid var(--g);background:#f1f2fb;break-inside:avoid}.flat th{width:auto}</style></head>
+<body><table class="page"><thead><tr><td></td></tr></thead><tbody><tr><td><div class="head">${LOGO}<div><b>${esc(clinic || "RetinaScan")}</b><small>${esc(title)}</small></div><div class="ref"><small>${tr("Édité le")} ${esc(new Date().toLocaleDateString(locale()))}</small></div></div>${copy.innerHTML}</td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table></body></html>`;
+  f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); };
+  document.body.appendChild(f);
+}
