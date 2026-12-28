@@ -1,0 +1,785 @@
+% Rapport RetinaScan. Compilation : pdfLaTeX, XeLaTeX (Overleaf) ou tectonic, deux passes.
+\documentclass[12pt,a4paper,oneside]{report}
+\usepackage{iftex}
+\ifPDFTeX\usepackage[utf8]{inputenc}\usepackage[T1]{fontenc}\usepackage{lmodern}\fi
+\usepackage[french]{babel}
+\usepackage[top=2.7cm,bottom=2.5cm,left=2.5cm,right=2.5cm]{geometry}
+\usepackage{graphicx,array,tabularx,longtable,float,xcolor,fancyhdr,amsmath,tikz,listings,caption}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{images/}}
+\setlength{\headheight}{16pt}
+\emergencystretch=2em
+\renewcommand{\arraystretch}{1.3}
+\setcounter{tocdepth}{2}
+
+% En-tête et pied de page
+\newcommand{\entete}{}
+\fancypagestyle{corps}{\fancyhf{}\fancyhead[L]{\entete}\fancyfoot[L]{Projet de fin d'année}\fancyfoot[C]{\thepage}\fancyfoot[R]{2026-2027}%
+  \renewcommand{\headrulewidth}{0.8pt}\renewcommand{\footrulewidth}{0.8pt}}
+\newcommand{\logos}{\noindent\raisebox{-0.5\height}{\includegraphics[height=\hautlogo]{emsi.png}}\hfill\raisebox{-0.5\height}{\includegraphics[height=\hauthonoris]{honoris.png}}}
+\newlength{\hautlogo}\newlength{\hauthonoris}
+
+% Page de garde d'un chapitre : titre complet, titre court, résumé
+\newcommand{\chapitre}[3]{\clearpage\refstepcounter{chapter}\addcontentsline{toc}{chapter}{\protect\numberline{\thechapter}#1}%
+  \renewcommand{\entete}{Chapitre \thechapter\ : #2}\thispagestyle{empty}\setlength{\hautlogo}{1.8cm}\setlength{\hauthonoris}{1.1cm}\logos\vspace{4.5cm}
+  \begin{center}{\Huge Chapitre \thechapter\ :\par}\vspace{1cm}{\huge\bfseries #1\par}\end{center}\vspace{2cm}\noindent #3\clearpage\pagestyle{corps}}
+\newcommand{\pagelibre}[1]{\chapter*{#1}\addcontentsline{toc}{chapter}{#1}\renewcommand{\entete}{#1}}
+\makeatletter\@addtoreset{figure}{chapter}\@addtoreset{table}{chapter}\makeatother
+
+\tikzset{b/.style={draw,rounded corners=3pt,minimum width=4.6cm,minimum height=0.85cm,align=center,font=\small},
+  s/.style={b,minimum width=3.4cm},f/.style={-{Stealth[length=2.4mm]},semithick}}
+\lstset{language=Python,basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,breaklines=true,frame=single,rulecolor=\color{gray},
+  keywordstyle=\color{blue!60!black}\bfseries,commentstyle=\color{green!40!black},stringstyle=\color{red!60!black},showstringspaces=false,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {ê}{{\^e}}1 {à}{{\`a}}1 {ç}{{\c c}}1 {î}{{\^i}}1 {ô}{{\^o}}1 {ù}{{\`u}}1}
+% \capture[largeur]{image}{légende} ; \hautcap : hauteur maximale
+\newcommand{\hautcap}{0.42}
+\newcommand{\capture}[3][0.92]{\begin{figure}[H]\centering\includegraphics[width=#1\textwidth,height=\hautcap\textheight,keepaspectratio]{#2}\caption{#3}\end{figure}}
+
+\begin{document}
+\begin{titlepage}
+\setlength{\hautlogo}{2.6cm}\setlength{\hauthonoris}{1.6cm}\logos
+\begin{center}
+\vspace{1.4cm}
+{\LARGE\scshape École Marocaine des sciences de\\ l'ingénieur - Rabat\par}\vspace{1.6cm}
+{\Large\scshape Rapport du projet de fin d'année\\ 5IADATAG2\par}\vspace{1.3cm}
+\rule{\textwidth}{0.6pt}\\[0.6cm]
+{\huge\bfseries RetinaScan : dépistage de la\\[0.15cm] rétinopathie diabétique par\\[0.15cm] IA explicable\par}\vspace{0.4cm}
+\rule{\textwidth}{0.6pt}
+\end{center}
+\vspace{1.6cm}
+\noindent\hspace{0.5cm}\begin{minipage}[t]{0.45\textwidth}\large\textbf{Élèves :}\\ Hiba \textsc{ELMouket}\\ Aya \textsc{EL Kobbi}\end{minipage}\hfill
+\begin{minipage}[t]{0.42\textwidth}\raggedleft\large\textbf{Encadrant :}\\ Wahiba \textsc{Abouzbiba}\end{minipage}\hspace{0.5cm}
+\vfill
+\begin{center}\large Année Universitaire 2026-2027\end{center}
+\end{titlepage}
+
+\pagenumbering{arabic}\pagestyle{plain}
+\pagelibre{Dédicace}
+Nous dédions ce travail à nos familles, qui ont toujours cru en nous et dont le soutien a compté à chaque étape de notre parcours. Nous le dédions également à nos proches, à nos amis et à nos camarades de classe, avec qui nous avons partagé des moments de réflexion et d'apprentissage.
+
+Nous pensons enfin aux personnes qui vivent avec un diabète : c'est pour elles qu'un dépistage plus simple et plus précoce a du sens. À vous tous, un grand merci.
+
+\pagelibre{Remerciements}
+Nous tenons à exprimer notre gratitude à toutes les personnes qui ont contribué, de près ou de loin, à la réalisation de ce projet.
+
+Nous remercions tout d'abord Wahiba Abouzbiba pour l'encadrement de ce projet, pour ses conseils et pour ses remarques, qui ont guidé notre travail.
+
+Nous remercions aussi nos camarades de classe pour leurs échanges d'idées, ainsi que nos familles et nos amis pour leur patience et leurs encouragements pendant les périodes de travail intense.
+
+Nous adressons enfin nos remerciements à l'École Marocaine des Sciences de l'Ingénieur, dont la formation nous a donné les connaissances nécessaires pour mener ce projet, et aux équipes qui ont rendu publics le jeu de données APTOS 2019 et les bibliothèques libres sur lesquelles il repose.
+
+\pagelibre{Résumé}
+La rétinopathie diabétique est une complication du diabète qui abîme les vaisseaux de la rétine. Elle évolue longtemps sans symptôme et peut conduire à la perte de la vue, alors qu'un dépistage régulier permet d'agir à temps. RetinaScan est un prototype d'aide à ce dépistage : à partir d'une photographie du fond d'œil, il indique si des signes de la maladie sont présents, estime le stade de 0 à 4 et montre les zones qui ont influencé la décision.
+
+Les modèles sont des réseaux de neurones convolutifs entraînés par transfert d'apprentissage sur le jeu de données APTOS 2019 (3~662 images). Sur 569 images de test jamais utilisées pendant l'entraînement, le modèle binaire (ResNet50) atteint une sensibilité de 94,6~\% et une spécificité de 100~\%. Le modèle de stades (EfficientNet-B0) obtient un kappa quadratique de 0,899. Les décisions sont expliquées par deux méthodes, Grad-CAM et l'occlusion, dont la fidélité a été mesurée.
+
+L'analyse critique montre aussi une limite majeure : la seule taille des images permet de deviner la maladie avec une AUC de 0,956, car les appareils diffèrent entre malades et sujets sains. Les scores sont donc probablement optimistes pour un nouvel hôpital. Les modèles sont intégrés dans une application web (FastAPI et React) qui comporte trois espaces séparés : patient, médecin et administrateur. Le patient donne d'abord son accord, choisit son médecin, puis reçoit tout de suite un résultat présenté comme automatique et non vérifié. Il peut demander l'avis du médecin, dont la décision remplace toujours celle de l'IA.
+
+\medskip\noindent\textbf{Mots-clés :} rétinopathie diabétique, dépistage, apprentissage profond, transfert d'apprentissage, IA explicable, Grad-CAM, occlusion, biais.
+
+\pagelibre{Abstract}
+Diabetic retinopathy is a complication of diabetes that damages the blood vessels of the retina. It often progresses without symptoms and may lead to vision loss, although regular screening allows timely treatment. RetinaScan is a screening-support prototype: from a retinal photograph, it detects signs of the disease, estimates its stage from 0 to 4 and highlights the areas that influenced the decision.
+
+The models are convolutional neural networks trained by transfer learning on the APTOS 2019 dataset (3,662 images). On 569 held-out test images, the binary model (ResNet50) reaches a sensitivity of 94.6\% and a specificity of 100\%. The staging model (EfficientNet-B0) reaches a quadratic weighted kappa of 0.899. Decisions are explained with Grad-CAM and occlusion, and the faithfulness of both methods was measured.
+
+A critical analysis reveals a major limitation: image size alone predicts the disease with an AUC of 0.956, because cameras differ between patients and healthy subjects. The scores are therefore probably optimistic for a new hospital. The models are embedded in a web application (FastAPI and React) with separate patient, doctor and administrator areas. After giving consent and choosing a doctor, the patient immediately receives a result clearly labelled as automatic and unverified, and may request a medical review. The final decision always belongs to the doctor.
+
+\medskip\noindent\textbf{Keywords:} diabetic retinopathy, screening, deep learning, transfer learning, explainable AI, Grad-CAM, occlusion, bias.
+
+\pagelibre{Liste des Abréviations}
+\noindent\begin{tabular}{@{\hspace{0.8cm}}>{\bfseries}p{3cm}p{11cm}}
+API & \textit{Application Programming Interface}\\
+APTOS & \textit{Asia Pacific Tele-Ophthalmology Society}\\
+AUC & \textit{Area Under the Curve} (aire sous la courbe ROC)\\
+CLAHE & \textit{Contrast Limited Adaptive Histogram Equalization}\\
+CNN & \textit{Convolutional Neural Network} (réseau de neurones convolutif)\\
+ECE & \textit{Expected Calibration Error} (erreur de calibration attendue)\\
+Grad-CAM & \textit{Gradient-weighted Class Activation Mapping}\\
+HbA1c & Hémoglobine glyquée\\
+IA & Intelligence artificielle\\
+ICO & \textit{International Council of Ophthalmology}\\
+OCT & \textit{Optical Coherence Tomography} (tomographie par cohérence optique)\\
+PFA & Projet de fin d'année\\
+QWK & \textit{Quadratic Weighted Kappa} (kappa quadratique)\\
+RAG & \textit{Retrieval-Augmented Generation}\\
+RD & Rétinopathie diabétique\\
+ROC & \textit{Receiver Operating Characteristic}\\
+TF-IDF & \textit{Term Frequency -- Inverse Document Frequency}\\
+XAI & \textit{Explainable Artificial Intelligence} (IA explicable)\\
+\end{tabular}
+
+\cleardoublepage\renewcommand{\entete}{Table des matières}
+{\setlength{\parskip}{0pt}\tableofcontents}
+\clearpage\listoffigures
+\clearpage\listoftables
+
+\pagelibre{Introduction générale}
+Le diabète touche les petits vaisseaux de tout l'organisme, et ceux de la rétine en particulier. La rétinopathie diabétique qui en résulte concernerait environ une personne diabétique sur cinq dans le monde~\cite{teo}. Elle a une particularité dangereuse : elle progresse longtemps sans douleur ni baisse de vision. Lorsque le patient consulte enfin, les lésions sont parfois irréversibles, alors qu'un traitement existait plus tôt.
+
+Le dépistage repose sur l'examen régulier d'une photographie du fond d'œil par un spécialiste. Cette lecture demande du temps et de l'expérience, et les spécialistes ne sont pas disponibles partout. L'apprentissage profond a montré qu'il pouvait aider à lire ces images~\cite{gulshan}. Mais un bon score ne suffit pas en médecine : il faut comprendre pourquoi le modèle décide, savoir quand il se trompe et vérifier qu'il regarde bien la maladie, et non un détail sans rapport.
+
+C'est dans ce cadre que s'inscrit RetinaScan. Le projet couvre toute la chaîne : exploration des données, prétraitement, entraînement, évaluation, explication des décisions, test de robustesse, recherche de biais, puis intégration dans une application web destinée au patient, au médecin et à l'administrateur. Il s'agit d'un prototype de recherche : il ne pose pas de diagnostic et ne remplace pas un ophtalmologue.
+
+Ce rapport est organisé en cinq chapitres. Le chapitre~\ref{ch:contexte} présente le contexte, la problématique et les objectifs. Le chapitre~\ref{ch:theorie} expose les fondements théoriques et les technologies. Le chapitre~\ref{ch:besoins} analyse les besoins. Le chapitre~\ref{ch:realisation} décrit la réalisation, des données jusqu'aux interfaces. Le chapitre~\ref{ch:resultats} présente les résultats et leur analyse critique.
+
+% ============================================================ 1
+\chapitre{L'état de l'art}{L'état de l'art}{Ce chapitre présente la rétinopathie diabétique, la problématique du projet RetinaScan et ses objectifs. Il décrit également l'architecture générale de la solution et les choix réalisés pour répondre à ces objectifs.}\label{ch:contexte}
+\section*{Introduction}
+Avant de construire un modèle, il faut comprendre la maladie qu'il doit reconnaître et le contexte dans lequel il serait utilisé. Ce chapitre pose ces bases, puis formule la problématique et les objectifs du projet.
+
+\section{La rétinopathie diabétique}
+L'excès de sucre dans le sang fragilise la paroi des petits vaisseaux de la rétine. Ils se dilatent, laissent fuir du sang et des lipides, puis se bouchent. La rétine, privée d'oxygène, peut alors fabriquer de nouveaux vaisseaux fragiles qui saignent. La classification internationale distingue cinq stades~\cite{wilkinson}, repris dans le jeu de données utilisé.
+
+\begin{table}[H]\centering\caption{Les cinq stades de la rétinopathie diabétique}
+\begin{tabularx}{\textwidth}{|c|p{3.2cm}|X|}\hline
+\textbf{Stade} & \textbf{Nom} & \textbf{Signes principaux}\\\hline
+0 & Pas de rétinopathie & Aucune anomalie visible.\\\hline
+1 & Légère & Microanévrismes seulement : de minuscules points rouges.\\\hline
+2 & Modérée & Hémorragies et exsudats, sans atteindre le stade sévère.\\\hline
+3 & Sévère & Hémorragies étendues et anomalies veineuses, sans nouveaux vaisseaux.\\\hline
+4 & Proliférante & Nouveaux vaisseaux anormaux, risque de saignement et de décollement de la rétine.\\\hline
+\end{tabularx}\end{table}
+
+\section{Travaux existants}
+En 2016, Gulshan et al. ont montré qu'un réseau de neurones profond pouvait détecter la rétinopathie diabétique avec une sensibilité et une spécificité élevées sur des photographies du fond d'œil~\cite{gulshan}. Les compétitions organisées sur Kaggle ont ensuite rendu publics des jeux de données annotés, dont APTOS 2019~\cite{aptos}, et popularisé des prétraitements comme celui de Ben Graham~\cite{graham}.
+
+Deux questions restent au centre des travaux récents. La première est l'explicabilité : un médecin accepte difficilement une décision sans justification. La seconde est la généralisation : un modèle performant sur un jeu de données peut perdre en qualité avec un autre appareil ou une autre population. Notre projet traite ces deux questions en plus de la performance.
+
+\section{Problématique}
+La plupart des prototypes s'arrêtent à un score global élevé. Or, dans un dépistage, plusieurs questions restent ouvertes :
+\begin{itemize}
+\item les deux types d'erreur n'ont pas le même coût : rater un malade est plus grave qu'alerter à tort un sujet sain ;
+\item une décision sans explication est difficile à vérifier par un médecin ;
+\item un score élevé peut cacher un raccourci appris par le modèle, par exemple la reconnaissance de l'appareil photo ;
+\item un modèle isolé, sans outil autour de lui, n'aide ni le patient ni le médecin.
+\end{itemize}
+La problématique du projet est donc la suivante : \textit{comment concevoir une aide au dépistage de la rétinopathie diabétique qui soit performante, explicable et honnête sur ses limites, et qui s'intègre dans un parcours où le médecin garde la décision ?}
+
+\section{Objectifs du projet}
+L'objectif principal est de concevoir et d'évaluer un prototype complet d'aide au dépistage. Plus précisément, le projet vise à :
+\begin{itemize}
+\item détecter la présence d'une rétinopathie et estimer son stade à partir d'une photographie du fond d'œil ;
+\item comparer plusieurs architectures, plusieurs prétraitements et plusieurs façons de traiter le déséquilibre des classes ;
+\item évaluer les modèles avec des mesures adaptées au contexte médical, sur des images jamais vues ;
+\item expliquer chaque décision par des cartes de chaleur et mesurer si ces cartes sont fidèles au modèle ;
+\item tester la robustesse aux images dégradées et rechercher les biais ;
+\item intégrer les modèles dans une application web avec des espaces séparés pour le patient, le médecin et l'administrateur.
+\end{itemize}
+
+\section{Architecture du système}
+\begin{figure}[H]\centering\begin{tikzpicture}[node distance=0.65cm and 0.7cm]
+\node[b,minimum width=11.8cm] (u) {Utilisateurs : patient, médecin, administrateur};
+\node[b,minimum width=11.8cm,below=of u] (r) {Interface React (trois espaces séparés)};
+\node[b,minimum width=11.8cm,below=of r] (a) {API FastAPI (sessions, contrôle d'accès, règles d'aide)};
+\node[s,below=1cm of a] (e) {Explications\\ Grad-CAM, occlusion};
+\node[s,left=of e] (m) {Modèles PyTorch\\ détection et stade};
+\node[s,right=of e] (d) {SQLite et images\\ stockage local};
+\node[b,minimum width=11.8cm,below=1cm of e] (t) {Chaîne d'entraînement et d'évaluation (APTOS 2019, GPU Kaggle)};
+\draw[f] (u)--(r);\draw[f] (r)--(a);\draw[f] (a.south-|m)--(m);\draw[f] (a)--(e);\draw[f] (a.south-|d)--(d);\draw[f] (t.north-|m)--(m);
+\end{tikzpicture}\caption{Architecture du projet}\end{figure}
+
+L'architecture sépare deux parties. La première, exécutée une seule fois sur un GPU, prépare les données, entraîne les modèles et les évalue. La seconde est l'application : le patient ou le médecin envoie une image depuis l'interface React, l'API FastAPI contrôle ses droits, interroge les modèles, calcule les explications et enregistre l'examen dans une base SQLite. Tout le traitement se fait sur l'ordinateur local : aucune image de patient n'est envoyée à un service extérieur.
+
+\section*{Conclusion}
+Ce chapitre a présenté la maladie, la problématique et les objectifs du projet : performance, explicabilité, honnêteté sur les limites et intégration dans un parcours médical. Le chapitre suivant décrit les notions et les outils nécessaires pour y répondre.
+
+% ============================================================ 2
+\chapitre{Fondements théoriques et technologies du système}{Fondements théoriques et technologies}{Ce chapitre présente les notions utilisées dans RetinaScan : réseaux convolutifs, transfert d'apprentissage, déséquilibre des classes, mesures d'évaluation, calibration et explicabilité. Il présente aussi les technologies retenues pour développer l'application.}\label{ch:theorie}
+\section*{Introduction}
+Les choix techniques d'un projet médical doivent pouvoir être justifiés. Ce chapitre explique les notions qui fondent ces choix, en restant proche de leur usage dans le projet.
+
+\section{Réseaux de neurones convolutifs}
+Un réseau de neurones convolutif (CNN) apprend des filtres qui parcourent l'image. Les premières couches repèrent des éléments simples, comme les bords et les couleurs. Les couches profondes les combinent pour reconnaître des structures plus complexes. Ce fonctionnement convient au fond d'œil, où les signes sont locaux : points rouges, taches claires, vaisseaux anormaux.
+
+\section{Transfert d'apprentissage}
+Entraîner un réseau profond à partir de zéro demande beaucoup d'images. Le transfert d'apprentissage consiste à partir d'un réseau déjà entraîné sur ImageNet, puis à l'adapter à la nouvelle tâche. Seule la dernière couche est remplacée, puis tout le réseau est réentraîné avec un petit pas d'apprentissage. Trois architectures ont été comparées :
+\begin{itemize}
+\item \textbf{ResNet50}~\cite{resnet} : des connexions résiduelles facilitent l'entraînement des réseaux profonds ;
+\item \textbf{EfficientNet-B0}~\cite{efficientnet} : la profondeur, la largeur et la résolution sont équilibrées, pour un modèle léger ;
+\item \textbf{DenseNet121}~\cite{densenet} : chaque couche reçoit les sorties des couches précédentes du même bloc.
+\end{itemize}
+
+\section{Déséquilibre des classes}
+Dans APTOS, le stade 0 représente près de la moitié des images, et le stade 3 environ 5~\%. Un modèle peut alors négliger les classes rares. Quatre stratégies ont été comparées :
+\begin{itemize}
+\item aucune correction ;
+\item des poids de classe, qui rendent les erreurs sur les classes rares plus coûteuses ;
+\item un échantillonnage équilibré, qui présente plus souvent les images rares ;
+\item la \textit{focal loss}~\cite{focal}, qui réduit le poids des exemples faciles : $FL(p_t) = -(1-p_t)^{\gamma}\log(p_t)$, avec $\gamma = 2$.
+\end{itemize}
+
+\section{Mesures d'évaluation}
+En notant VP, VN, FP et FN les vrais positifs, vrais négatifs, faux positifs et faux négatifs :
+\[ \text{Sensibilité} = \frac{VP}{VP+FN} \qquad\qquad \text{Spécificité} = \frac{VN}{VN+FP} \]
+\begin{itemize}
+\item La \textbf{sensibilité} est la part des malades détectés. C'est la mesure prioritaire d'un dépistage.
+\item La \textbf{spécificité} est la part des sujets sains correctement rassurés.
+\item L'\textbf{AUC} mesure la qualité du classement, indépendamment du seuil.
+\item Le \textbf{kappa quadratique} convient aux stades ordonnés : confondre 0 et 4 est puni bien plus que confondre 1 et 2.
+\item Le \textbf{F1 macro} donne la même importance à chaque stade, même rare.
+\end{itemize}
+Chaque résultat principal est accompagné d'un intervalle de confiance à 95~\%, calculé par bootstrap, car un ensemble de test limité donne des valeurs incertaines.
+
+\section{Calibration}
+Un modèle est calibré si ses scores correspondent à la réalité : parmi les images notées à 80~\%, environ 80 sur 100 doivent être malades. L'écart se mesure par l'ECE. La mise à l'échelle par la température~\cite{calibration} le corrige sans changer le classement des images.
+
+\section{IA explicable}
+Deux méthodes complémentaires produisent une carte des zones importantes :
+\begin{itemize}
+\item \textbf{Grad-CAM}~\cite{gradcam} utilise les gradients de la dernière couche convolutive. Il est rapide, mais sa carte est grossière ;
+\item \textbf{l'occlusion}~\cite{occlusion} masque l'image zone par zone et mesure la baisse du score. Elle est directe, mais plus lente.
+\end{itemize}
+Une carte convaincante n'est pas forcément fidèle. Nous la testons donc par suppression et insertion de pixels~\cite{rise}, et par comparaison avec un modèle non entraîné~\cite{sanity}. Même fidèle, une carte montre où le modèle regarde ; elle ne prouve pas qu'une lésion s'y trouve.
+
+\section{Recherche documentaire et assistant}
+L'approche RAG~\cite{rag} consiste à retrouver des passages dans une base de documents avant de répondre. Dans RetinaScan, les passages sont retrouvés par TF-IDF, sur l'ordinateur local, et affichés avec leur source. Par défaut, la réponse est le passage lui-même, sans modèle de langage, ce qui évite les réponses inventées. Un modèle local (Ollama) peut être activé par l'administrateur pour reformuler ces passages. Les demandes liées au dossier, comme « explique mon résultat » ou « compare mes examens », sont reconnues par des mots-clés : la réponse est alors construite à partir des examens enregistrés.
+
+\section{Technologies de développement}
+\subsection{PyTorch, OpenCV et scikit-learn}
+PyTorch et torchvision servent à entraîner et à exécuter les réseaux. OpenCV assure le recadrage, l'amélioration du contraste et le contrôle de qualité des images. scikit-learn fournit le découpage stratifié, les mesures et la recherche TF-IDF.
+\subsection{FastAPI et SQLite}
+FastAPI expose les modèles et les données sous forme d'une API REST en Python. SQLite conserve les comptes, les dossiers et les examens dans un simple fichier local.
+\subsection{React et Vite}
+React, associé à l'outil Vite, permet de construire les trois espaces de l'application avec des composants réutilisables.
+\subsection{Kaggle, Git et tests automatisés}
+Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 62 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
+
+\section*{Conclusion}
+Ce chapitre a présenté les notions et les outils à la base de RetinaScan. Le chapitre suivant précise les besoins auxquels la solution doit répondre.
+
+% ============================================================ 3
+\chapitre{Analyse et spécification des besoins}{Analyse et spécification des besoins}{Ce chapitre est consacré à l'analyse et à la spécification des besoins de RetinaScan. Il présente les parties prenantes, les besoins fonctionnels et non fonctionnels, ainsi que les contraintes techniques et les critères d'évaluation retenus.}\label{ch:besoins}
+\section*{Introduction}
+Une aide au dépistage s'adresse à des personnes dont les attentes sont très différentes. Il faut donc définir qui utilise le système, ce qu'il doit faire et ce qu'il ne doit jamais faire.
+
+\section{Identification des parties prenantes}
+\subsection{Patient}
+Le patient choisit son médecin, envoie une image et reçoit aussitôt le résultat de l'analyse automatique. S'il le souhaite, il demande au médecin de le vérifier. Il consulte ses comptes rendus et la date de son prochain contrôle, suit ses mesures et pose des questions à un assistant. Il a besoin d'un langage simple, dans sa langue, et doit savoir qui a ouvert son dossier.
+\subsection{Médecin}
+Le médecin suit uniquement les patients qu'il a ajoutés ou qui l'ont choisi. Il gère leurs dossiers et leurs archives, ajoute des images, relit la proposition de l'IA, puis la valide ou la corrige. Il a besoin de comprendre la décision du modèle et de repérer rapidement les cas prioritaires. Sa décision remplace toujours celle de l'IA.
+\subsection{Administrateur}
+L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur compte, gère les accès des patients, suit l'activité, règle l'application et gère les sauvegardes. Son compte est distinct de celui d'un médecin et n'ouvre aucun dossier médical : il gère l'identité et les accès, et ses statistiques sont des totaux anonymes.
+
+\section{Besoins fonctionnels}
+\begin{itemize}
+\item Analyser une photographie du fond d'œil : présence de la maladie, score, stade estimé.
+\item Afficher les cartes Grad-CAM et d'occlusion à côté de l'image d'origine.
+\item Avertir si l'image est floue, sombre ou ne ressemble pas à un fond d'œil.
+\item Signaler les cas incertains, notamment lorsque les deux modèles se contredisent.
+\item Permettre au médecin de valider, de corriger et de commenter chaque examen.
+\item Donner au patient le résultat de sa propre image dès la fin de l'analyse, en indiquant qu'aucun médecin ne l'a encore vérifié.
+\item Permettre au patient de demander la vérification du médecin, et d'annuler sa demande tant qu'il n'a pas reçu de réponse.
+\item Garder masqué un examen ajouté par le médecin jusqu'à sa validation.
+\item Recueillir l'accord du patient avant toute analyse et lui permettre de le retirer.
+\item Rattacher chaque patient à un seul médecin, que le patient peut changer.
+\item Enregistrer les consultations des dossiers et les montrer au patient concerné.
+\item Archiver un dossier ou un examen au lieu de le supprimer, et pouvoir le restaurer.
+\item Classer les examens par priorité et afficher les raisons de ce classement.
+\item Proposer une date de prochain contrôle selon le degré validé et repérer les retards.
+\item Suivre dans le temps le degré, l'HbA1c, la glycémie et la tension.
+\item Informer le médecin du risque de progression associé au degré, avec sa source.
+\item Produire un compte rendu détaillé, imprimable, et rechercher des dossiers en langage naturel.
+\item Présenter la performance de l'IA au médecin en phrases simples.
+\item Donner au patient un accès personnel à ses résultats et à ses rappels.
+\item Proposer au patient et au médecin un assistant qui conserve leurs conversations.
+\item Permettre à une personne de demander un compte, ouvert seulement après l'accord d'un administrateur ; un médecin doit fournir un justificatif.
+\item Fournir à l'administrateur les comptes, le journal d'activité, les réglages, la sauvegarde chiffrée et la restauration.
+\end{itemize}
+
+\section{Besoins non fonctionnels}
+\begin{itemize}
+\item \textbf{Fiabilité :} l'évaluation doit porter sur des images jamais utilisées pour l'entraînement ni pour les choix.
+\item \textbf{Transparence :} chaque décision est accompagnée d'une explication, et chaque aide calculée affiche ses raisons.
+\item \textbf{Sécurité et confidentialité :} mots de passe hachés, sessions gérées côté serveur, blocage après cinq échecs, espaces séparés, un médecin par patient, accord du patient, suivi des consultations, sauvegardes chiffrées.
+\item \textbf{Prudence :} aucun résultat n'est présenté comme un diagnostic.
+\item \textbf{Facilité d'utilisation :} interface claire, adaptée au téléphone, en mode clair ou sombre, disponible en français, en anglais et en arabe, ainsi qu'en darija pour le patient.
+\item \textbf{Reproductibilité :} graine fixée à 42, découpage enregistré et configuration de chaque entraînement conservée.
+\item \textbf{Maintenabilité :} code modulaire et couvert par des tests automatisés.
+\end{itemize}
+
+\section{Contraintes techniques et critères d'évaluation}
+\subsection{Contraintes techniques}
+\begin{itemize}
+\item \textbf{Un seul jeu de données :} APTOS 2019 ne représente ni tous les appareils ni la population marocaine.
+\item \textbf{Puissance de calcul :} l'entraînement demande un GPU ; les images ont été réduites à $256 \times 256$ pixels.
+\item \textbf{Pas d'annotation des lésions :} le jeu donne un stade par image, pas la position des lésions.
+\item \textbf{Pas de suivi dans le temps :} il est donc impossible d'entraîner un modèle qui prédit la progression pour une personne donnée.
+\item \textbf{Absence de validation clinique :} le système reste un prototype de recherche.
+\end{itemize}
+\subsection{Critères d'évaluation}
+\begin{itemize}
+\item \textbf{Détection :} sensibilité, spécificité et AUC, avec leurs intervalles de confiance.
+\item \textbf{Stades :} kappa quadratique, F1 macro et part de chaque stade reconnue.
+\item \textbf{Explications :} résultat meilleur qu'un ordre de pixels tiré au hasard.
+\item \textbf{Robustesse :} évolution des scores sur des images dégradées.
+\item \textbf{Équité entre appareils :} résultats par taille d'image.
+\item \textbf{Application :} réussite des tests automatisés et des parcours dans le navigateur.
+\end{itemize}
+
+\section*{Conclusion}
+Ce chapitre a défini les utilisateurs, les services attendus et les limites à respecter. Le chapitre suivant montre comment ces besoins ont été traduits en une solution fonctionnelle.
+
+% ============================================================ 4
+\chapitre{Réalisation et implémentation de la solution}{Réalisation et implémentation}{Ce chapitre décrit la réalisation de RetinaScan : exploration et préparation des données, entraînement des modèles, traitement d'une image, aides destinées au médecin, sécurité, puis interfaces de l'application.}\label{ch:realisation}
+\section*{Introduction}
+Passer d'une idée à un prototype demande de relier des étapes très différentes : des images brutes, un entraînement, une API et une interface. Ce chapitre suit cet ordre.
+
+\section{Exploration des données}
+APTOS 2019 contient 3~662 photographies annotées de 0 à 4. L'exploration montre un fort déséquilibre : 1~805 images au stade 0, 370 au stade 1, 999 au stade 2, 193 au stade 3 et 295 au stade 4.
+\capture[0.62]{class_distribution.png}{Répartition des images par stade}
+\capture[0.42]{examples.png}{Exemples d'images du jeu de données}
+
+La recherche de doublons a révélé 134 paires de copies exactes et 61 paires très ressemblantes. Parmi elles, 45 paires portent deux diagnostics différents : les étiquettes ne sont donc pas toujours fiables. Les images identiques ou ressemblantes ont été regroupées dans le même ensemble, afin qu'aucune image de test n'ait un double dans l'entraînement.
+\begin{table}[H]\centering\caption{Découpage des données (nombre d'images par stade)}
+\begin{tabular}{|l|r|r|r|r|r|r|}\hline
+\textbf{Ensemble} & \textbf{0} & \textbf{1} & \textbf{2} & \textbf{3} & \textbf{4} & \textbf{Total}\\\hline
+Entraînement & 1~245 & 265 & 696 & 131 & 206 & 2~543\\\hline
+Validation & 268 & 53 & 153 & 32 & 44 & 550\\\hline
+Test & 292 & 52 & 150 & 30 & 45 & 569\\\hline
+\textbf{Total} & 1~805 & 370 & 999 & 193 & 295 & 3~662\\\hline
+\end{tabular}\end{table}
+
+\section{Prétraitement et augmentation}
+Chaque image suit trois étapes : suppression des bandes noires, redimensionnement à $256 \times 256$ pixels, puis amélioration du contraste par la méthode de Ben Graham, qui soustrait un fond flouté pour faire ressortir les détails.
+Pendant l'entraînement seulement, les images sont modifiées au hasard : miroirs, rotation libre, zoom de 0,9 à 1,1 et variation de luminosité. Un fond d'œil n'a pas d'orientation privilégiée pour ces lésions, ce qui justifie la rotation.
+\begin{figure}[H]\centering
+\begin{minipage}[b]{0.42\textwidth}\centering\includegraphics[height=8.6cm,width=\textwidth,keepaspectratio]{before_after.png}\captionof{figure}{Images avant et après prétraitement}\end{minipage}\hfill
+\begin{minipage}[b]{0.54\textwidth}\centering\includegraphics[height=8.6cm,width=\textwidth,keepaspectratio]{augmentation.png}\captionof{figure}{Exemples d'augmentation de données}\end{minipage}\end{figure}
+
+\section{Entraînement des modèles}
+\begin{table}[H]\centering\caption{Paramètres d'entraînement}\small
+\begin{tabular}{|l|l|}\hline
+\textbf{Paramètre} & \textbf{Valeur}\\\hline
+Poids de départ & ImageNet\\\hline
+Optimiseur & AdamW, pas de $3\times10^{-4}$, régularisation de $10^{-4}$\\\hline
+Évolution du pas & Décroissance en cosinus\\\hline
+Taille de lot & 16\\\hline
+Nombre d'époques & 15 au plus, arrêt anticipé après 5 époques sans progrès\\\hline
+Critère de choix & AUC (détection) ou kappa quadratique (stades), sur la validation\\\hline
+Matériel & GPU Tesla T4 (Kaggle)\\\hline
+\end{tabular}\end{table}
+Neuf modèles ont été entraînés : cinq pour la détection et quatre pour les stades. À chaque comparaison, un seul élément change. L'ensemble de test n'est jamais chargé pendant l'entraînement.
+\capture{history.png}{Courbes d'entraînement du modèle binaire retenu (ResNet50)}
+
+\section{Architecture et pipeline}
+\subsection{Traitement d'une image}
+\begin{figure}[H]\centering\begin{tikzpicture}[node distance=0.6cm and 1cm]
+\node[b] (i) {Image envoyée par l'utilisateur};
+\node[b,below=of i] (q) {Contrôle de qualité};\node[b,right=of q] (w) {Avertissement\\ (floue, sombre, autre image)};
+\node[b,below=of q] (p) {Recadrage et prétraitement};
+\node[b,below=of p] (m) {Détection (ResNet50)};\node[b,right=of m] (g) {Stade 0 à 4\\ (EfficientNet-B0)};
+\node[b,below=of m] (s) {Vérification sous 8 orientations};
+\node[b,below=of s] (x) {Grad-CAM et occlusion};
+\node[b,below=of x] (c) {Niveau d'incertitude\\ et priorité};
+\node[b,below=of c] (d) {Résultat affiché,\\ puis avis du médecin};
+\foreach \a/\b in {i/q,q/p,p/m,m/s,s/x,x/c,c/d}\draw[f] (\a)--(\b);\draw[f] (q)--(w);\draw[f] (p.east)-|(g);\draw[f] (g)|-(c.east);
+\end{tikzpicture}\caption{Pipeline de traitement d'une image}\end{figure}
+L'image est d'abord contrôlée. Un avertissement n'arrête pas l'analyse, mais il est affiché au médecin. Le modèle binaire donne ensuite un score comparé au seuil de 0,89, choisi sur la validation. La même image est présentée sous huit orientations : si la décision change, elle est considérée comme fragile. Le second modèle estime le stade, puis les deux cartes d'explication sont calculées.
+
+\subsection{Double lecture et incertitude}
+Le modèle de détection et le modèle de stades peuvent se contredire, par exemple « pas de maladie » et « stade 2 ». Dans ce cas, l'application affiche \og À vérifier \fg. L'incertitude est dite élevée si les modèles se contredisent, si la décision dépend de l'orientation ou si aucun stade ne se détache. Elle est moyenne si le score est proche du seuil, si le stade est peu tranché ou si la qualité de l'image est douteuse.
+
+\subsection{Aides à la relecture}
+Le médecin dispose d'aides calculées par des règles lisibles, dont les raisons sont toujours affichées :
+\begin{itemize}
+\item un score de priorité de 0 à 100, qui ordonne les examens (urgent, prioritaire, à surveiller, routine) ;
+\item le contour et la surface de taches claires ou sombres, repérées par contraste local ;
+\item un doute sur la macula lorsque des taches claires en sont proches ;
+\item la comparaison avec l'examen précédent du même œil ;
+\item une date de contrôle proposée selon le degré validé, à partir des intervalles de l'ICO~\cite{ico}.
+\end{itemize}
+Ces règles sont des choix du projet. Elles n'ont pas été validées cliniquement, et la mesure des taches n'a pas été comparée à des annotations d'experts.
+
+\subsection{Du résultat automatique à l'avis du médecin}
+Le parcours suit le principe \og human-in-the-loop \fg{} : l'IA propose, le médecin décide.
+\begin{figure}[H]\centering\begin{tikzpicture}[node distance=0.6cm and 1cm]
+\node[b] (a) {Accord du patient\\ et choix du médecin};\node[b,below=of a] (i) {Image envoyée par le patient};
+\node[b,below=of i] (r) {Résultat automatique\\ \og pas encore vérifié \fg};\node[b,right=of r] (k) {Fin, si le patient\\ ne demande rien};
+\node[b,below=of r] (v) {Vérification demandée\\ au médecin};\node[b,right=of v] (m) {Examen ajouté par le médecin\\ (masqué au patient)};
+\node[b,below=of v] (d) {Validation ou correction};\node[b,below=of d] (f) {Résultat vérifié\\ et compte rendu};
+\foreach \x/\y in {a/i,i/r,r/v,v/d,d/f}\draw[f] (\x)--(\y);\draw[f] (r)--(k);\draw[f] (m)|-(d);
+\end{tikzpicture}\caption{Parcours d'une image, du patient au médecin}\end{figure}
+Dans une première version, le patient attendait la validation du médecin avant de voir le moindre résultat. Nous avons changé ce choix : le patient reçoit désormais le résultat de sa propre image dès la fin de l'analyse, avec la mention \og Analyse automatique, pas encore vérifiée par un médecin \fg. Il peut ensuite demander une vérification ; l'examen entre alors dans la liste du médecin.
+
+Ce choix rend l'outil plus utile, mais il crée un risque : un malade non détecté pourrait être rassuré à tort. L'interface le limite sans le supprimer. Elle rappelle que l'analyse peut manquer une maladie, affiche \og Résultat incertain \fg{} lorsque les deux modèles se contredisent et conseille de consulter sans attendre en cas de symptôme. Un examen ajouté par le médecin reste, lui, masqué jusqu'à sa validation. Les corrections peuvent ensuite servir à réentraîner le modèle.
+
+\subsection{Compte rendu d'examen}
+Chaque résultat donne lieu à un compte rendu imprimable ou enregistrable en PDF. Il réunit la conclusion, l'image et sa carte Grad-CAM, le score et sa fiabilité, la répartition entre les degrés, l'évolution depuis l'examen précédent du même œil, la conduite à tenir, les observations du médecin et un emplacement pour sa signature. Tant que l'examen n'est pas vérifié, le document l'indique clairement.
+
+\subsection{Risque de progression}
+Le projet ne possède pas de données de suivi : il ne calcule donc pas de probabilité personnelle. Le dossier affiche à la place un risque publié, observé sur une cohorte britannique de 50~254 yeux~\cite{lee}.
+\begin{table}[H]\centering\caption{Passage au stade proliférant en 5 ans selon le degré de départ~\cite{lee}}
+\begin{tabular}{|l|c|}\hline
+\textbf{Degré de départ} & \textbf{Part des yeux}\\\hline
+0, pas de rétinopathie & 2,2~\%\\\hline
+1, légère & 13,0~\%\\\hline
+2, modérée & 27,2~\%\\\hline
+3, sévère & 45,5~\%\\\hline
+\end{tabular}\end{table}
+Ce chiffre est une moyenne de groupe. Le médecin le lit avec les facteurs cliniques du dossier : durée du diabète, HbA1c, tension et aggravation récente. L'application réunit ainsi l'image et les données cliniques, au moyen de règles et non d'un modèle entraîné sur les deux.
+
+\subsection{Assistant et bibliothèque}
+\begin{figure}[H]\centering\begin{tikzpicture}[node distance=0.55cm and 1cm]
+\node[b] (q) {Question écrite ou dictée};\node[b,below=of q] (u) {Signes d'urgence ?};\node[b,right=of u] (c) {Consulter immédiatement};
+\node[b,below=of u] (n) {Demande sur le dossier ?};\node[b,right=of n] (e) {Réponse tirée des examens :\\ résultat, comparaison, résumé};
+\node[b,below=of n] (r) {Recherche TF-IDF locale};\node[b,right=of r] (f1) {Fiches avec leurs sources};
+\node[b,below=of r] (p) {Passages et sources affichés};\node[b,below=of p] (o) {Reformulation locale (facultative)};
+\draw[f] (q)--(u);\draw[f] (u)--node[above,font=\footnotesize]{oui}(c);\draw[f] (u)--node[right,font=\footnotesize]{non}(n);\draw[f] (n)--node[above,font=\footnotesize]{oui}(e);\draw[f] (n)--node[right,font=\footnotesize]{non}(r);\draw[f] (f1)--(r);\draw[f] (r)--(p);\draw[f] (p)--(o);
+\end{tikzpicture}\caption{Fonctionnement de l'assistant (espace patient)}\end{figure}
+Un bouton ouvre le même assistant dans l'espace patient et dans l'espace médecin. Les conversations sont enregistrées : on peut les rechercher, les épingler, les renommer ou les supprimer. L'utilisateur écrit ou dicte sa question, importe une image et peut écouter la réponse.
+
+Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossier, et les signes d'urgence sont recherchés avant toute réponse. Le médecin recherche parmi ses patients, consulte les sources cliniques et les documents PDF qu'il a ajoutés, ou lance l'analyse d'une image. La dictée utilise le service vocal du navigateur, qui peut transmettre la voix à l'extérieur : l'application demande donc un accord avant la première utilisation.
+
+\section{Sécurité et gestion des comptes}
+\begin{itemize}
+\item Les mots de passe sont hachés avec PBKDF2-SHA256, un sel aléatoire et 200~000 itérations.
+\item Les sessions sont conservées côté serveur, avec des cookies inaccessibles au code JavaScript.
+\item Un compte est bloqué une minute après cinq échecs de connexion.
+\item Les comptes médecin et administrateur sont séparés : chacun n'ouvre que son propre espace. Changer d'espace ferme la session et redemande une connexion.
+\item Un compte demandé depuis l'écran de connexion reste fermé jusqu'à l'accord d'un administrateur.
+\item La réponse à une demande de compte s'affiche seulement dans le navigateur qui l'a envoyée.
+\item Un dossier ou un examen n'est jamais supprimé : il est archivé avec ses images. Le patient d'un dossier archivé ne peut plus se connecter.
+\item L'administrateur peut modifier l'identité et les accès d'un patient, mais aucune donnée médicale.
+\item Les sauvegardes sont chiffrées avec AES-256-GCM. La clé est dérivée par scrypt d'un mot de passe choisi par l'administrateur, qui n'est enregistré nulle part. Un fichier modifié ou incomplet est refusé.
+\item Les connexions, validations, archivages et modifications de comptes sont inscrites dans un journal.
+\end{itemize}
+
+\subsection*{Vérification des médecins}
+Un nom ne suffit pas pour ouvrir des dossiers médicaux. Le médecin qui demande un compte indique donc sa spécialité, son numéro d'Ordre, son lieu d'exercice et un contact, puis joint un justificatif (photo ou PDF). L'administrateur doit confirmer trois points avant d'accepter : le nom, le numéro d'Ordre et la validité du document. Un refus est motivé, et le demandeur peut lire ce motif. L'application ne contrôle pas elle-même le numéro auprès de l'Ordre des médecins : cette vérification reste humaine.
+
+\subsection*{Un patient, un médecin}
+Chaque patient est rattaché à un seul médecin. Les autres ne voient ni son dossier ni ses images, y compris dans la recherche, les alertes, l'assistant, les statistiques, les exports et les archives. La restriction est appliquée par l'API et non par la seule interface. Le patient peut changer de médecin, et l'administrateur peut lui en attribuer un sans ouvrir son dossier.
+
+\subsection*{Accord du patient et suivi des consultations}
+À la première connexion, le patient lit ce qui est enregistré, qui peut le voir et à quoi cela sert. Sans son accord, aucune image n'est analysée. Il peut le retirer à tout moment ; son dossier médical reste alors conservé par son médecin. Chaque ouverture d'un dossier par un médecin est enregistrée, au plus une fois par heure, et le patient en voit la liste. Pour un patient sans compte, l'accord doit être recueilli par le médecin, hors de l'application.
+
+Le prototype est prévu pour un usage local. Il n'utilise ni HTTPS ni chiffrement de la base active, ce qui serait indispensable pour un vrai déploiement.
+
+\section{Interface}
+Les captures suivantes proviennent de l'application en fonctionnement. Les dossiers affichés sont des exemples créés pour la démonstration à partir d'images d'APTOS ; ils ne correspondent à aucun patient réel.
+\subsection{Connexion et comptes}
+\renewcommand{\hautcap}{0.42}\capture{ui_connexion.png}{Interface de connexion de l'espace médecin}
+La page de connexion présente une rétine animée qui illustre les cinq stades. La langue et le mode sombre se règlent dès cet écran.
+\renewcommand{\hautcap}{0.33}\capture{ui_inscription.png}{Demande de compte d'un médecin avec justificatif}
+Le médecin remplit ses informations professionnelles et joint son justificatif. Seul l'administrateur peut voir ce document.
+
+\subsection{Espace patient}
+\renewcommand{\hautcap}{0.36}\capture[0.62]{ui_accord.png}{Accord du patient et choix du médecin}
+Cet écran apparaît à la première connexion. Le bouton reste inactif tant que le patient n'a pas choisi son médecin et coché son accord.
+\renewcommand{\hautcap}{0.42}\capture{ui_resultat.png}{Résultat immédiat de l'analyse automatique}
+Le patient envoie son image et lit aussitôt le résultat, présenté comme non vérifié. Un bouton lui permet de demander l'avis du médecin. Plus bas, chaque examen indique s'il a été vérifié et par qui.
+\renewcommand{\hautcap}{0.42}\capture{ui_patient.png}{Suivi de l'évolution par le patient}
+L'évolution est tracée œil par œil. Un point plein correspond à un résultat vérifié par un médecin, un point creux à un résultat non vérifié.
+\renewcommand{\hautcap}{0.42}\capture{ui_assistant.png}{Assistant de l'espace patient}
+L'assistant s'ouvre par-dessus la page. À gauche se trouvent les conversations enregistrées ; à droite, la réponse reprend le résultat du dossier avec les mêmes précautions.
+\renewcommand{\hautcap}{0.42}\capture[0.75]{ui_donnees.png}{Page \og Vos données \fg{} du menu Mon compte}
+Le menu \og Mon compte \fg{} regroupe, dans les trois espaces, le profil, les paramètres, la sécurité et la déconnexion. Le patient y trouve en plus ses données : il peut changer de médecin, voir qui a ouvert son dossier et retirer son accord.
+
+\subsection{Espace médecin}
+\renewcommand{\hautcap}{0.34}\capture{ui_tableau.png}{Tableau de bord du médecin}
+Le tableau de bord résume l'activité du médecin avec ses propres patients : examens en attente, alertes et contrôles en retard. Les dossiers archivés n'y sont pas comptés.
+\renewcommand{\hautcap}{0.4}\capture{ui_examen.png}{Relecture d'un examen}
+L'écran de relecture réunit l'image, les zones suspectes, la proposition de l'IA et ses raisons. Le médecin valide le résultat ou le corrige en choisissant un autre degré.
+\renewcommand{\hautcap}{0.43}\capture{ui_dossier.png}{Dossier d'un patient}
+Le dossier rassemble les examens et leur évolution dans le temps. Deux dates peuvent être comparées.
+\renewcommand{\hautcap}{0.33}\capture{ui_risque.png}{Risque de progression et facteurs cliniques}
+Le risque publié pour le degré du patient est affiché avec sa source, au-dessus des facteurs présents dans le dossier.
+\begin{figure}[H]\centering\fbox{\includegraphics[page=1,width=0.46\textwidth]{compte_rendu.pdf}}\hfill\fbox{\includegraphics[page=2,width=0.46\textwidth]{compte_rendu.pdf}}\caption{Compte rendu d'examen (deux premières pages)}\end{figure}
+Dans cet exemple, l'IA proposait le degré 4 et le médecin a retenu le degré 3. Le compte rendu garde les deux informations et précise que la conclusion du médecin est celle qui compte.
+\renewcommand{\hautcap}{0.3}\capture{ui_performance.png}{Performance de l'IA expliquée au médecin (extrait)}
+Cette page remplace les termes techniques par des phrases simples. Elle présente le test sur 569 images, puis compare les réponses de l'IA aux décisions du médecin sur ses propres patients. Les mesures techniques restent accessibles dans un volet séparé.
+\renewcommand{\hautcap}{0.42}\capture{ui_archives.png}{Archives de l'espace médecin}
+Les dossiers et examens archivés restent disponibles. Le médecin peut les restaurer.
+
+\subsection{Espace administrateur}
+\renewcommand{\hautcap}{0.36}\capture{ui_preuves.png}{Contrôle du justificatif d'un médecin}
+L'administrateur compare le document aux informations déclarées. Le bouton d'acceptation reste inactif tant que les trois points ne sont pas cochés. Le document affiché ici est fictif.
+\renewcommand{\hautcap}{0.42}\capture{ui_acces.png}{Accès des patients et médecin attribué}
+L'administrateur gère les accès et peut attribuer un médecin à un patient, sans voir ses images ni ses résultats.
+\renewcommand{\hautcap}{0.42}\capture{ui_journal.png}{Journal d'activité}
+Le journal indique qui a fait quoi et quand, y compris les consultations de dossiers.
+\renewcommand{\hautcap}{0.4}\capture{ui_admin.png}{Modèles en service et sauvegarde}
+L'administrateur voit quels modèles sont en service, avec leur version, et gère les sauvegardes chiffrées.
+
+\renewcommand{\hautcap}{0.42}
+\section*{Conclusion}
+Ce chapitre a décrit la réalisation complète du prototype, de la préparation des données aux interfaces. Il reste à mesurer ce que valent réellement les modèles : c'est l'objet du chapitre suivant.
+
+% ============================================================ 5
+\chapitre{Résultats et analyse critique}{Résultats et analyse critique}{Ce chapitre présente les résultats obtenus sur l'ensemble de test, la fidélité des explications, la robustesse et l'analyse des erreurs. Il discute ensuite les biais et les limites, qui comptent autant que les scores.}\label{ch:resultats}
+\section*{Introduction}
+Tous les résultats de ce chapitre sont mesurés sur les 569 images de test, sauf indication contraire. Les modèles et le seuil ont été choisis sur la validation, avant de regarder le test.
+
+\section{Détection de la maladie}
+\subsection{Comparaison des modèles}
+\begin{table}[H]\centering\caption{Modèles de détection sur le test (poids de classe)}
+\begin{tabular}{|l|l|c|c|c|c|}\hline
+\textbf{Architecture} & \textbf{Prétraitement} & \textbf{Sensibilité} & \textbf{Spécificité} & \textbf{AUC} & \textbf{F1}\\\hline
+\textbf{ResNet50 (retenu)} & Ben Graham & 94,6~\% & 100~\% & 0,999 & 0,972\\\hline
+EfficientNet-B0 & Ben Graham & 94,2~\% & 99,7~\% & 0,997 & 0,969\\\hline
+DenseNet121 & Ben Graham & 93,5~\% & 100~\% & 0,999 & 0,966\\\hline
+DenseNet121 & CLAHE & 93,9~\% & 100~\% & 0,998 & 0,968\\\hline
+DenseNet121 & Aucun & 94,6~\% & 99,7~\% & 0,998 & 0,970\\\hline
+\end{tabular}\end{table}
+ResNet50 a été retenu pour son AUC de validation (0,9996). Les écarts sont toutefois très faibles : ces résultats ne permettent pas d'affirmer qu'une architecture est meilleure, ni que le prétraitement améliore réellement la détection.
+
+\subsection{Résultat du modèle retenu}
+\begin{table}[H]\centering\caption{Résultats du modèle ResNet50 au seuil de 0,89}
+\begin{tabular}{|l|l|c|}\hline
+\textbf{Mesure} & \textbf{Valeur} & \textbf{Intervalle à 95~\%}\\\hline
+Sensibilité & 94,6~\% (262 malades sur 277) & 91,7 à 97,1~\%\\\hline
+Spécificité & 100~\% (292 sujets sains sur 292) & 98,7 à 100~\% (Wilson)\\\hline
+AUC & 0,999 & 0,997 à 1,000\\\hline
+F1 & 0,972 & 0,957 à 0,986\\\hline
+\end{tabular}\end{table}
+\begin{figure}[H]\centering\includegraphics[width=0.48\textwidth,height=6.5cm,keepaspectratio]{confusion_bin.png}\hfill\includegraphics[width=0.48\textwidth,height=6.5cm,keepaspectratio]{roc.png}\caption{Matrice de confusion et courbe ROC du modèle binaire}\end{figure}
+\begin{table}[H]\centering\caption{Malades détectés selon le stade réel}
+\begin{tabular}{|l|c|c|}\hline
+\textbf{Stade réel} & \textbf{Images} & \textbf{Malades détectés}\\\hline
+1, légère & 52 & 80,8~\%\\\hline
+2, modérée & 150 & 96,7~\%\\\hline
+3, sévère & 30 & 100~\%\\\hline
+4, proliférante & 45 & 100~\%\\\hline
+\end{tabular}\end{table}
+Aucun cas sévère ou proliférant n'est raté dans ce test. Les erreurs se concentrent au stade 1, où les signes sont minuscules. Les scores sont déjà bien calibrés : l'ECE vaut 0,015 avant correction et 0,014 après.
+
+\subsection{Discussion du seuil}
+\begin{table}[H]\centering\caption{Effet du seuil de décision}
+\begin{tabular}{|l|c|c|c|c|}\hline
+\textbf{Seuil} & \textbf{Malades ratés} & \textbf{Sains alertés} & \textbf{Sensibilité} & \textbf{Spécificité}\\\hline
+0,89 (validation) & 15 & 0 & 94,6~\% & 100~\%\\\hline
+0,50 & 6 & 2 & 97,8~\% & 99,3~\%\\\hline
+\end{tabular}\end{table}
+Pour un dépistage, le seuil de 0,5 semblerait préférable : neuf malades de moins sont ratés, pour deux fausses alertes. Mais changer le seuil après avoir vu le test reviendrait à régler le modèle sur le test. Le résultat officiel reste donc celui de 0,89. Une prochaine étude devrait fixer une règle plus prudente, puis la vérifier sur de nouvelles données.
+
+La double lecture limite ce problème : le désaccord entre les deux modèles signale 9 des 15 malades ratés, avec seulement 3 sujets sains à revérifier. Cette mesure a été faite après coup et reste à confirmer.
+
+\section{Classification par stades}
+\begin{table}[H]\centering\caption{Traitement du déséquilibre (EfficientNet-B0, test)}\small
+\begin{tabular}{|l|c|c|c|c|}\hline
+\textbf{Méthode} & \textbf{Kappa validation} & \textbf{Kappa test} & \textbf{F1 macro} & \textbf{Exactitude}\\\hline
+\textbf{Focal loss (retenue)} & 0,901 & 0,899 & 0,662 & 82,6~\%\\\hline
+Aucune & 0,894 & 0,893 & 0,671 & 84,2~\%\\\hline
+Échantillonnage & 0,892 & 0,888 & 0,638 & 80,0~\%\\\hline
+Poids de classe & 0,890 & 0,857 & 0,633 & 79,1~\%\\\hline
+\end{tabular}\end{table}
+L'intervalle à 95~\% du kappa retenu va de 0,864 à 0,928. La focal loss n'est donc pas démontrée meilleure que l'absence de correction.
+\capture[0.6]{confusion_multi.png}{Matrice de confusion du modèle de stades}
+\begin{table}[H]\centering\caption{Part des images de chaque stade reconnues exactement}
+\begin{tabular}{|l|c|c|c|c|c|}\hline
+\textbf{Méthode} & \textbf{0} & \textbf{1} & \textbf{2} & \textbf{3} & \textbf{4}\\\hline
+Focal loss & 0,99 & 0,63 & 0,73 & 0,33 & 0,62\\\hline
+Aucune & 0,99 & 0,60 & 0,82 & 0,27 & 0,60\\\hline
+Échantillonnage & 0,99 & 0,69 & 0,61 & 0,40 & 0,56\\\hline
+Poids de classe & 0,98 & 0,79 & 0,57 & 0,47 & 0,49\\\hline
+\end{tabular}\end{table}
+Le stade 3 est le point faible : 10 images sur 30 sont reconnues. Les 20 autres sont classées au stade 2 (13) ou 4 (7), jamais au stade 0 ou 1. Le degré affiché est donc une aide au tri, pas un diagnostic.
+
+\section{Explications et fidélité}
+\capture{explanations.png}{Cartes Grad-CAM et occlusion sur trois malades du test : deux détectés, puis un raté}
+\begin{table}[H]\centering\caption{Fidélité des explications sur 50 malades détectés}
+\begin{tabular}{|l|c|c|}\hline
+\textbf{Méthode} & \textbf{Suppression (bas = mieux)} & \textbf{Insertion (haut = mieux)}\\\hline
+Grad-CAM & 0,654 & 0,959\\\hline
+Occlusion & 0,693 & 0,959\\\hline
+Hasard & 0,946 & 0,949\\\hline
+\end{tabular}\end{table}
+Lorsque les zones désignées par les cartes sont effacées, le score chute beaucoup plus que lorsque des zones sont effacées au hasard. Les deux méthodes montrent donc des régions qui comptent pour le modèle. L'insertion, elle, les sépare peu du hasard. Le contrôle avec un modèle non entraîné n'a pas été concluant : aucune corrélation n'a pu être calculée.
+
+\section{Robustesse aux images dégradées}
+\begin{table}[H]\centering\caption{Résultats du modèle binaire sur des images dégradées}
+\begin{tabular}{|l|c|c|c|}\hline
+\textbf{Image} & \textbf{Sensibilité} & \textbf{Spécificité} & \textbf{AUC}\\\hline
+Originale & 94,6~\% & 100~\% & 0,999\\\hline
+Flou léger & 93,5~\% & 99,7~\% & 0,998\\\hline
+Flou fort & 76,2~\% & 99,7~\% & 0,973\\\hline
+Sombre & 89,5~\% & 100~\% & 0,997\\\hline
+Très sombre & 74,4~\% & 100~\% & 0,987\\\hline
+Bruit & 70,4~\% & 100~\% & 0,984\\\hline
+Contraste faible & 87,4~\% & 100~\% & 0,995\\\hline
+JPEG très compressé & 99,6~\% & 5,5~\% & 0,657\\\hline
+\end{tabular}\end{table}
+Le flou, l'obscurité et le bruit font rater des malades, ce qui justifie le contrôle de qualité de l'application. Une forte compression JPEG produit l'effet inverse : presque tous les sujets sains sont déclarés malades. Il ne faut donc pas analyser une photographie transmise par une messagerie qui compresse les images.
+
+\section{Analyse des erreurs}
+Les 15 erreurs du modèle binaire sont toutes des malades ratés : 10 au stade 1 et 5 au stade 2. Notre lecture, qui n'est pas celle d'un ophtalmologue, fait ressortir trois causes :
+\begin{itemize}
+\item un seuil trop sévère : 9 des 15 malades ratés ont un score d'au moins 0,5 ;
+\item des signes de stade 1 trop petits à $256 \times 256$ pixels ;
+\item quelques vraies erreurs, dont une image de stade 2 notée 0,002 alors que des taches rouges y sont visibles.
+\end{itemize}
+\capture{errors.png}{Exemples d'erreurs du modèle binaire}
+
+\section{Biais de l'appareil photo}
+C'est la limite la plus importante du projet. Dans APTOS, la taille du fichier est liée à l'appareil, et les appareils n'ont pas photographié les mêmes patients.
+\begin{table}[H]\centering\caption{Part de malades selon la taille de l'image}
+\begin{tabular}{|c|c|c|}\hline
+\textbf{Taille (pixels)} & \textbf{Images} & \textbf{Part de malades}\\\hline
+$1050\times1050$ & 974 & 7,5~\%\\\hline
+$2416\times1736$ & 638 & 95,1~\%\\\hline
+$2588\times1958$ & 533 & 56,7~\%\\\hline
+$3216\times2136$ & 410 & 99,5~\%\\\hline
+$2048\times1536$ & 351 & 0~\%\\\hline
+\end{tabular}\end{table}
+Un classifieur qui ne connaît que la largeur et la hauteur, sans voir l'image, atteint déjà une AUC de 0,956 sur le test. Une partie du score de 0,999 pourrait donc venir de l'appareil et non des lésions.
+
+À taille égale, où ce raccourci n'aide plus, l'AUC du modèle reste de 0,995 : il reconnaît donc bien autre chose que la taille. Mais pour les images de $1050\times1050$ pixels, la sensibilité tombe à 66,7~\% (12 malades sur 18), contre 94,7~\% en $2588\times1958$ (36 sur 38). L'effectif est petit, mais c'est le signe attendu d'un biais d'appareil. Les scores globaux sont donc probablement optimistes pour un nouvel hôpital.
+
+\section{Limites}
+\begin{itemize}
+\item \textbf{Données :} un seul jeu public, sans patients marocains, avec des étiquettes parfois contradictoires.
+\item \textbf{Identité des patients :} APTOS ne la fournit pas. Les deux yeux d'une même personne peuvent se trouver dans deux ensembles.
+\item \textbf{Résolution :} à 256 pixels, les microanévrismes peuvent disparaître.
+\item \textbf{Périmètre :} l'œdème maculaire et les autres maladies de l'œil ne sont pas diagnostiqués.
+\item \textbf{Aides de l'application :} les règles de priorité et la mesure des taches n'ont pas été validées par un expert.
+\item \textbf{Risque de progression :} les chiffres viennent d'hôpitaux britanniques ; ils décrivent un groupe et peuvent différer au Maroc.
+\item \textbf{Résultat non vérifié :} le patient lit le résultat automatique avant le médecin. Un malade non détecté peut être rassuré à tort, malgré les avertissements affichés.
+\item \textbf{Identité des médecins :} le justificatif est contrôlé par l'administrateur, sans vérification automatique auprès de l'Ordre.
+\item \textbf{Traductions :} les versions anglaise, arabe et darija n'ont pas été relues par un traducteur.
+\item \textbf{Déploiement :} un usage réel exigerait le protocole HTTPS, un chiffrement de la base active et le respect de la loi marocaine 09-08.
+\end{itemize}
+
+\section*{Conclusion}
+Les modèles obtiennent de bons résultats sur APTOS, surtout pour les stades avancés. Mais l'analyse montre un stade 3 mal reconnu et un biais lié à l'appareil. Ces constats fixent la priorité pour la suite : un test sur des données externes.
+
+\pagelibre{Conclusion générale}
+Au terme de ce projet, nous avons conçu RetinaScan, un prototype complet d'aide au dépistage de la rétinopathie diabétique. Il couvre toute la chaîne : préparation des données, comparaison de neuf modèles, évaluation, explication des décisions et application web à trois espaces, où le patient donne son accord, choisit son médecin et sait qui consulte son dossier. Le modèle binaire détecte 94,6~\% des malades du test sans fausse alerte, et le modèle de stades atteint un kappa quadratique de 0,899.
+
+Le principal enseignement dépasse ces chiffres. En cherchant ce que le modèle apprend réellement, nous avons montré que la taille de l'image suffit presque à deviner la maladie dans ce jeu de données. Sans cette vérification, nous aurions présenté un score presque parfait sans en voir la fragilité. Une IA médicale doit donc être jugée sur ses erreurs et ses biais autant que sur ses performances.
+
+Plusieurs perspectives se dessinent. La première est un test externe, sans réentraînement, sur d'autres jeux comme Messidor-2 ou IDRiD. Viennent ensuite une résolution plus élevée, une vraie détection des lésions à partir d'images annotées, une étude avec un ophtalmologue marocain et un réentraînement à partir des corrections des médecins, après accord éthique. RetinaScan constitue ainsi une première étape vers un dépistage plus accessible, où l'IA propose et où le médecin décide.
+
+\cleardoublepage\renewcommand{\entete}{Bibliographie}
+\begin{thebibliography}{99}\addcontentsline{toc}{chapter}{Bibliographie}
+\bibitem{teo} Zhen Ling Teo et al. Global prevalence of diabetic retinopathy and projection of burden through 2045: systematic review and meta-analysis. \textit{Ophthalmology}, 128(11):1580--1591, 2021.
+\bibitem{gulshan} Varun Gulshan et al. Development and validation of a deep learning algorithm for detection of diabetic retinopathy in retinal fundus photographs. \textit{JAMA}, 316(22):2402--2410, 2016.
+\bibitem{wilkinson} C. P. Wilkinson et al. Proposed international clinical diabetic retinopathy and diabetic macular edema disease severity scales. \textit{Ophthalmology}, 110(9):1677--1682, 2003.
+\bibitem{aptos} Asia Pacific Tele-Ophthalmology Society. APTOS 2019 Blindness Detection. Kaggle, 2019. \url{https://www.kaggle.com/c/aptos2019-blindness-detection}
+\bibitem{graham} Ben Graham. Kaggle Diabetic Retinopathy Detection competition report. 2015.
+\bibitem{resnet} Kaiming He, Xiangyu Zhang, Shaoqing Ren and Jian Sun. Deep residual learning for image recognition. \textit{CVPR}, 2016.
+\bibitem{efficientnet} Mingxing Tan and Quoc V. Le. EfficientNet: rethinking model scaling for convolutional neural networks. \textit{ICML}, 2019.
+\bibitem{densenet} Gao Huang, Zhuang Liu, Laurens van der Maaten and Kilian Q. Weinberger. Densely connected convolutional networks. \textit{CVPR}, 2017.
+\bibitem{focal} Tsung-Yi Lin et al. Focal loss for dense object detection. \textit{ICCV}, 2017.
+\bibitem{calibration} Chuan Guo, Geoff Pleiss, Yu Sun and Kilian Q. Weinberger. On calibration of modern neural networks. \textit{ICML}, 2017.
+\bibitem{gradcam} Ramprasaath R. Selvaraju et al. Grad-CAM: visual explanations from deep networks via gradient-based localization. \textit{ICCV}, 2017.
+\bibitem{occlusion} Matthew D. Zeiler and Rob Fergus. Visualizing and understanding convolutional networks. \textit{ECCV}, 2014.
+\bibitem{rise} Vitali Petsiuk, Abir Das and Kate Saenko. RISE: randomized input sampling for explanation of black-box models. \textit{BMVC}, 2018.
+\bibitem{sanity} Julius Adebayo et al. Sanity checks for saliency maps. \textit{NeurIPS}, 2018.
+\bibitem{rag} Patrick Lewis et al. Retrieval-augmented generation for knowledge-intensive NLP tasks. \textit{NeurIPS}, 2020.
+\bibitem{ico} International Council of Ophthalmology. ICO guidelines for diabetic eye care. 2017.
+\bibitem{lee} Cecilia S. Lee et al. The United Kingdom Diabetic Retinopathy Electronic Medical Record Users Group: Report 3: baseline retinopathy and clinical features predict progression of diabetic retinopathy. \textit{American Journal of Ophthalmology}, 2017. \url{https://doi.org/10.1016/j.ajo.2017.05.020}
+\end{thebibliography}
+
+% ============================================================ Annexes
+\clearpage\renewcommand{\entete}{Annexe A}\pagestyle{corps}
+\section*{Annexe A : Structure du projet}\addcontentsline{toc}{chapter}{Annexe A : Structure du projet}
+\subsection*{A.1. Arborescence du projet}
+\begin{verbatim}
+pfa-retinopathie/
+|-- api/              API FastAPI
+|-- data/             images APTOS 2019 (non versionnées)
+|-- docs/             choix, métriques et analyse critique
+|-- frontend/         interface React
+|-- notebooks/        résultats et expériences
+|-- outputs/          modèles, mesures et graphiques
+|-- src/              entraînement et évaluation
+|-- tests/            tests automatisés
+|-- demarrer.ps1      lancement de l'application
+|-- requirements.txt  bibliothèques Python
+\end{verbatim}
+\subsection*{A.2. Rôle des principaux fichiers de \texttt{src}}
+\begin{itemize}
+\item \textbf{explore.py :} exploration du jeu de données.
+\item \textbf{check\_splits.py :} découpage et recherche des doublons.
+\item \textbf{dataset.py et prepare.py :} prétraitement et augmentation.
+\item \textbf{model.py et train.py :} architectures et entraînement.
+\item \textbf{metrics.py, evaluate.py et compare.py :} mesures, évaluation et comparaison.
+\item \textbf{explain.py et faithfulness.py :} explications et mesure de leur fidélité.
+\item \textbf{robustness.py et check\_bias.py :} images dégradées et biais de l'appareil.
+\item \textbf{quality.py :} contrôle de la qualité d'une image.
+\item \textbf{feedback.py :} réentraînement à partir des corrections des médecins.
+\end{itemize}
+\subsection*{A.3. Rôle des principaux fichiers de \texttt{api}}
+\begin{itemize}
+\item \textbf{main.py :} chargement des modèles et analyse d'une image.
+\item \textbf{clinic.py :} comptes, patients, examens, relectures et archives.
+\item \textbf{portal.py :} espace patient, accord, choix du médecin et demande de vérification.
+\item \textbf{chat.py :} conversations avec l'assistant.
+\item \textbf{proof.py :} contrôle des informations et du justificatif d'un médecin.
+\item \textbf{admin.py :} espace administrateur, sauvegarde et restauration.
+\item \textbf{vault.py :} chiffrement des sauvegardes.
+\item \textbf{insight.py et lesions.py :} incertitude, priorité, risque publié, taches et macula.
+\item \textbf{followup.py :} contrôles à venir et comparaison entre l'IA et les médecins.
+\item \textbf{smart.py et corpus.py :} recherche dans les dossiers et les documents, alertes et fiches sourcées.
+\end{itemize}
+
+\clearpage\renewcommand{\entete}{Annexe B}
+\section*{Annexe B : Extraits du code}\addcontentsline{toc}{chapter}{Annexe B : Extraits du code}
+\subsection*{B.1. Prétraitement d'une image}
+\begin{lstlisting}
+def enhance(img, size, mode="ben"):
+    if mode == "ben":
+        return cv2.addWeighted(img, 4, cv2.GaussianBlur(img, (0, 0), size / 30), -4, 128)
+    if mode == "clahe":
+        lab = cv2.cvtColor(img, cv2.COLOR_RGB2LAB)
+        lab[..., 0] = cv2.createCLAHE(2.0, (8, 8)).apply(lab[..., 0])
+        return cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
+    return img
+\end{lstlisting}
+Cette fonction améliore le contraste. Le mode \texttt{ben} soustrait une version floutée de l'image, ce qui atténue les différences d'éclairage et fait ressortir les détails.
+\subsection*{B.2. Choix du seuil de décision}
+\begin{lstlisting}
+def pick_threshold(y, p, target_sens=0.95):
+    best = 0.01
+    for t in np.linspace(0.01, 0.99, 99):
+        pred = (p >= t).astype(int)
+        sens = ((pred == 1) & (y == 1)).sum() / max((y == 1).sum(), 1)
+        if sens >= target_sens:
+            best = t
+    return float(best)
+\end{lstlisting}
+Le seuil est choisi sur la validation uniquement : c'est le plus haut seuil qui garde au moins 95~\% de sensibilité.
+\subsection*{B.3. Stabilité de la décision}
+\begin{lstlisting}
+def stability(model, x, thr):
+    views = torch.cat([torch.rot90(v, k, (2, 3)) for v in (x, x.flip(3)) for k in range(4)])
+    p = torch.softmax(model(views), 1)[:, 1].cpu().numpy()
+    return dict(n=len(p), agree=int(((p >= thr) == (p[0] >= thr)).sum()),
+                min=float(p.min()), max=float(p.max()))
+\end{lstlisting}
+La même image est présentée sous huit orientations. Si la décision change, le médecin en est averti.
+
+% ============================================================ Learning log
+\clearpage\renewcommand{\entete}{Learning Log}
+\begin{center}{\LARGE\bfseries Learning Log}\end{center}\addcontentsline{toc}{chapter}{Learning Log}
+\section*{1. Connaissances et compétences acquises}
+Ce projet nous a permis de mettre en pratique nos connaissances en apprentissage profond et en développement web sur un sujet médical concret :
+\begin{itemize}
+\item \textbf{Transfert d'apprentissage :} adaptation de réseaux entraînés sur ImageNet à des images médicales.
+\item \textbf{Évaluation :} choix de mesures adaptées, intervalles de confiance et séparation stricte du test.
+\item \textbf{IA explicable :} production de cartes de chaleur et mesure de leur fidélité.
+\item \textbf{Esprit critique :} recherche de doublons, de biais et d'erreurs derrière un bon score.
+\item \textbf{Développement :} création d'une API avec FastAPI et d'une interface avec React.
+\item \textbf{Sécurité :} hachage des mots de passe, sessions, séparation des rôles, accès limité au médecin du patient et chiffrement des sauvegardes.
+\end{itemize}
+\section*{2. Difficultés rencontrées et solutions apportées}
+\begin{table}[H]\centering\caption{Difficultés rencontrées et solutions apportées}
+\begin{tabularx}{\textwidth}{|X|X|}\hline
+\textbf{Difficultés rencontrées} & \textbf{Solutions apportées}\\\hline
+Pas de GPU sur l'ordinateur & Entraînement sur un GPU Tesla T4 de Kaggle.\\\hline
+Images en double, parfois avec deux diagnostics & Regroupement des doublons dans un même ensemble.\\\hline
+Stades très déséquilibrés & Comparaison de quatre stratégies, dont la focal loss.\\\hline
+Score presque parfait, donc suspect & Test de la taille des images, qui a révélé un biais d'appareil.\\\hline
+Décision difficile à justifier & Deux méthodes d'explication, vérifiées par suppression et insertion.\\\hline
+Même compte pour le médecin et l'administrateur & Séparation complète des comptes, des sessions et des espaces.\\\hline
+Patient obligé d'attendre le médecin pour connaître son résultat & Résultat immédiat, présenté comme non vérifié, et demande d'avis facultative.\\\hline
+Compte médecin accepté sur la seule base d'un nom & Numéro d'Ordre et justificatif obligatoires, contrôlés par l'administrateur.\\\hline
+Dossiers visibles par tous les médecins & Un seul médecin par patient, règle appliquée par l'API et vérifiée par des tests.\\\hline
+Mesures techniques peu claires pour un médecin & Page de performance réécrite en phrases simples.\\\hline
+\end{tabularx}\end{table}
+\section*{3. Évolution du travail}
+Le projet a commencé par l'exploration du jeu de données et la vérification du découpage. Nous avons ensuite préparé les images, entraîné et comparé les modèles, puis étudié leurs explications, leur robustesse et leurs biais. Enfin, nous avons construit l'API et l'interface, d'abord pour l'analyse d'une image, puis pour les espaces patient, médecin et administrateur.
+\section*{4. Bilan et perspectives}
+Cette expérience nous a appris qu'un modèle performant n'est pas forcément un modèle fiable. Chercher ses faiblesses demande autant de travail que l'entraîner, mais c'est ce qui rend ses résultats crédibles. Le projet a renforcé nos compétences techniques et notre capacité à présenter un résultat avec ses limites.
+\end{document}
