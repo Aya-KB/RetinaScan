@@ -148,7 +148,6 @@ export function AuthForm({ status, onDone, admin = false }) {
       {err && <p className="error" role="alert">{err}</p>}
       <button className="primary" disabled={busy}>{busy ? "Vérification…" : pro ? "Envoyer la demande" : create ? "Créer le compte" : "Se connecter"}</button>
       {!status.first && <p className="signup">{asking ? "Vous avez déjà un compte ?" : "Pas encore de compte ?"} <button type="button" className="link" onClick={swap}>{asking ? "Se connecter" : "Créer un compte"}</button></p>}
-      <p className="muted small">Les données des patients sont enregistrées sur cet ordinateur (dossier outputs/clinic). Prototype : n'exposez pas cette application sur un réseau.</p>
     </form>
     </div>
   );
