@@ -83,6 +83,12 @@ def client(models):
 PRO = dict(specialty="Ophtalmologie", workplace="Clinique Test", city="Rabat", contact="05 00 00 00 00")
 
 
+def agree(p, doctor="Dr Test"):
+    """Le patient donne son accord et choisit son médecin."""
+    did = next(d["id"] for d in p.get("/api/portal/doctors").json() if d["name"] == doctor)
+    assert p.post("/api/portal/consent", json=dict(accept=True, doctor_id=did)).status_code == 200
+
+
 def login_both(c):
     boss, doc = dict(name="Admin Test", password="motdepasse"), dict(name="Dr Test", password="motdepasse")
     if c.post("/api/auth/setup", json=boss).status_code == 200:

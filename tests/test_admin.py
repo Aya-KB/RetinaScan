@@ -234,8 +234,9 @@ def test_old_database_is_upgraded(tmp_path):
       salt BLOB NOT NULL, pw_hash TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
       CREATE TABLE patients(id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT, birth_year INTEGER, diabetes TEXT, created_by INTEGER, created_at TEXT NOT NULL);
       INSERT INTO patients(code, created_at) VALUES ('VIEUX', '2026-01-01');
-      INSERT INTO doctors VALUES (1, 'ancien', 'Dr Ancien', x'00', 'x', 1, '2026-01-01');""")
+      INSERT INTO doctors VALUES (1, 'ancien', 'Dr Ancien', x'00', 'x', 1, '2026-01-01'), (2, 'suivi', 'Dr Suivi', x'00', 'x', 0, '2026-01-01');
+      INSERT INTO patients(code, created_by, created_at) VALUES ('A-2', 2, '2026-01-01'), ('A-1', 1, '2026-01-01');""")
     con.close()
-    code = "import api.clinic as k\nwith k.db() as c: \n r = c.execute('SELECT * FROM doctors').fetchone()\n print(r['username'], r['active'], r['must_change'], len(k._by_name(c, 'Dr Ancien')), c.execute('SELECT COUNT(*) FROM live_patients').fetchone()[0])"
+    code = "import api.clinic as k\nwith k.db() as c: \n r = c.execute('SELECT * FROM doctors').fetchone()\n print(r['username'], r['active'], r['must_change'], len(k._by_name(c, 'Dr Ancien')), [r[0] for r in c.execute('SELECT doctor_id FROM live_patients ORDER BY code')])"
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=dict(os.environ, PFA_CLINIC_DIR=str(tmp_path)))
-    assert r.stdout.strip() == "ancien 1 0 1 1", r.stderr
+    assert r.stdout.strip() == "ancien 1 0 1 [None, 2, None]", r.stderr

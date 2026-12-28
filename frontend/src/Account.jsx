@@ -4,9 +4,11 @@ import { api } from "./shared.js";
 import { LANGS, dir, htmlLang, locale, tr } from "./lang.js";
 import { Icon } from "./ui.jsx";
 import { canSpeak } from "./voice.js";
+import { MyData } from "./Privacy.jsx";
 
 const ROLE = { patient: "Patient", doctor: "Médecin", admin: "Administrateur" };
 const TABS = [["profile", "Profil", "user"], ["settings", "Paramètres", "settings"], ["security", "Sécurité", "key"]];
+const tabsOf = (space) => (space === "patient" ? [...TABS, ["data", "Vos données", "shield"]] : TABS);
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "numeric" }) : "–");
 
 export function Avatar({ name }) {
@@ -30,7 +32,7 @@ export function AccountMenu({ space, user, onOpen, onLogout }) {
       {open && (
         <div className="account-menu" role="menu">
           <div className="account-id"><Avatar name={user.name} /><p><b translate="no">{user.name}</b><span>{ROLE[space]}</span></p></div>
-          {TABS.map(([k, label, icon]) => <button key={k} role="menuitem" onClick={pick(() => onOpen(k))}><Icon name={icon} />{label}</button>)}
+          {tabsOf(space).map(([k, label, icon]) => <button key={k} role="menuitem" onClick={pick(() => onOpen(k))}><Icon name={icon} />{label}</button>)}
           <button role="menuitem" className="danger" onClick={pick(onLogout)}><Icon name="logout" />Se déconnecter</button>
         </div>
       )}
@@ -115,15 +117,16 @@ export default function AccountDialog({ space, user, tab, onTab, onClose, onLogo
       <div className="account-grid">
         <nav aria-label="Mon compte">
           <h2>Mon compte</h2>
-          {TABS.map(([k, label, icon]) => <button key={k} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => onTab(k)}><Icon name={icon} />{label}</button>)}
+          {tabsOf(space).map(([k, label, icon]) => <button key={k} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => onTab(k)}><Icon name={icon} />{label}</button>)}
           <button className="out" onClick={onLogout}><Icon name="logout" />Se déconnecter</button>
         </nav>
         <section>
-          <header><h2>{TABS.find(([k]) => k === tab)[1]}</h2><button className="ghost" onClick={() => box.current.close()} title="Fermer" aria-label="Fermer"><Icon name="close" /></button></header>
+          <header><h2>{tabsOf(space).find(([k]) => k === tab)[1]}</h2><button className="ghost" onClick={() => box.current.close()} title="Fermer" aria-label="Fermer"><Icon name="close" /></button></header>
           <div className="account-body" key={tab}>
             {tab === "profile" && <Profile space={space} user={user} />}
             {tab === "settings" && <Preferences space={space} {...prefs} />}
             {tab === "security" && <Password space={space} />}
+            {tab === "data" && <MyData onLogout={onLogout} />}
           </div>
         </section>
       </div>

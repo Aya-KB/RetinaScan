@@ -4,7 +4,7 @@ import datetime as dt
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import fake_fundus, png
+from tests.conftest import agree, fake_fundus, png
 
 DAY = dt.date.today()
 
@@ -13,6 +13,7 @@ def account(c, name):
     from api.main import app
     p = TestClient(app)
     assert p.post("/api/portal/register", json=dict(name=name, username=name.lower(), password="motdepasse")).status_code == 200
+    agree(p)
     return p
 
 

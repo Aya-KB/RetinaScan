@@ -82,12 +82,12 @@ def reply(c, pid, q, lang):
     return (kind, dict(parts=parts, text=text)) if parts else ("unknown", {})
 
 
-def reply_doctor(q, lang):
+def reply_doctor(q, lang, doc):
     """Recherche dans les dossiers, ou passages des sources cliniques et de la bibliothèque."""
     t = fold(q)
     if len(t.split()) <= 4 and HELLO.search(t):
         return "hello", {}
-    if RECORDS.search(t) and search(q):
+    if RECORDS.search(t) and search(q, doc):
         return "records", dict(q=q)                  # la recherche est refaite à chaque lecture : la liste reste à jour
     parts, text = sources_for("doctor", q, lang)
     return ("answer", dict(parts=parts, text=text)) if parts else ("unknown", {})
@@ -117,10 +117,10 @@ class Space:
             raise HTTPException(404, "Conversation introuvable.")
         return dict(r, pinned=bool(r["pinned"]))
 
-    def message(self, r):
+    def message(self, r, who):
         data = json.loads(r["data"]) if r["data"] else {}
         if r["kind"] == "records":
-            data = dict(data, **(search(data["q"]) or dict(filters=[], rows=[])))
+            data = dict(data, **(search(data["q"], dict(id=who, is_admin=0)) or dict(filters=[], rows=[])))
         return dict(id=r["id"], me=bool(r["me"]), text=r["text"], kind=r["kind"], data=data, created_at=r["created_at"])
 
     def list(self, who):
@@ -132,7 +132,7 @@ class Space:
         with db() as c:
             chat = self.one(c, cid, who)
             rows = c.execute(f"SELECT * FROM {self.messages} WHERE chat_id = ? ORDER BY id", (cid,)).fetchall()
-        return dict(chat, messages=[self.message(r) for r in rows])
+        return dict(chat, messages=[self.message(r, who) for r in rows])
 
     def change(self, cid, who, body):
         title = " ".join(body.title.split()) if body.title is not None else None
@@ -165,7 +165,7 @@ class Space:
             mine = ("file" if "title" in sent else "image", json.dumps(sent, ensure_ascii=False)) if sent else (None, None)
             ids = [c.execute(put, (cid, 1, text, *mine, now())).lastrowid, c.execute(put, (cid, 0, "", kind, json.dumps(data, ensure_ascii=False), now())).lastrowid]
             chat, rows = self.one(c, cid, who), [c.execute(f"SELECT * FROM {self.messages} WHERE id = ?", (i,)).fetchone() for i in ids]
-        return dict(chat=chat, messages=[self.message(r) for r in rows])
+        return dict(chat=chat, messages=[self.message(r, who) for r in rows])
 
 
 PATIENT = Space("chats", "chat_messages", "patient_id")
@@ -239,7 +239,7 @@ def delete_doctor_chat(cid: int, doc=Depends(current_doctor)):
 @router.post("/chats")
 def doctor_message(body: MessageIn, doc=Depends(current_doctor)):
     text, sent = _question(body, body.exam is not None or body.doc is not None), None
-    with db() as c:
+    with db(doc) as c:
         if body.chat is not None:
             DOCTOR.one(c, body.chat, doc["id"])
         if body.exam is not None:
@@ -251,7 +251,7 @@ def doctor_message(body: MessageIn, doc=Depends(current_doctor)):
             if d is None:
                 raise HTTPException(404, "Document introuvable.")
             sent = dict(title=d["title"], parts=d["parts"])
-    kind, data = ("exam", sent) if body.exam is not None else ("doc", sent) if sent else reply_doctor(text, body.lang)
+    kind, data = ("exam", sent) if body.exam is not None else ("doc", sent) if sent else reply_doctor(text, body.lang, doc)
     return DOCTOR.add(body.chat, doc["id"], text, sent, kind, data)
 
 

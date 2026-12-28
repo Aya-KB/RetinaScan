@@ -126,4 +126,11 @@ export const DARIJA = {
   "Importez une photo de votre rétine. Le résultat s'affiche tout de suite. Vous pourrez ensuite demander la vérification du médecin.": "زيد تصويرة ديال الشبكية ديالك. النتيجة كتبان دابا، ومن بعد تقدر تطلب من الطبيب يتأكد.",
   "Le résultat automatique peut être faux : seule la vérification du médecin le confirme.": "النتيجة الأوتوماتيكية تقدر تكون غالطة: غير الطبيب اللي يقدر يأكدها.",
   "Vérification demandée au médecin": "طلبتي من الطبيب يتأكد",
+  // accord du patient
+  "Avant de commencer": "قبل ما نبداو", "Votre médecin": "الطبيب ديالك", "Choisissez votre médecin": "ختار الطبيب ديالك", "Continuer": "كمّل",
+  "Voici comment vos données sont utilisées. Rien n'est analysé sans votre accord.": "هاكيفاش كنستعملو المعلومات ديالك. ما كنحللو والو بلا موافقة ديالك.",
+  "Vos images, les résultats, vos mesures et vos messages, sur l'ordinateur du centre.": "التصاور والنتائج والقياسات والرسائل ديالك، فالحاسوب ديال المركز.",
+  "Vous et le médecin que vous choisissez. Les autres médecins ne voient pas votre dossier. L'administrateur gère votre accès, sans ouvrir votre dossier.": "نتا والطبيب اللي ختاريتي. الأطباء الآخرين ما كيشوفوش الدوسي ديالك. المسؤول كيسير الدخول ديالك بلا ما يفتح الدوسي.",
+  "J'accepte que mes images et mes informations soient enregistrées, analysées automatiquement et lues par mon médecin.": "كنوافق باش التصاور والمعلومات ديالي يتسجلو ويتحللو أوتوماتيكيا ويشوفهم الطبيب ديالي.",
+  "Qui a ouvert mon dossier": "شكون فتح الدوسي ديالي", "Mon médecin": "الطبيب ديالي", "Retirer mon accord": "نسحب الموافقة ديالي",
 };

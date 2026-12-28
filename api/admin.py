@@ -18,8 +18,8 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from api import vault
-from api.clinic import BASE, DB, FILES, PROOFS, PatientIn, SetupIn, _by_name, _create_doctor, _hash, apply_schemas, close_request, create_patient, current_admin, db, log, name_key, now, save_pro, settings
-from api.portal import create_access, remove_access
+from api.clinic import BASE, DB, FILES, PROOFS, VIEWED, PatientIn, SetupIn, _by_name, _create_doctor, _hash, apply_schemas, close_request, create_patient, current_admin, db, log, name_key, now, save_pro, settings
+from api.portal import create_access, remove_access, set_doctor
 from api.proof import TYPES, check_order, clean
 
 router = APIRouter(prefix="/api/admin")
@@ -228,9 +228,20 @@ def refuse_doctor(did: int, body: Refusal, doc=Depends(current_admin)):
 @router.get("/accounts")
 def list_accounts(doc=Depends(current_admin)):
     with db() as c:
-        rows = c.execute("SELECT p.id, p.code, p.name, a.username, a.must_change, a.active, a.created_at FROM live_patients p "
+        rows = c.execute("SELECT p.id, p.code, p.name, a.username, a.must_change, a.active, a.created_at, p.doctor_id, d.name AS doctor, d.active AS doctor_active FROM live_patients p LEFT JOIN doctors d ON d.id = p.doctor_id "
                          "LEFT JOIN patient_accounts a ON a.patient_id = p.id ORDER BY p.code").fetchall()
-    return [dict(r, must_change=bool(r["must_change"]), active=bool(r["active"])) for r in rows]
+    return [dict(r, must_change=bool(r["must_change"]), active=bool(r["active"]), doctor_active=bool(r["doctor_active"])) for r in rows]
+
+
+class DoctorOf(BaseModel):
+    doctor_id: int
+
+
+@router.put("/patients/{pid}/doctor")
+def assign_doctor(pid: int, body: DoctorOf, doc=Depends(current_admin)):
+    """L'administrateur confie un patient à un médecin, sans ouvrir le dossier."""
+    with db() as c:
+        return dict(name=set_doctor(c, pid, body.doctor_id, doc["name"])["name"])
 
 
 class NewPatient(BaseModel):      # identité seulement : le diabète et les mesures sont saisis par le médecin
@@ -299,7 +310,8 @@ def update_patient(pid: int, body: PatientPatch, doc=Depends(current_admin)):
 @router.get("/journal")
 def journal(doc=Depends(current_admin)):
     with db() as c:
-        return [dict(r) for r in c.execute("SELECT * FROM journal ORDER BY id DESC LIMIT 300").fetchall()]
+        return [dict(r) for r in c.execute("SELECT * FROM journal WHERE id IN (SELECT id FROM journal WHERE action != ? ORDER BY id DESC LIMIT 300) "
+                                            "OR id IN (SELECT id FROM journal WHERE action = ? ORDER BY id DESC LIMIT 300) ORDER BY id DESC", (VIEWED, VIEWED)).fetchall()]
 
 
 class BackupIn(BaseModel):

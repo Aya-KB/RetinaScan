@@ -3,7 +3,7 @@ import datetime as dt
 
 import numpy as np
 
-from tests.conftest import fake_fundus, png
+from tests.conftest import agree, fake_fundus, png
 
 TODAY = dt.date.today()
 
@@ -102,6 +102,7 @@ def test_access_rules(client):
     p.post("/api/portal/login", json=access)
     assert p.get("/api/portal/record").status_code == 403                    # mot de passe provisoire à changer
     p.post("/api/portal/password", json=dict(current=access["password"], new="nouveaumotdepasse"))
+    agree(p)
     f = p.get("/api/portal/record").json()["followup"]
     assert f["note"] == "contrôle" and "suggestion" not in f
     assert p.get("/api/followups").status_code == 401                        # un patient n'est pas un médecin
@@ -113,6 +114,7 @@ def test_patient_gets_ai_result_then_may_ask_the_doctor(client):
     from api.main import app
     p = TestClient(app)
     p.post("/api/portal/register", json=dict(name="Patient Test", username="attente1", password="motdepasse"))
+    agree(p)
     sent = p.post("/api/portal/timeline", files=image(), data=dict(eye="Œil droit", exam_date=TODAY.isoformat())).json()
     assert set(sent) == {"id"}
     row = p.get("/api/portal/timeline").json()[0]
@@ -128,6 +130,7 @@ def test_patient_gets_ai_result_then_may_ask_the_doctor(client):
     assert ask(False) == 200 and waiting() == before and ask(True) == 200
     other = TestClient(app)
     other.post("/api/portal/register", json=dict(name="Autre Patient", username="attente2", password="motdepasse"))
+    agree(other)
     assert ask(False, other) == 409 and TestClient(app).post(f"/api/portal/timeline/{eid}/ask", json={}).status_code == 401
     mine = next(x for x in client.get("/api/patients").json() if x["code"] == "attente1")["id"]
     added = exam(client, mine)["id"]                                         # examen ajouté par le médecin : masqué jusqu'à sa validation
@@ -159,6 +162,7 @@ def test_archive_and_restore(client):
     access, p = client.post(f"/api/patients/{pid}/access").json(), TestClient(app)
     p.post("/api/portal/login", json=access)
     p.post("/api/portal/password", json=dict(current=access["password"], new="nouveaumotdepasse"))
+    agree(p)
     login = dict(username="ARCHIVE", password="nouveaumotdepasse")
     image_url = f"/api/exams/{e['id']}/image/original"
     listed = lambda: "ARCHIVE" in str([client.get(f"/api/{u}").json() for u in ("patients", "exams", "followups", "alerts")])

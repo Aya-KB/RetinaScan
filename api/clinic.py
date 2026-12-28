@@ -68,11 +68,15 @@ CREATE VIEW IF NOT EXISTS live_exams AS SELECT * FROM exams WHERE archived_at IS
 
 
 @contextmanager
-def db():
+def db(doc=None):
+    """doc : médecin connecté. Les vues live_patients et live_exams ne contiennent alors que SES patients, dans toutes les requêtes."""
     BASE.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB, timeout=10)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
+    if doc is not None and doc["id"] is not None and not doc["is_admin"]:      # une vue temporaire passe avant celle du même nom
+        con.execute(f"CREATE TEMP VIEW live_patients AS SELECT * FROM main.patients WHERE archived_at IS NULL AND doctor_id = {int(doc['id'])}")
+        con.execute("CREATE TEMP VIEW live_exams AS SELECT * FROM main.exams WHERE archived_at IS NULL AND patient_id IN (SELECT id FROM temp.live_patients)")
     try:
         yield con
         con.commit()
@@ -103,7 +107,12 @@ schema(SCHEMA, (("doctors", "active", "INTEGER NOT NULL DEFAULT 1"), ("doctors",
                 ("patients", "archived_at", "TEXT"), ("patients", "archived_by", "TEXT"), ("exams", "archived_at", "TEXT"), ("exams", "archived_by", "TEXT"),
                 ("exams", "ai_only", "INTEGER NOT NULL DEFAULT 0"), ("exams", "asked_at", "TEXT"),      # image du patient : 1 tant qu'il ne demande pas la vérification du médecin
                 *[("doctors", k, "TEXT") for k in ("specialty", "order_number", "workplace", "city", "contact", "proof", "verified_at", "verified_by")],
-                ("account_requests", "reason", "TEXT"), ("journal", "alert", "INTEGER NOT NULL DEFAULT 0")))
+                ("account_requests", "reason", "TEXT"), ("journal", "alert", "INTEGER NOT NULL DEFAULT 0"), ("journal", "patient_id", "INTEGER"),
+                ("patients", "doctor_id", "INTEGER REFERENCES doctors(id)"),      # médecin qui suit le patient : le seul à voir son dossier
+                ("patients", "consent_at", "TEXT")))
+# dossiers créés avant ce lien : au médecin qui les a créés, sinon au dernier qui a relu un examen ; les autres attendent le choix du patient
+schema("""UPDATE patients SET doctor_id = COALESCE((SELECT id FROM doctors WHERE id = patients.created_by AND is_admin = 0),
+  (SELECT reviewed_by FROM exams WHERE patient_id = patients.id AND reviewed_by IS NOT NULL ORDER BY reviewed_at DESC LIMIT 1)) WHERE doctor_id IS NULL;""")
 
 
 def now():
@@ -113,6 +122,16 @@ def now():
 def log(c, actor, action, detail=None, alert=False):
     """Journal d'activité lu par l'administrateur (alert : à signaler). Ne jamais y écrire de résultat médical ni de mot de passe."""
     c.execute("INSERT INTO journal(at, actor, action, detail, alert) VALUES (?,?,?,?,?)", (now(), actor, action, detail, int(alert)))
+
+
+VIEWED = "Dossier consulté"
+
+
+def log_view(c, doc, pid):
+    """Note qui ouvre un dossier, une fois par heure au plus pour un même médecin et un même patient. Le patient peut lire ces lignes."""
+    since = (dt.datetime.now() - dt.timedelta(hours=1)).isoformat(timespec="seconds")
+    if not c.execute("SELECT 1 FROM journal WHERE action = ? AND patient_id = ? AND actor = ? AND at > ?", (VIEWED, pid, doc["name"], since)).fetchone():
+        c.execute("INSERT INTO journal(at, actor, action, detail, patient_id) SELECT ?, ?, ?, code, id FROM patients WHERE id = ?", (now(), doc["name"], VIEWED, pid))
 
 
 SETTINGS = dict(clinic_name="", session_hours=SESSION_HOURS, allow_register=True, llm_model="")
@@ -386,7 +405,7 @@ def _exam_brief(r):
 
 @router.get("/patients")
 def list_patients(doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         rows = c.execute("""SELECT p.*, COUNT(e.id) AS exams_count, COALESCE(SUM(e.status = 'pending' AND e.ai_only = 0), 0) AS pending
                             FROM live_patients p LEFT JOIN live_exams e ON e.patient_id = p.id GROUP BY p.id ORDER BY p.code""").fetchall()
         out = []
@@ -400,10 +419,10 @@ def list_patients(doc=Depends(current_doctor)):
 
 @router.post("/patients")
 def create_patient(body: PatientIn, doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         try:
-            cur = c.execute("INSERT INTO patients(code, name, birth_year, diabetes, diabetes_since, created_by, created_at) VALUES (?,?,?,?,?,?,?)",
-                            (body.code.strip(), body.name or None, body.birth_year, body.diabetes or None, body.diabetes_since, doc["id"], now()))
+            cur = c.execute("INSERT INTO patients(code, name, birth_year, diabetes, diabetes_since, created_by, created_at, doctor_id) VALUES (?,?,?,?,?,?,?,?)",
+                            (body.code.strip(), body.name or None, body.birth_year, body.diabetes or None, body.diabetes_since, doc["id"], now(), None if doc["is_admin"] else doc["id"]))
         except sqlite3.IntegrityError:
             raise HTTPException(409, "Un patient porte déjà cet identifiant (vérifiez aussi les archives).")
         return dict(c.execute("SELECT * FROM live_patients WHERE id = ?", (cur.lastrowid,)).fetchone())
@@ -411,20 +430,21 @@ def create_patient(body: PatientIn, doc=Depends(current_doctor)):
 
 @router.get("/patients/{pid}")
 def get_patient(pid: int, doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         p = c.execute("SELECT * FROM live_patients WHERE id = ?", (pid,)).fetchone()
         if p is None:
             raise HTTPException(404, "Patient introuvable.")
         exams = c.execute("SELECT * FROM live_exams WHERE patient_id = ? ORDER BY exam_date, id", (pid,)).fetchall()
+        log_view(c, doc, pid)
     return dict(patient=dict(p), exams=[_exam_brief(e) for e in exams])
 
 
 # ----------------------------------------------------------------------------- archives : rien n'est supprimé
 @router.get("/archives")
 def archives(doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         p = c.execute("SELECT p.id, p.code, p.name, p.archived_at, p.archived_by, (SELECT COUNT(*) FROM exams e WHERE e.patient_id = p.id) AS exams_count "
-                      "FROM patients p WHERE p.archived_at IS NOT NULL ORDER BY p.archived_at DESC, p.id DESC").fetchall()
+                      "FROM patients p WHERE p.archived_at IS NOT NULL AND p.doctor_id = ? ORDER BY p.archived_at DESC, p.id DESC", (doc["id"],)).fetchall()
         e = c.execute("SELECT e.id, e.exam_date, e.eye, e.archived_at, e.archived_by, p.code, p.name FROM exams e JOIN live_patients p ON p.id = e.patient_id "
                       "WHERE e.archived_at IS NOT NULL ORDER BY e.archived_at DESC, e.id DESC").fetchall()
     return dict(patients=[dict(x) for x in p], exams=[dict(x) for x in e])
@@ -433,7 +453,7 @@ def archives(doc=Depends(current_doctor)):
 @router.post("/patients/{pid}/archive")
 def archive_patient(pid: int, doc=Depends(current_doctor)):
     """Le dossier quitte les listes et l'accès du patient est suspendu ; données et images sont conservées."""
-    with db() as c:
+    with db(doc) as c:
         p = c.execute("SELECT code FROM live_patients WHERE id = ?", (pid,)).fetchone()
         if p is None:
             raise HTTPException(404, "Patient introuvable.")
@@ -445,8 +465,8 @@ def archive_patient(pid: int, doc=Depends(current_doctor)):
 
 @router.post("/patients/{pid}/restore")
 def restore_patient(pid: int, doc=Depends(current_doctor)):
-    with db() as c:
-        p = c.execute("SELECT code FROM patients WHERE id = ? AND archived_at IS NOT NULL", (pid,)).fetchone()
+    with db(doc) as c:
+        p = c.execute("SELECT code FROM patients WHERE id = ? AND archived_at IS NOT NULL AND doctor_id = ?", (pid, doc["id"])).fetchone()
         if p is None:
             raise HTTPException(404, "Dossier archivé introuvable.")
         c.execute("UPDATE patients SET archived_at = NULL, archived_by = NULL WHERE id = ?", (pid,))
@@ -456,7 +476,7 @@ def restore_patient(pid: int, doc=Depends(current_doctor)):
 
 @router.post("/exams/{eid}/archive")
 def archive_exam(eid: int, doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         if c.execute("SELECT 1 FROM live_exams WHERE id = ?", (eid,)).fetchone() is None:
             raise HTTPException(404, "Examen introuvable.")
         c.execute("UPDATE exams SET archived_at = ?, archived_by = ? WHERE id = ?", (now(), doc["name"], eid))
@@ -466,8 +486,8 @@ def archive_exam(eid: int, doc=Depends(current_doctor)):
 
 @router.post("/exams/{eid}/restore")
 def restore_exam(eid: int, doc=Depends(current_doctor)):
-    with db() as c:
-        if c.execute("UPDATE exams SET archived_at = NULL, archived_by = NULL WHERE id = ? AND archived_at IS NOT NULL", (eid,)).rowcount == 0:
+    with db(doc) as c:
+        if c.execute("UPDATE exams SET archived_at = NULL, archived_by = NULL WHERE id = ? AND archived_at IS NOT NULL AND patient_id IN (SELECT id FROM live_patients)", (eid,)).rowcount == 0:
             raise HTTPException(404, "Examen archivé introuvable.")
         log(c, doc["name"], "Examen restauré", f"Examen n° {eid}")
     return dict(ok=True)
@@ -547,7 +567,7 @@ async def create_exam(pid: int, file: UploadFile = File(...), eye: str = Form("N
     if eye not in EYES:
         raise HTTPException(400, "Œil invalide.")
     exam_date = _valid_date(exam_date)
-    with db() as c:
+    with db(doc) as c:
         if c.execute("SELECT 1 FROM live_patients WHERE id = ?", (pid,)).fetchone() is None:
             raise HTTPException(404, "Patient introuvable.")
     raw, img = await read_image(file)
@@ -560,7 +580,7 @@ async def create_exam(pid: int, file: UploadFile = File(...), eye: str = Form("N
     discordant = probs is not None and ((detected and idx == 0) or (not detected and idx > 0))
     info = compute_lesions(img)
     ai = {k: result[k] for k in ("dr_detected", "probability", "threshold", "stage", "quality", "agreement", "stability", "probability_calibrated")}
-    with db() as c:
+    with db(doc) as c:
         cur = c.execute("INSERT INTO exams(patient_id, eye, exam_date, created_at, created_by, ai_detected, ai_probability, ai_grade, "
                         "ai_discordant, ai_json, lesions_json, ai_only) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                         (pid, eye, exam_date, now(), doc["id"], int(detected), float(result["probability"]),
@@ -577,18 +597,18 @@ async def create_exam(pid: int, file: UploadFile = File(...), eye: str = Form("N
         for kind, url in result["images"].items():
             (folder / f"{kind}.png").write_bytes(base64.b64decode(url.split(",", 1)[1]))
     except Exception:
-        with db() as c:
+        with db(doc) as c:
             c.execute("DELETE FROM exams WHERE id = ?", (eid,))
         shutil.rmtree(folder, ignore_errors=True)
         raise HTTPException(500, "Enregistrement des images impossible.")
-    with db() as c:
+    with db(doc) as c:
         return _exam_full(c, eid)
 
 
 @router.get("/exams")
 def list_exams(doc=Depends(current_doctor)):
     """Tous les examens (le plus récent d'abord), avec le patient : tableau de bord, validation, comptes rendus."""
-    with db() as c:
+    with db(doc) as c:
         rows = c.execute("SELECT e.*, p.code AS p_code, p.name AS p_name FROM live_exams e JOIN live_patients p ON p.id = e.patient_id "
                          "ORDER BY e.exam_date DESC, e.id DESC").fetchall()
         out = []
@@ -600,8 +620,10 @@ def list_exams(doc=Depends(current_doctor)):
 
 @router.get("/exams/{eid}")
 def get_exam(eid: int, doc=Depends(current_doctor)):
-    with db() as c:
-        return _exam_full(c, eid)
+    with db(doc) as c:
+        out = _exam_full(c, eid)
+        log_view(c, doc, out["patient_id"])
+        return out
 
 
 @router.get("/exams/{eid}/image/{kind}")
@@ -609,11 +631,11 @@ def exam_image(eid: int, kind: str, doc=Depends(current_doctor)):
     if kind not in ("raw", "original", "gradcam", "occlusion"):
         raise HTTPException(404, "Image inconnue.")
     found = list((FILES / str(eid)).glob(f"{kind}.*"))
-    with db() as c:
+    with db(doc) as c:
         live = c.execute("SELECT 1 FROM live_exams WHERE id = ?", (eid,)).fetchone()
     if not found or not live:
         raise HTTPException(404, "Image introuvable.")
-    return FileResponse(found[0], headers={"Cache-Control": "private, max-age=3600"})
+    return FileResponse(found[0], headers={"Cache-Control": "no-store"})
 
 
 # ----------------------------------------------------------------------------- validation et commentaires
@@ -630,7 +652,7 @@ class CommentIn(BaseModel):
 
 @router.post("/exams/{eid}/review")
 def review_exam(eid: int, body: ReviewIn, doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         e = c.execute("SELECT * FROM live_exams WHERE id = ?", (eid,)).fetchone()
         if e is None:
             raise HTTPException(404, "Examen introuvable.")
@@ -657,7 +679,7 @@ def review_exam(eid: int, body: ReviewIn, doc=Depends(current_doctor)):
 
 @router.post("/exams/{eid}/comments")
 def add_comment(eid: int, body: CommentIn, doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         e = c.execute("SELECT patient_id, status, exam_date FROM live_exams WHERE id = ?", (eid,)).fetchone()
         if e is None:
             raise HTTPException(404, "Examen introuvable.")

@@ -80,7 +80,7 @@ def _exams(c, pid):
 
 @router.get("/patients/{pid}/clinical")
 def clinical(pid: int, doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         p, m, e = _patient(c, pid), _measures(c, pid), _exams(c, pid)
     return dict(diabetes_since=p["diabetes_since"], measures=m, factors=insight.factors(p, m, e), prognosis=insight.prognosis(e), progression=insight.progression(e))
 
@@ -93,7 +93,7 @@ class SinceIn(BaseModel):
 def set_since(pid: int, body: SinceIn, doc=Depends(current_doctor)):
     if body.diabetes_since and body.diabetes_since > dt.date.today().year:
         raise HTTPException(400, "L'année ne peut pas être dans le futur.")
-    with db() as c:
+    with db(doc) as c:
         _patient(c, pid)
         c.execute("UPDATE patients SET diabetes_since = ? WHERE id = ?", (body.diabetes_since, pid))
     return clinical(pid, doc)
@@ -101,7 +101,7 @@ def set_since(pid: int, body: SinceIn, doc=Depends(current_doctor)):
 
 @router.post("/patients/{pid}/measures")
 def add_measure(pid: int, body: MeasureIn, doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         _patient(c, pid)
         _add_measure(c, pid, body, False)
     return clinical(pid, doc)
@@ -109,7 +109,8 @@ def add_measure(pid: int, body: MeasureIn, doc=Depends(current_doctor)):
 
 @router.delete("/patients/{pid}/measures/{mid}")
 def delete_measure(pid: int, mid: int, doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
+        _patient(c, pid)
         c.execute("DELETE FROM measures WHERE id = ? AND patient_id = ?", (mid, pid))
     return clinical(pid, doc)
 
@@ -157,7 +158,7 @@ def _alerts(c):
 
 @router.get("/alerts")
 def alerts(doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         return _alerts(c)
 
 
@@ -167,7 +168,7 @@ class AckIn(BaseModel):
 
 @router.post("/alerts/ack")
 def ack(body: AckIn, doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         if body.key not in {a["key"] for a in _alerts(c)}:
             raise HTTPException(404, "Alerte introuvable ou déjà traitée.")
         c.execute("INSERT OR REPLACE INTO alert_acks VALUES (?,?,?)", (body.key, doc["name"], now()))
@@ -241,11 +242,12 @@ def parse_query(q):
     return out
 
 
-def search(q):
+def search(q, doc):
+    """Recherche dans les dossiers du médecin seulement."""
     rules = parse_query(q)
     if not rules:
         return None
-    with db() as c:
+    with db(doc) as c:
         found = [s for s in _snapshot(c) if all(test(s) for _, test in rules)]
     rows = []
     for s in found:
@@ -257,7 +259,7 @@ def search(q):
 
 @router.get("/search")
 def search_route(q: str, doc=Depends(current_doctor)):
-    r = search(q[:300])
+    r = search(q[:300], doc)
     if r is None:
         raise HTTPException(422, "Demande non comprise. Exemple : « patients de type 2 avec HbA1c supérieure à 8 et un contrôle en retard ».")
     return r
@@ -357,9 +359,9 @@ def assistant(body: AskIn, request: Request):
     """Mode médecin : session médecin obligatoire. Mode patient : ouvert à tous, mais le résultat personnel demande la session du patient."""
     role, q = body.mode, body.question.strip()
     if role == "doctor":
-        current_doctor(request)
+        doc = current_doctor(request)
         if RECORDS.search(fold(q)):
-            r = search(q)
+            r = search(q, doc)
             if r:
                 return dict(kind="records", **r)
     out = dict(kind="answer", urgent=role == "patient" and bool(URGENT.search(fold(q)) or URGENT.search(q)), result=None)
@@ -380,7 +382,7 @@ def assistant(body: AskIn, request: Request):
 # ------------------------------------------------------------------ bibliothèque de documents (médecins)
 @router.get("/library")
 def library(doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         return [dict(r) for r in c.execute("SELECT l.*, COUNT(p.id) AS parts, MAX(p.page) AS pages FROM library l LEFT JOIN library_parts p ON p.doc_id = l.id GROUP BY l.id ORDER BY l.title")]
 
 
@@ -418,7 +420,7 @@ def add_document(file: UploadFile = File(...), doc=Depends(current_doctor)):
     parts = [(n, s) for n, p in enumerate(pages, 1) for s in _split(p)]
     if not parts:
         raise HTTPException(400, "Aucun texte trouvé : ce PDF est sans doute une image scannée.")
-    with db() as c:
+    with db(doc) as c:
         did = c.execute("INSERT INTO library(title, added_by, created_at) VALUES (?,?,?)", (re.sub(r"\.(pdf|txt|md)$", "", name, flags=re.I), doc["name"], now())).lastrowid
         c.executemany("INSERT INTO library_parts(doc_id, page, text) VALUES (?,?,?)", [(did, n, s) for n, s in parts])
         log(c, doc["name"], "Document ajouté à la bibliothèque", name)
@@ -427,7 +429,7 @@ def add_document(file: UploadFile = File(...), doc=Depends(current_doctor)):
 
 @router.delete("/library/{did}")
 def remove_document(did: int, doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         c.execute("DELETE FROM library WHERE id = ?", (did,))
     CACHE.clear()
     return library(doc)
@@ -440,7 +442,7 @@ def _learnable(c):
 
 @router.get("/learning")
 def learning(doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         rows = _learnable(c)
     grades = [insight.grade_of(r) for r in rows]
     return dict(total=len(rows), corrected=sum(r["status"] == "corrected" for r in rows), grades=[grades.count(i) for i in range(5)])
@@ -452,7 +454,7 @@ def export_learning(doc=Depends(current_doctor)):
     buf, table = io.BytesIO(), io.StringIO()
     w = csv.writer(table)
     w.writerow(("id_code", "diagnosis", "corrected"))
-    with db() as c, zipfile.ZipFile(buf, "w") as z:
+    with db(doc) as c, zipfile.ZipFile(buf, "w") as z:
         for r in _learnable(c):
             p = next((FILES / str(r["id"])).glob("raw.*"), None)
             if p:

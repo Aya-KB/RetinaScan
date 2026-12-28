@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from api import insight, lesions
 from tests.conftest import fake_fundus, png
-from tests.conftest import login_both
+from tests.conftest import agree, login_both
 from tests.test_api import exam, patient, review
 
 TODAY = dt.date.today()
@@ -117,6 +117,7 @@ def test_patient_assistant(client, case):
     access = client.post(f"/api/patients/{case}/access").json()
     p.post("/api/portal/login", json=access)
     p.post("/api/portal/password", json=dict(current=access["password"], new="nouveaumotdepasse"))
+    agree(p)
     r = ask("explique mon résultat")
     assert r["result"]["grade"] == 3 and r["parts"][0]["id"] == "stages"
     n = p.get("/api/portal/notifications").json()

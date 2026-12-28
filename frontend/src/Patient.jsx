@@ -9,6 +9,7 @@ import { tr } from "./lang.js";
 import Assistant from "./Assistant.jsx";
 import PatientEvolution, { AddImage } from "./PatientEvolution.jsx";
 import { Loading } from "./ui.jsx";
+import { ConsentGate } from "./Privacy.jsx";
 import Retina, { RetinaStages } from "./Retina.jsx";
 
 const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
@@ -202,15 +203,17 @@ function MyMeasures({ onLogout }) {
 
 const TABS = [["record", "Mes résultats"], ["evolution", "Mon évolution"], ["measures", "Mes mesures"], ["notes", "Notifications"]];
 
+const ready = (u) => !!u && !u.must_change && !!u.consent_at && !u.choose;      // mot de passe choisi, accord donné, médecin connu
+
 export default function PatientSpace({ onUser, onAccount }) {
   const [status, setStatus] = useState(null);
   const [err, setErr] = useState(null);
   const [tab, setTab] = useState("record");
   const [sent, setSent] = useState(0);           // image envoyée depuis l'assistant : les résultats sont relus
   const [notes, setNotes] = useState(null);      // notifications et rappel de contrôle
-  const load = () => api("/portal/status").then((s) => { setStatus(s); onUser(s.user && !s.user.must_change ? { ...s.user, id: s.user.username } : null); }).catch(() => setErr("L'espace patient ne répond pas. Relancez l'API."));
+  const load = () => api("/portal/status").then((s) => { setStatus(s); onUser(ready(s.user) ? { ...s.user, id: s.user.username } : null); }).catch(() => setErr("L'espace patient ne répond pas. Relancez l'API."));
   useEffect(() => { load(); }, []);
-  const name = status?.user && !status.user.must_change ? status.user.username : null;
+  const name = ready(status?.user) ? status.user.username : null;
   const loadNotes = () => api("/portal/notifications").then(setNotes).catch((e) => { if (e.status === 401) { setNotes(null); load(); } });
   useEffect(() => {
     setNotes(null);
@@ -224,6 +227,7 @@ export default function PatientSpace({ onUser, onAccount }) {
   if (!status) return <Loading />;
   if (!status.user) return <Login onDone={load} register={status.register !== false} />;
   if (status.user.must_change) return <NewPassword onDone={load} onLogout={logout} />;
+  if (!name) return <ConsentGate user={status.user} onDone={load} onLogout={logout} />;
   return (
     <>
       <div className="p-bar screen-only">

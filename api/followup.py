@@ -76,7 +76,7 @@ def _need_patient(c, pid):
 
 @router.get("/patients/{pid}/followup")
 def get_followup(pid: int, doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         _need_patient(c, pid)
         return _full(c, pid)
 
@@ -85,7 +85,7 @@ def get_followup(pid: int, doc=Depends(current_doctor)):
 def set_followup(pid: int, body: FollowupIn, doc=Depends(current_doctor)):
     if body.due_date < dt.date.today():
         raise HTTPException(400, "La date du prochain contrôle ne peut pas être dans le passé.")
-    with db() as c:
+    with db(doc) as c:
         _need_patient(c, pid)
         last = c.execute("SELECT COALESCE(MAX(id), 0) FROM live_exams WHERE patient_id = ?", (pid,)).fetchone()[0]
         c.execute("INSERT OR REPLACE INTO followups VALUES (?,?,?,?,?,?)",
@@ -96,7 +96,7 @@ def set_followup(pid: int, body: FollowupIn, doc=Depends(current_doctor)):
 
 @router.delete("/patients/{pid}/followup")
 def remove_followup(pid: int, doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         _need_patient(c, pid)
         c.execute("DELETE FROM followups WHERE patient_id = ?", (pid,))
         return _full(c, pid)
@@ -106,7 +106,7 @@ def remove_followup(pid: int, doc=Depends(current_doctor)):
 def list_followups(doc=Depends(current_doctor)):
     """Patients à suivre : contrôle programmé, ou au moins un examen validé."""
     out = []
-    with db() as c:
+    with db(doc) as c:
         for p in c.execute("SELECT id, code, name FROM live_patients ORDER BY code").fetchall():
             x = _full(c, p["id"])
             if x["followup"] or x["suggestion"]:
@@ -130,7 +130,7 @@ def _reviewed(c):
 
 @router.get("/monitoring")
 def monitoring(doc=Depends(current_doctor)):
-    with db() as c:
+    with db(doc) as c:
         rows = _reviewed(c)
         pending = c.execute("SELECT COUNT(*) FROM live_exams WHERE status = 'pending' AND ai_only = 0").fetchone()[0]
     count = lambda ai, med: sum(r["ai_detected"] == ai and r["final_detected"] == med for r in rows)
@@ -154,7 +154,7 @@ def export(doc=Depends(current_doctor)):
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
     w.writerow(("examen",) + cols[1:])
-    with db() as c:
+    with db(doc) as c:
         w.writerows([r[k] for k in cols] for r in _reviewed(c))
     return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="ia_vs_medecin.csv"', "Cache-Control": "no-store"})

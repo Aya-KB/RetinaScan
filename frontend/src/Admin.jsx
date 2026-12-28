@@ -160,8 +160,14 @@ function Accounts({ fail }) {
   const [secret, setSecret] = useState(null);
   const [form, setForm] = useState(null);      // nouveau patient { code, name } ou modification { id, code, name }
   const [err, setErr] = useState(null);
+  const [doctors, setDoctors] = useState([]);
   const load = () => api("/admin/accounts").then(setList).catch(fail);
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); api("/admin/doctors").then((r) => setDoctors(r.filter((d) => !d.is_admin && d.active))).catch(fail); }, []);
+  const assign = async (a, id) => {
+    const d = doctors.find((x) => String(x.id) === id);
+    if (!d || !ask(a.doctor ? `Confier ${a.code} à ${d.name} ? ${a.doctor} ne verra plus ce dossier.` : `Confier ${a.code} à ${d.name} ?`)) return;
+    try { await api(`/admin/patients/${a.id}/doctor`, json("PUT", { doctor_id: d.id })); load(); } catch (e) { fail(e); }
+  };
   const act = async (a, method, question) => {
     if (question && !ask(question)) return;
     try { const r = await api(`/admin/patients/${a.id}/access`, { method }); setSecret(r.password ? r : null); load(); } catch (e) { fail(e); }
@@ -180,7 +186,7 @@ function Accounts({ fail }) {
     } catch (x) { x.status === 401 ? fail(x) : setErr(x.message.includes("pattern") ? "Identifiant : lettres, chiffres, espace, point, tiret ou souligné." : x.message); }
   };
   if (!list) return <Loading />;
-  const rows = list.filter((a) => has(q, a.code, a.name));
+  const rows = list.filter((a) => has(q, a.code, a.name, a.doctor)), alone = list.filter((a) => !a.doctor_active).length;
   return (
     <>
       <Head title="Accès patients" text="Créer, modifier, activer ou désactiver les comptes des patients."><button className="primary auto" onClick={() => { setForm({ code: "", name: "" }); setSecret(null); setErr(null); }}>Ajouter un patient</button></Head>
@@ -195,14 +201,16 @@ function Accounts({ fail }) {
       )}
       <input className="search" placeholder="Rechercher par identifiant ou nom" aria-label="Rechercher un patient" value={q} onChange={(e) => setQ(e.target.value)} />
       {secret && <Secret value={secret} onClose={() => setSecret(null)} />}
+      {alone > 0 && <p className="notice">{tr("Patients sans médecin : {a}. Aucun médecin ne voit leur dossier. Choisissez-en un, ou attendez que le patient le fasse à sa prochaine connexion.", { a: alone })}</p>}
       {!rows.length ? <p className="empty-state">{list.length ? "Aucun patient ne correspond." : "Aucun patient enregistré."}</p> : (
         <div className="tablewrap">
           <table className="etable flat acts">
-            <thead><tr><th>Patient</th><th>Accès créé le</th><th>État</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Patient</th><th>Médecin</th><th>Accès créé le</th><th>État</th><th>Actions</th></tr></thead>
             <tbody>
               {rows.map((a) => (
                 <tr key={a.id}>
-                  <td>{a.code}{a.name && <small>{a.name}</small>}{a.username && a.username !== a.code && <small>Connexion : {a.username}</small>}</td><td className="opt">{dFr(a.created_at)}</td>
+                  <td>{a.code}{a.name && <small>{a.name}</small>}{a.username && a.username !== a.code && <small>Connexion : {a.username}</small>}</td>
+                  <td data-l="Médecin"><select className={`pick-doc ${a.doctor_active ? "" : "none"}`} aria-label="Médecin du patient" value={a.doctor_active ? a.doctor_id : ""} onChange={(e) => assign(a, e.target.value)}>{!a.doctor_active && <option value="">Sans médecin</option>}{doctors.map((d) => <option key={d.id} value={d.id} translate="no">{d.name}</option>)}</select></td><td className="opt">{dFr(a.created_at)}</td>
                   <td>{!a.username ? <State color={OFF}>Aucun accès</State> : !a.active ? <State color={OFF}>Désactivé</State> : a.must_change ? <State color={WAIT}>Provisoire</State> : <State color={OK}>Actif</State>}</td>
                   <td><div className="row-actions">
                     <button className="link" onClick={() => { setForm({ id: a.id, code: a.code, name: a.name || "" }); setErr(null); window.scrollTo(0, 0); }}>Modifier</button>
@@ -231,7 +239,7 @@ function Journal({ fail }) {
   if (!rows) return <Loading />;
   return (
     <>
-      <Head title="Journal d'activité" text="Connexions, comptes, validations et archivages : les 300 dernières actions." />
+      <Head title="Journal d'activité" text="Connexions, comptes, validations et archivages : les 300 dernières actions, et les 300 dernières consultations de dossiers." />
       <input className="search" placeholder="Filtrer par action, personne ou détail" aria-label="Filtrer le journal" value={q} onChange={(e) => setQ(e.target.value)} />
       <Lines rows={rows.filter((r) => has(q, r.action, r.actor, r.detail, tr(r.action), tr(r.detail)))} />
     </>

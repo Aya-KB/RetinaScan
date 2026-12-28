@@ -103,7 +103,7 @@ export default function Monitoring({ onExam, fail }) {
   const test = info.binary?.counts, stages = Object.entries(info.binary?.by_stage || {});
   return (
     <>
-      <div className="phead"><div><h2>Performance de l'IA</h2><p className="muted">Peut-on se fier à l'IA ? Où se trompe-t-elle ?</p></div></div>
+      <div className="phead"><div><h2>Performance de l'IA</h2><p className="muted">Peut-on se fier à l'IA ? Où se trompe-t-elle ? Calculé sur vos patients seulement.</p></div></div>
       <div className="card">
         <h3>Comment utiliser sa réponse</h3>
         <dl className="howto">

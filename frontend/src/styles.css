@@ -480,3 +480,8 @@ details > summary { cursor: pointer; } .card details > summary { font-weight: 56
 .chips-r { display: flex; flex-wrap: wrap; gap: 8px; } .chips-r button { border: 1px solid var(--line); background: var(--wash); color: var(--ink); border-radius: 99px; padding: 6px 13px; font-size: .88rem; } .chips-r button:hover { border-color: var(--cobalt); }
 .etable small.unver { color: #a8660b; font-weight: 580; } [data-theme=dark] .etable small.unver { color: #f0b95c; }
 @media (max-width: 1000px) { .login.long, .dossier-grid { grid-template-columns: minmax(0, 1fr); } }
+/* accord du patient et page « Vos données » */
+.auth.consent { max-width: 620px; background: var(--card); border-radius: 22px; padding: 30px 32px; box-shadow: var(--lift); } .facts { list-style: none; margin: 0; padding: 4px 18px; border-radius: 14px; background: var(--wash); font-size: .95rem; } .facts li { padding: 11px 0; border-top: 1px solid var(--line); line-height: 1.5; } .facts li:first-child { border-top: 0; } .facts b { display: block; font-weight: 600; }
+.auth.consent .check { align-items: flex-start; line-height: 1.45; } .auth.consent .check input { margin-top: 4px; flex: none; } .account-body .facts { background: var(--card); box-shadow: var(--lift); } .account-body > .link { justify-self: start; }
+.pick-doc { width: auto; max-width: 190px; padding: 7px 10px; font-size: .92rem; } .pick-doc.none { border-color: #d9962b; }
+@media (max-width: 720px) { .auth.consent { margin: 20px 16px; padding: 22px 18px; } }

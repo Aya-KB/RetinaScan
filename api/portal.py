@@ -7,6 +7,7 @@ import json
 import secrets
 import sqlite3
 import time
+from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
@@ -14,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from api import insight
 from api.followup import patient_followup
-from api.clinic import FAILS, FILES, _hash, create_exam, current_doctor, db, log, now, schema, settings
+from api.clinic import FAILS, FILES, VIEWED, _hash, create_exam, current_doctor, db, log, now, schema, settings
 
 router = APIRouter(prefix="/api")
 COOKIE = "pfa_patient"
@@ -44,7 +45,7 @@ def current_patient(request: Request):
     row = None
     if token:
         with db() as c:
-            row = c.execute("SELECT a.* FROM patient_sessions s JOIN patient_accounts a ON a.patient_id = s.patient_id "
+            row = c.execute("SELECT a.*, p.consent_at, p.doctor_id FROM patient_sessions s JOIN patient_accounts a ON a.patient_id = s.patient_id "
                             "JOIN live_patients p ON p.id = a.patient_id WHERE s.token_hash = ? AND s.expires_at > ? AND a.active = 1", (_digest(token), time.time())).fetchone()
     if row is None:
         raise HTTPException(401, "Connexion requise.")
@@ -54,14 +55,16 @@ def current_patient(request: Request):
 def ready_patient(account=Depends(current_patient)):
     if account["must_change"]:
         raise HTTPException(403, "Changez d'abord votre mot de passe provisoire.")
+    if not account["consent_at"]:
+        raise HTTPException(403, "Donnez d'abord votre accord pour l'utilisation de vos données.")
     return account
 
 
 # ------------------------------------------------------------------ côté médecin : créer / réinitialiser / retirer l'accès
 @router.get("/patients/{pid}/access")
 def access_status(pid: int, doc=Depends(current_doctor)):
-    with db() as c:
-        row = c.execute("SELECT username FROM patient_accounts WHERE patient_id = ?", (pid,)).fetchone()
+    with db(doc) as c:
+        row = c.execute("SELECT username FROM patient_accounts WHERE patient_id = ? AND patient_id IN (SELECT id FROM live_patients)", (pid,)).fetchone()
     return dict(username=row["username"] if row else None)
 
 
@@ -69,7 +72,7 @@ def access_status(pid: int, doc=Depends(current_doctor)):
 def create_access(pid: int, doc=Depends(current_doctor)):
     """Crée ou réinitialise l'accès. Le mot de passe provisoire n'est renvoyé qu'une fois."""
     password, salt = secrets.token_urlsafe(8), secrets.token_bytes(16)
-    with db() as c:
+    with db(doc) as c:
         p = c.execute("SELECT code FROM live_patients WHERE id = ?", (pid,)).fetchone()
         if p is None:
             raise HTTPException(404, "Patient introuvable.")
@@ -84,8 +87,8 @@ def create_access(pid: int, doc=Depends(current_doctor)):
 
 @router.delete("/patients/{pid}/access")
 def remove_access(pid: int, doc=Depends(current_doctor)):
-    with db() as c:
-        a = c.execute("SELECT username FROM patient_accounts WHERE patient_id = ?", (pid,)).fetchone()
+    with db(doc) as c:
+        a = c.execute("SELECT username FROM patient_accounts WHERE patient_id = ? AND patient_id IN (SELECT id FROM live_patients)", (pid,)).fetchone()
         if a:
             c.execute("DELETE FROM patient_accounts WHERE patient_id = ?", (pid,))
             log(c, doc["name"], "Accès patient retiré", a["username"])
@@ -167,8 +170,76 @@ def status(request: Request):
     except HTTPException:
         return dict(user=None, register=settings()["allow_register"])
     with db() as c:
-        name = c.execute("SELECT name FROM live_patients WHERE id = ?", (a["patient_id"],)).fetchone()["name"]
-    return dict(user=dict(username=a["username"], name=name or a["username"], created_at=a["created_at"], must_change=bool(a["must_change"])))
+        name, mine = c.execute("SELECT name FROM live_patients WHERE id = ?", (a["patient_id"],)).fetchone()["name"], _my_doctor(c, a["doctor_id"])
+        choice = bool(c.execute(f"SELECT 1 FROM doctors WHERE {OPEN}").fetchone())
+    return dict(user=dict(consent_at=a["consent_at"], doctor=mine, choose=mine is None and choice, username=a["username"], name=name or a["username"], created_at=a["created_at"], must_change=bool(a["must_change"])))
+
+
+# ------------------------------------------------------------------ accord du patient, choix du médecin, consultations du dossier
+OPEN = "active = 1 AND pending = 0 AND is_admin = 0"      # médecins qui peuvent suivre un patient
+
+
+def _my_doctor(c, did):
+    """Médecin du patient ; None s'il n'en a pas, ou si le compte de ce médecin est fermé."""
+    r = c.execute(f"SELECT id, name, specialty, workplace, city FROM doctors WHERE id = ? AND {OPEN}", (did,)).fetchone()
+    return dict(r) if r else None
+
+
+def set_doctor(c, pid, did, actor):
+    """Le nouveau médecin voit le dossier, l'ancien ne le voit plus."""
+    new = _my_doctor(c, did)
+    if new is None:
+        raise HTTPException(400, "Choisissez un médecin de la liste.")
+    p = c.execute("SELECT code, doctor_id FROM live_patients WHERE id = ?", (pid,)).fetchone()
+    if p is None:
+        raise HTTPException(404, "Patient introuvable.")
+    if p["doctor_id"] != did:
+        c.execute("UPDATE patients SET doctor_id = ? WHERE id = ?", (did, pid))
+        log(c, actor, "Médecin du patient choisi", f"{p['code']} : {new['name']}")
+    return new
+
+
+@router.get("/portal/doctors")
+def doctors(a=Depends(current_patient)):
+    with db() as c:
+        return [dict(r) for r in c.execute(f"SELECT id, name, specialty, workplace, city FROM doctors WHERE {OPEN} ORDER BY name")]
+
+
+class Consent(BaseModel):
+    accept: bool
+    doctor_id: Optional[int] = None
+
+
+@router.post("/portal/consent")
+def consent(body: Consent, a=Depends(current_patient)):
+    """Accord du patient, demandé avant toute analyse. Il peut le retirer : plus rien n'est ajouté, le dossier médical reste conservé."""
+    with db() as c:
+        if body.accept:
+            if body.doctor_id is not None:
+                set_doctor(c, a["patient_id"], body.doctor_id, a["username"])
+            elif _my_doctor(c, a["doctor_id"]) is None and c.execute(f"SELECT 1 FROM doctors WHERE {OPEN}").fetchone():
+                raise HTTPException(400, "Choisissez votre médecin.")
+        if body.accept != bool(a["consent_at"]):
+            c.execute("UPDATE patients SET consent_at = ? WHERE id = ?", (now() if body.accept else None, a["patient_id"]))
+            log(c, a["username"], "Accord du patient donné" if body.accept else "Accord du patient retiré", a["username"])
+    return dict(ok=True)
+
+
+class DoctorChoice(BaseModel):
+    doctor_id: int
+
+
+@router.post("/portal/doctor")
+def choose_doctor(body: DoctorChoice, a=Depends(ready_patient)):
+    with db() as c:
+        return set_doctor(c, a["patient_id"], body.doctor_id, a["username"])
+
+
+@router.get("/portal/views")
+def views(a=Depends(ready_patient)):
+    """Qui a ouvert le dossier, et quand."""
+    with db() as c:
+        return [dict(r) for r in c.execute("SELECT actor AS doctor, at FROM journal WHERE action = ? AND patient_id = ? ORDER BY id DESC LIMIT 20", (VIEWED, a["patient_id"]))]
 
 
 @router.post("/portal/password")
@@ -267,6 +338,8 @@ class Ask(BaseModel):
 def ask_doctor(eid: int, body: Ask, a=Depends(ready_patient)):
     """Le patient demande la vérification du médecin, ou annule sa demande tant que le médecin n'a pas répondu."""
     with db() as c:
+        if body.on and _my_doctor(c, a["doctor_id"]) is None:
+            raise HTTPException(409, "Choisissez d'abord votre médecin.")
         done = c.execute("UPDATE exams SET ai_only = ?, asked_at = ? WHERE id = ? AND patient_id = ? AND created_by IS NULL AND status = 'pending' AND archived_at IS NULL AND ai_only != ?",
                          (int(not body.on), now() if body.on else None, eid, a["patient_id"], int(not body.on))).rowcount
         if not done:

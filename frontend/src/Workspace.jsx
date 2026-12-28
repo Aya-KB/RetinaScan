@@ -105,7 +105,7 @@ function Patients({ patients, onOpen, onCreated }) {
   const list = patients.filter((p) => matches(q, p.code, p.name));
   return (
     <>
-      <Head title="Gestion des patients" text="Ajouter, rechercher et consulter les patients."><button className="primary auto" onClick={() => setAdding(true)}>Ajouter un patient</button></Head>
+      <Head title="Gestion des patients" text="Vos patients : ceux que vous avez ajoutés et ceux qui vous ont choisi. Les autres médecins ne les voient pas."><button className="primary auto" onClick={() => setAdding(true)}>Ajouter un patient</button></Head>
       {adding && <NewPatientForm onCancel={() => setAdding(false)} onCreated={(p) => { setAdding(false); onCreated(p); }} />}
       <form className="ask" onSubmit={(e) => { e.preventDefault(); search(q); }}>
         <input placeholder="Un nom, ou une demande : patients avec aggravation et sans rendez-vous" aria-label="Rechercher un patient" value={q} onChange={(e) => { setQ(e.target.value); setFound(null); setErr(null); }} />
