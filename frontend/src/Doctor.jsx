@@ -368,7 +368,7 @@ export function ReviewForm({ exam, onDone }) {
         <button className="primary" disabled={busy || !same || incoherent} onClick={() => send("validate")}>Valider le résultat de l'IA</button>
         <button className="secondary" disabled={busy || same || incoherent || !comment.trim()} onClick={() => send("correct")}>Enregistrer la correction</button>
       </div>
-      <p className="muted small">Chaque validation ou correction est conservée dans l'historique de l'examen.</p>
+      <p className="muted small">Chaque validation ou correction est conservée dans l'historique de l'examen. Votre signature, si elle est enregistrée dans « Mon compte », est placée sur le compte rendu.</p>
     </div>
   );
 }

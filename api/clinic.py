@@ -60,6 +60,8 @@ CREATE TABLE IF NOT EXISTS measures(id INTEGER PRIMARY KEY, patient_id INTEGER N
   day TEXT NOT NULL, hba1c REAL, glycemia REAL, systolic INTEGER, diastolic INTEGER, by_patient INTEGER NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY, patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
   kind TEXT NOT NULL, detail TEXT, created_at TEXT NOT NULL, read_at TEXT);
+CREATE TABLE IF NOT EXISTS signatures(id INTEGER PRIMARY KEY, doctor_id INTEGER NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, png BLOB NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS alert_acks(key TEXT PRIMARY KEY, doctor TEXT NOT NULL, at TEXT NOT NULL);
 -- un dossier n'est jamais supprimé, il est archivé : toute l'application lit ces vues, sauf l'écran des archives
 CREATE VIEW IF NOT EXISTS live_patients AS SELECT * FROM patients WHERE archived_at IS NULL;
@@ -109,6 +111,7 @@ schema(SCHEMA, (("doctors", "active", "INTEGER NOT NULL DEFAULT 1"), ("doctors",
                 *[("doctors", k, "TEXT") for k in ("specialty", "order_number", "workplace", "city", "contact", "proof", "verified_at", "verified_by")],
                 ("account_requests", "reason", "TEXT"), ("journal", "alert", "INTEGER NOT NULL DEFAULT 0"), ("journal", "patient_id", "INTEGER"),
                 ("patients", "doctor_id", "INTEGER REFERENCES doctors(id)"),      # médecin qui suit le patient : le seul à voir son dossier
+                ("exams", "signature_id", "INTEGER"), ("exams", "stamp_id", "INTEGER"),      # images présentes au moment de la signature
                 ("patients", "consent_at", "TEXT")))
 # dossiers créés avant ce lien : au médecin qui les a créés, sinon au dernier qui a relu un examen ; les autres attendent le choix du patient
 schema("""UPDATE patients SET doctor_id = COALESCE((SELECT id FROM doctors WHERE id = patients.created_by AND is_admin = 0),
@@ -543,6 +546,30 @@ def exam_insight(c, e):
                 priority=insight.priority(e, ai, info, bool(prog and prog["change"] > 0), h and h["hba1c"]) if e["status"] == "pending" and not e["ai_only"] else None)
 
 
+# signature et cachet du médecin :did, tels qu'ils sont aujourd'hui (vides s'il n'en a pas)
+SIGN = ", ".join(f"{k}_id = (SELECT id FROM signatures WHERE doctor_id = :did AND kind = '{k}' AND active = 1)" for k in ("signature", "stamp"))
+
+
+def put_marks(c, eid, did):
+    """Place la signature et le cachet du jour sur l'examen, puis efface les anciennes images qui ne servent plus."""
+    c.execute(f"UPDATE exams SET {SIGN} WHERE id = :eid", dict(did=did, eid=eid))
+    drop_unused(c)
+
+
+def drop_unused(c):
+    c.execute("DELETE FROM signatures WHERE active = 0 AND id NOT IN (SELECT signature_id FROM exams WHERE signature_id IS NOT NULL "
+              "UNION SELECT stamp_id FROM exams WHERE stamp_id IS NOT NULL)")
+
+
+def signed(c, e):
+    """Images placées sur le compte rendu ; rien tant que l'examen n'est pas vérifié."""
+    out = {}
+    for k in ("signature", "stamp"):
+        r = c.execute("SELECT png FROM signatures WHERE id = ?", (e[k + "_id"],)).fetchone() if e["status"] != "pending" else None
+        out[k] = "data:image/png;base64," + base64.b64encode(r["png"]).decode() if r else None
+    return out
+
+
 def _exam_full(c, eid: int):
     e = c.execute("SELECT * FROM live_exams WHERE id = ?", (eid,)).fetchone()
     if e is None:
@@ -555,7 +582,7 @@ def _exam_full(c, eid: int):
     who = c.execute("SELECT name FROM doctors WHERE id = ?", (e["reviewed_by"],)).fetchone() if e["reviewed_by"] else None
     out = dict(_exam_brief(e), insight=dict(exam_insight(c, e), lesions=insight.lesion_stats(json.loads(e["lesions_json"] or "null"))))
     out.update(created_at=e["created_at"], ai=json.loads(e["ai_json"]), lesions=json.loads(e["lesions_json"] or "null"),
-               reviewed_at=e["reviewed_at"], reviewed_by=who["name"] if who else None, patient=dict(p), clinic=settings()["clinic_name"],
+               reviewed_at=e["reviewed_at"], reviewed_by=who["name"] if who else None, reviewed_by_id=e["reviewed_by"], **signed(c, e), patient=dict(p), clinic=settings()["clinic_name"],
                comments=[dict(x) for x in comments],
                reviews=[dict(x, final_detected=bool(x["final_detected"])) for x in reviews])
     return out
@@ -670,6 +697,7 @@ def review_exam(eid: int, body: ReviewIn, doc=Depends(current_doctor)):
         status = "validated" if body.action == "validate" else "corrected"
         c.execute("UPDATE exams SET status=?, final_detected=?, final_grade=?, reviewed_by=?, reviewed_at=? WHERE id=?",
                   (status, int(body.final_detected), body.final_grade, doc["id"], now(), eid))
+        put_marks(c, eid, doc["id"])
         c.execute("INSERT INTO reviews(exam_id, doctor_id, action, final_detected, final_grade, comment, created_at) VALUES (?,?,?,?,?,?,?)",
                   (eid, doc["id"], body.action, int(body.final_detected), body.final_grade, (body.comment or "").strip() or None, now()))
         log(c, doc["name"], "Examen validé" if status == "validated" else "Examen corrigé", f"Examen n° {eid}")
@@ -695,4 +723,5 @@ from api.portal import router as portal_router       # noqa: E402
 from api.admin import router as admin_router         # noqa: E402
 from api.smart import router as smart_router         # noqa: E402
 from api.chat import router as chat_router           # noqa: E402
-router.routes.extend(portal_router.routes + followup_router.routes + admin_router.routes + smart_router.routes + chat_router.routes)
+from api.signature import router as signature_router # noqa: E402
+router.routes.extend(portal_router.routes + followup_router.routes + admin_router.routes + smart_router.routes + chat_router.routes + signature_router.routes)

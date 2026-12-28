@@ -5,10 +5,11 @@ import { LANGS, dir, htmlLang, locale, tr } from "./lang.js";
 import { Icon } from "./ui.jsx";
 import { canSpeak } from "./voice.js";
 import { MyData } from "./Privacy.jsx";
+import Signature from "./Signature.jsx";
 
 const ROLE = { patient: "Patient", doctor: "Médecin", admin: "Administrateur" };
 const TABS = [["profile", "Profil", "user"], ["settings", "Paramètres", "settings"], ["security", "Sécurité", "key"]];
-const tabsOf = (space) => (space === "patient" ? [...TABS, ["data", "Vos données", "shield"]] : TABS);
+const tabsOf = (space) => (space === "patient" ? [...TABS, ["data", "Vos données", "shield"]] : space === "doctor" ? [TABS[0], ["signature", "Signature et cachet", "edit"], ...TABS.slice(1)] : TABS);
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "numeric" }) : "–");
 
 export function Avatar({ name }) {
@@ -124,6 +125,7 @@ export default function AccountDialog({ space, user, tab, onTab, onClose, onLogo
           <header><h2>{tabsOf(space).find(([k]) => k === tab)[1]}</h2><button className="ghost" onClick={() => box.current.close()} title="Fermer" aria-label="Fermer"><Icon name="close" /></button></header>
           <div className="account-body" key={tab}>
             {tab === "profile" && <Profile space={space} user={user} />}
+            {tab === "signature" && <Signature />}
             {tab === "settings" && <Preferences space={space} {...prefs} />}
             {tab === "security" && <Password space={space} />}
             {tab === "data" && <MyData onLogout={onLogout} />}

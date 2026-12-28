@@ -265,16 +265,16 @@ function Validation({ patients, exams, examId, setExamId, patientId, setPatientI
 }
 
 // 5. Comptes rendus
-function Reports({ exams, fail }) {
+function Reports({ exams, me, fail }) {
   const [q, setQ] = useState("");
   const [report, setReport] = useState(null);   // { id, html, name }
   const [busy, setBusy] = useState(false);
   const done = exams.filter((e) => e.status !== "pending" && matches(q, e.code, e.name));
-  const open = async (x) => {
-    setBusy(true); setReport(null);
+  const open = async (x, sign = false) => {      // sign : ajoute la signature du médecin à un compte rendu qu'il a déjà vérifié
+    setBusy(true); if (!sign) setReport(null);
     try {
-      const e = await api(`/exams/${x.id}`);
-      setReport({ id: e.id, html: await buildReport({ ...e, followup: (await api(`/patients/${e.patient.id}/followup`)).followup }), name: `compte-rendu_${e.patient.code.replace(/[^A-Za-z0-9_-]+/g, "-")}_${e.exam_date}.html` });
+      const e = await (sign ? api(`/exams/${x.id}/sign`, { method: "POST" }) : api(`/exams/${x.id}`));
+      setReport({ id: e.id, mine: e.reviewed_by_id === me, signed: !!e.signature, html: await buildReport({ ...e, followup: (await api(`/patients/${e.patient.id}/followup`)).followup }), name: `compte-rendu_${e.patient.code.replace(/[^A-Za-z0-9_-]+/g, "-")}_${e.exam_date}.html` });
     } catch (err) { fail(err); } finally { setBusy(false); }
   };
   const print = () => { const w = document.getElementById("report-frame").contentWindow; w.focus(); w.print(); };
@@ -282,13 +282,14 @@ function Reports({ exams, fail }) {
     <>
       <Head title="Comptes rendus" text="Consulter, télécharger et imprimer les rapports des examens validés ou corrigés." />
       <input className="search" placeholder="Rechercher par identifiant ou nom" aria-label="Rechercher un compte rendu" value={q} onChange={(e) => setQ(e.target.value)} />
-      <ExamList exams={done} selected={report?.id} onOpen={open} action="Consulter" empty="Aucun compte rendu. Validez d'abord un examen." />
+      <ExamList exams={done} selected={report?.id} onOpen={(x) => open(x)} action="Consulter" empty="Aucun compte rendu. Validez d'abord un examen." />
       {busy && <p className="muted">Préparation du compte rendu…</p>}
       {report && (
         <>
           <div className="actions">
             <button className="primary auto" onClick={print}>Imprimer ou enregistrer en PDF</button>
             <button className="secondary auto" onClick={() => downloadReport(report.html, report.name)}>Télécharger (HTML)</button>
+            {report.mine && <button className="secondary auto" disabled={busy} onClick={() => open(report, true)}>{report.signed ? "Mettre à jour ma signature" : "Ajouter ma signature"}</button>}
             <button className="link" onClick={() => setReport(null)}>Fermer</button>
           </div>
           <iframe id="report-frame" className="report-frame" title="Aperçu du compte rendu" srcDoc={report.html} />
@@ -365,7 +366,7 @@ export default function Workspace({ user, target, onLogout }) {
         {section === "library" && <Library fail={fail} />}
         {section === "followups" && <Followups onOpen={openRecord} fail={fail} />}
         {section === "monitoring" && <Monitoring fail={fail} onExam={(id) => { const e = exams.find((x) => x.id === id); if (e) openExam(e); }} />}
-        {section === "reports" && <Reports exams={exams} fail={fail} />}
+        {section === "reports" && <Reports exams={exams} me={user.id} fail={fail} />}
       </section>
     </div>
   );

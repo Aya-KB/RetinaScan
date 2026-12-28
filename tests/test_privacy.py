@@ -1,6 +1,9 @@
 """Protection du dossier : un médecin ne voit que ses patients, le patient donne son accord, chaque consultation est notée."""
+import base64
 import re
 
+import cv2
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -129,3 +132,72 @@ def test_views_and_change_of_doctor(client, second, case):
     user = p.get("/api/portal/status").json()["user"]
     assert user["doctor"] is None and user["choose"]
     client.patch(f"/api/admin/doctors/{did}", json=dict(active=True))
+
+
+# ------------------------------------------------------------------ signature et cachet du médecin
+def paper(shift=0, shade=True):
+    """Signature tracée sur une feuille photographiée avec une ombre."""
+    img = np.full((600, 900, 3), 235, np.uint8)
+    if shade:
+        img = (img * np.linspace(0.55, 1, 900)[None, :, None]).astype(np.uint8)
+    pts = np.array([[200 + 5 * i, 300 + shift + int(80 * np.sin(i / 7))] for i in range(100)])
+    cv2.polylines(img, [pts], False, (20, 30, 110), 6)
+    return img
+
+
+def send(c, kind, img):
+    return c.put(f"/api/signature/{kind}", files=dict(file=("s.png", img if isinstance(img, bytes) else png(img), "image/png")))
+
+
+def decode(url):
+    return cv2.imdecode(np.frombuffer(base64.b64decode(url.split(",")[1]), np.uint8), cv2.IMREAD_COLOR)
+
+
+def test_photo_is_cleaned(client):
+    out = decode(send(client, "signature", paper()).json()["signature"])
+    assert out.shape[1] < 560 and out.shape[0] < 260                            # marges coupées
+    assert (out.min(axis=2) > 250).mean() > 0.7 and out.min() < 120             # papier blanc malgré l'ombre, encre conservée
+    clear = np.zeros((300, 600, 4), np.uint8)                                   # PNG à fond transparent
+    cv2.line(clear, (80, 80), (500, 200), (0, 0, 0, 255), 8)
+    r = send(client, "stamp", cv2.imencode(".png", clear)[1].tobytes())
+    assert r.status_code == 200 and decode(r.json()["stamp"])[2, -3].min() > 250
+    for bad in (np.full((300, 300, 3), 240, np.uint8), np.zeros((300, 300, 3), np.uint8), b"pas une image"):
+        assert send(client, "signature", bad).status_code == 400
+    assert client.get("/api/signature").json()["signature"]                     # un envoi refusé ne remplace rien
+    assert client.put("/api/signature/autre", files=dict(file=("s.png", png(paper()), "image/png"))).status_code == 422
+
+
+def test_signature_follows_the_review(client, second, case):
+    client.delete("/api/signature/signature"), client.delete("/api/signature/stamp")
+    eid, p = case["eid"], case["p"]
+    agree(p)
+    assert client.post(f"/api/exams/{eid}/sign").status_code == 409              # pas encore vérifié
+    e = client.get(f"/api/exams/{eid}").json()
+    assert e["signature"] is None and e["stamp"] is None
+    same = dict(action="validate", final_detected=e["ai_detected"], final_grade=e["ai_grade"])
+    if e["ai_grade"] is None or e["ai_detected"] != (e["ai_grade"] > 0):
+        same = dict(action="correct", final_detected=True, final_grade=2, comment="avis")
+    assert client.post(f"/api/exams/{eid}/review", json=same).json()["signature"] is None
+    assert client.post(f"/api/exams/{eid}/sign").status_code == 409              # aucune signature enregistrée
+    first = send(client, "signature", paper()).json()["signature"]
+    assert client.get(f"/api/exams/{eid}").json()["signature"] is None           # jamais ajoutée sans action du médecin
+    assert client.post(f"/api/exams/{eid}/sign").json()["signature"] == first
+    assert p.get(f"/api/portal/exams/{eid}/report").json()["signature"] == first
+    new = send(client, "signature", paper(60, shade=False)).json()["signature"]
+    assert new != first and client.get(f"/api/exams/{eid}").json()["signature"] == first      # figée
+    assert client.delete("/api/signature/signature").json()["signature"] is None
+    assert client.get(f"/api/exams/{eid}").json()["signature"] == first
+    second_sig = send(client, "signature", paper(60, shade=False)).json()["signature"]
+    r = client.post(f"/api/exams/{eid}/review", json=dict(action="correct", final_detected=True, final_grade=4 if e["ai_grade"] == 3 else 3, comment="revu")).json()
+    assert r["signature"] == second_sig                                           # nouvelle décision, signature du jour
+
+
+def test_signature_is_private(client, second, case):
+    second.post("/api/auth/login", json=dict(name="Dr Second", password="motdepasse2"))      # sa session a été fermée plus haut
+    assert second.get("/api/signature").json() == dict(signature=None, stamp=None)
+    assert case["p"].get("/api/signature").status_code == 401 and second.post(f"/api/exams/{case['eid']}/sign").status_code == 404
+    from api.clinic import db
+    with db() as c:      # les images inutilisées sont effacées
+        unused = c.execute("SELECT COUNT(*) FROM signatures WHERE active = 0 AND id NOT IN (SELECT signature_id FROM exams WHERE signature_id IS NOT NULL)").fetchone()[0]
+    assert unused == 0
+    assert '"png"' not in client.get("/api/admin/doctors").text and "data:image" not in client.get("/api/admin/doctors").text

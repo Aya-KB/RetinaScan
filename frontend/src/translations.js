@@ -285,7 +285,7 @@ export const WORDS = {
   "Méthode et limites": ["Method and limits", "الطريقة والحدود"],
   "L'image est analysée par un programme entraîné sur des photographies de fond d'œil (base APTOS 2019).": ["The image is analysed by a program trained on fundus photographs (APTOS 2019 dataset).", "يحلل الصورة برنامج مدرب على صور لقاع العين (قاعدة APTOS 2019)."],
   "L'œdème de la macula et les autres maladies de l'œil ne sont pas recherchés.": ["Macular oedema and other eye diseases are not looked for.", "لا يبحث التحليل عن وذمة البقعة ولا عن أمراض العين الأخرى."],
-  "Signature et cachet": ["Signature and stamp", "التوقيع والختم"],
+  "Signature et cachet": ["Signature and stamp", "التوقيع والختم"], "Signature": ["Signature", "التوقيع"], "Cachet": ["Stamp", "الختم"],
   "Le médecin a corrigé l'analyse automatique : c'est sa conclusion qui compte.": ["The doctor corrected the automatic analysis: the doctor's conclusion prevails.", "صحح الطبيب التحليل الآلي: خلاصته هي المعتمدة."],
   // accord du patient et page « Vos données »
   "Ce qui est enregistré": ["What is stored", "ما يتم حفظه"], "Vos images, les résultats, vos mesures et vos messages, sur l'ordinateur du centre.": ["Your images, results, measurements and messages, on the centre's computer.", "صورك ونتائجك وقياساتك ورسائلك، على حاسوب المركز."],

@@ -29,6 +29,7 @@ h1{font-size:21px;line-height:1.25;margin:20px 0 2px}h2{font-size:15px;margin:19
 ul{margin:4px 0;padding-inline-start:20px}.note{padding:11px 15px;border-radius:10px;background:#f1f2fb;margin-bottom:8px;white-space:pre-line;break-inside:avoid}.urgent{padding:11px 15px;border-radius:10px;background:#fdeeea;color:#6d2013;break-inside:avoid}
 .guide th{width:150px;color:#12143a;font-weight:600}.guide td{font-weight:400}.guide .on{background:#f1f2fb}tr,.keep{break-inside:avoid}h2{break-after:avoid}
 .sign{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:26px;break-inside:avoid}.sign div{min-height:92px;padding:11px 15px;border:1px solid #c9cbdf;border-radius:10px}
+.sign .ink{display:flex;align-items:center;gap:14px;margin:6px 0 0}.sign .ink img{min-width:0;max-width:62%;max-height:96px;object-fit:contain}
 .page>*>tr>td{padding:0;border:0;font-weight:400}.page>tbody>tr{break-inside:auto}
 /* marge de page nulle : le navigateur n'imprime ni adresse ni date ; l'en-tête et le pied vides du tableau refont la marge sur chaque page */
 @page{size:A4;margin:0}@media print{body{padding:0 13mm;max-width:none}.page>thead td,.page>tfoot td{height:13mm}}@media screen and (max-width:640px){body{padding:14px}.two,.imgs,.sign{grid-template-columns:1fr}.head{flex-wrap:wrap}.head .ref{margin:0;text-align:start}.bars div{grid-template-columns:104px 1fr 48px}}`;
@@ -38,7 +39,7 @@ ul{margin:4px 0;padding-inline-start:20px}.note{padding:11px 15px;border-radius:
 export async function buildReport(e, forPatient = false) {
   const base = forPatient ? `/api/portal/exams/${e.id}` : `/api/exams/${e.id}/image`;
   const [orig, cam, detail] = await Promise.all([dataUrl(forPatient ? `/api/portal/timeline/${e.id}/image` : `${base}/original`), dataUrl(`${base}/gradcam`),
-    forPatient ? api(`/portal/exams/${e.id}/report`) : { ai: e.ai, uncertainty: e.insight.uncertainty }]);
+    forPatient ? api(`/portal/exams/${e.id}/report`) : { ai: e.ai, uncertainty: e.insight.uncertainty, signature: e.signature, stamp: e.stamp }]);
   const { ai, uncertainty: u } = detail, p = e.patient, x = e.insight, f = finalOf(e), g = f.grade, vague = !f.reviewed && e.ai_discordant;
   const num = (v) => (getLang() === "fr" ? String(v).replace(".", ",") : String(v));
   const name = (i) => tr(i ? GRADES[i].name : "Aucune"), degree = (i) => (i == null ? tr("non précisé") : `${i} / 4 · ${tr(GRADES[i].name)}`);
@@ -84,7 +85,7 @@ ${h2("Conduite à tenir")}<div class="keep"><p><b>${tr(advice)}</b></p>${forPati
 ${f.reviewed || notes.length ? h2("Observations du médecin") + (notes.length ? notes.map((n) => `<div class="note"><b>${esc(n.d)}</b> <small>${esc(dtFr(n.t))}</small><div dir="auto">${esc(n.x)}</div></div>`).join("") : `<p>${tr("Aucune observation.")}</p>`) : ""}
 <div class="keep">${h2("Comprendre les degrés")}<table class="guide">${GRADES.map((c, i) => `<tr class="${i === g ? "on" : ""}"><th>${i} · ${name(i)}</th><td>${tr(i ? MEANING[i] : "Aucun signe visible de la maladie.")}</td></tr>`).join("")}</table></div>
 <div class="keep">${h2("Méthode et limites")}<ul><li>${tr("L'image est analysée par un programme entraîné sur des photographies de fond d'œil (base APTOS 2019).")}</li><li>${tr("L'analyse peut se tromper et manquer une maladie. Ce résultat n'est pas un diagnostic.")}</li><li>${tr("L'œdème de la macula et les autres maladies de l'œil ne sont pas recherchés.")}</li></ul></div>
-${f.reviewed ? `<div class="sign"><div><small>${tr("Médecin")}</small><br><b>${esc(e.reviewed_by)}</b><br>${esc(dtFr(e.reviewed_at))}</div><div><small>${tr("Signature et cachet")}</small></div></div>` : ""}
+${f.reviewed ? `<div class="sign"><div><small>${tr("Médecin")}</small><br><b>${esc(e.reviewed_by)}</b><br>${esc(dtFr(e.reviewed_at))}</div><div><small>${tr("Signature et cachet")}</small>${detail.signature || detail.stamp ? `<p class="ink">${[["signature", "Signature"], ["stamp", "Cachet"]].map(([k, t]) => (detail[k] ? `<img src="${detail[k]}" alt="${tr(t)}">` : "")).join("")}</p>` : ""}</div></div>` : ""}
 </td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table>
 </body></html>`;
 }

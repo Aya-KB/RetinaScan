@@ -483,3 +483,6 @@ details > summary { cursor: pointer; } .card details > summary { font-weight: 56
 .auth.consent .check { align-items: flex-start; line-height: 1.45; } .auth.consent .check input { margin-top: 4px; flex: none; } .account-body .facts { background: var(--card); box-shadow: var(--lift); } .account-body > .link { justify-self: start; }
 .pick-doc { width: auto; max-width: 190px; padding: 7px 10px; font-size: .92rem; } .pick-doc.none { border-color: #d9962b; }
 @media (max-width: 720px) { .auth.consent { margin: 20px 16px; padding: 22px 18px; } }
+/* signature et cachet : fond blanc dans les deux thèmes, comme le papier */
+.sign-pad, .sign-view { width: 100%; border-radius: 14px; background: #fff; box-shadow: var(--lift), 0 0 0 1px var(--line); } .sign-pad { display: block; height: auto; touch-action: none; cursor: crosshair; } .sign-view { display: flex; justify-content: center; align-items: center; height: 156px; padding: 16px; } .sign-view img { max-width: 100%; max-height: 124px; object-fit: contain; }
+.import-btn { position: relative; justify-self: start; display: inline-flex; align-items: center; cursor: pointer; } .import-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } .import-btn:focus-within { outline: 3px solid var(--cobalt); outline-offset: 2px; }

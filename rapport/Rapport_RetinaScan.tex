@@ -243,7 +243,7 @@ FastAPI expose les modèles et les données sous forme d'une API REST en Python.
 \subsection{React et Vite}
 React, associé à l'outil Vite, permet de construire les trois espaces de l'application avec des composants réutilisables.
 \subsection{Kaggle, Git et tests automatisés}
-Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 62 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
+Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 65 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
 
 \section*{Conclusion}
 Ce chapitre a présenté les notions et les outils à la base de RetinaScan. Le chapitre suivant précise les besoins auxquels la solution doit répondre.
@@ -279,7 +279,7 @@ L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur com
 \item Proposer une date de prochain contrôle selon le degré validé et repérer les retards.
 \item Suivre dans le temps le degré, l'HbA1c, la glycémie et la tension.
 \item Réunir les facteurs cliniques associés à la rétinopathie et montrer ceux qui sont présents chez le patient.
-\item Produire un compte rendu détaillé, imprimable, et rechercher des dossiers en langage naturel.
+\item Produire un compte rendu détaillé, imprimable et signé par le médecin, et rechercher des dossiers en langage naturel.
 \item Présenter la performance de l'IA au médecin en phrases simples.
 \item Donner au patient un accès personnel à ses résultats et à ses rappels.
 \item Proposer au patient et au médecin un assistant qui conserve leurs conversations.
@@ -405,9 +405,11 @@ Dans une première version, le patient attendait la validation du médecin avant
 Ce choix rend l'outil plus utile, mais il crée un risque : un malade non détecté pourrait être rassuré à tort. L'interface le limite sans le supprimer. Elle rappelle que l'analyse peut manquer une maladie, affiche \og Résultat incertain \fg{} lorsque les deux modèles se contredisent et conseille de consulter sans attendre en cas de symptôme. Un examen ajouté par le médecin reste, lui, masqué jusqu'à sa validation. Les corrections peuvent ensuite servir à réentraîner le modèle.
 
 \subsection{Compte rendu d'examen}
-Chaque résultat donne lieu à un compte rendu imprimable ou enregistrable en PDF. Il réunit la conclusion, l'image et sa carte Grad-CAM, l'évolution depuis l'examen précédent du même œil, la conduite à tenir, les observations du médecin et un emplacement pour sa signature. Tant que l'examen n'est pas vérifié, le document l'indique clairement.
+Chaque résultat donne lieu à un compte rendu imprimable ou enregistrable en PDF. Il réunit la conclusion, l'image et sa carte Grad-CAM, l'évolution depuis l'examen précédent du même œil, la conduite à tenir, les observations du médecin, sa signature et son cachet. Tant que l'examen n'est pas vérifié, le document l'indique clairement.
 
 Le document existe en deux versions. Celle du médecin contient une analyse détaillée : score, fiabilité, stabilité et répartition entre les degrés. Le patient n'a pas besoin de ces mesures techniques : sa version les remplace par une phrase simple lorsque le résultat est peu fiable.
+
+Le médecin enregistre sa signature et son cachet une seule fois, par un dessin ou une photo. L'application blanchit le papier et coupe les marges, puis place ces images sur les comptes rendus qu'il valide ou corrige. Un examen non vérifié n'est jamais signé, et seul le médecin qui a vérifié un examen peut le signer. Si la signature change plus tard, les comptes rendus déjà signés gardent l'ancienne, sauf si le médecin demande lui-même la mise à jour. Il s'agit d'une image et non d'une signature électronique certifiée.
 
 \subsection{Facteurs de progression}
 Le dossier réunit le degré lu sur l'image et les données cliniques : durée du diabète, HbA1c, tension et aggravation récente. L'application indique les facteurs présents, absents ou non renseignés, puis propose un niveau de surveillance. Elle suit des règles simples et non un modèle entraîné sur l'image et les données cliniques. Le projet ne possède pas de données de suivi : il n'annonce donc aucune probabilité personnelle d'aggravation.
@@ -478,7 +480,9 @@ L'écran de relecture réunit l'image, les zones suspectes, la proposition de l'
 Le dossier rassemble les examens et leur évolution dans le temps. Deux dates peuvent être comparées.
 \renewcommand{\hautcap}{0.33}\capture{ui_facteurs.png}{Facteurs de progression}
 Chaque facteur est affiché avec sa valeur, son état et la raison de sa présence dans la liste.
-\begin{figure}[H]\centering\fbox{\includegraphics[page=1,width=0.46\textwidth]{compte_rendu.pdf}}\hfill\fbox{\includegraphics[page=2,width=0.46\textwidth]{compte_rendu.pdf}}\caption{Compte rendu d'examen, version du médecin (deux premières pages)}\end{figure}
+\renewcommand{\hautcap}{0.4}\capture[0.8]{ui_signature.png}{Enregistrement de la signature et du cachet}
+Le médecin peut remplacer ou supprimer ces images à tout moment. L'administrateur ne les voit pas.
+\begin{figure}[H]\centering\fbox{\includegraphics[page=1,width=0.31\textwidth]{compte_rendu.pdf}}\hfill\fbox{\includegraphics[page=2,width=0.31\textwidth]{compte_rendu.pdf}}\hfill\fbox{\includegraphics[page=3,width=0.31\textwidth]{compte_rendu.pdf}}\caption{Compte rendu d'examen signé, version du médecin (signature et cachet fictifs)}\end{figure}
 Dans cet exemple, l'IA proposait le degré 4 et le médecin a retenu le degré 3. Le compte rendu garde les deux informations et précise que la conclusion du médecin est celle qui compte.
 \renewcommand{\hautcap}{0.3}\capture{ui_performance.png}{Performance de l'IA expliquée au médecin (extrait)}
 Cette page remplace les termes techniques par des phrases simples. Elle présente le test sur 569 images, puis compare les réponses de l'IA aux décisions du médecin sur ses propres patients. Les mesures techniques restent accessibles dans un volet séparé.
@@ -627,6 +631,7 @@ Un classifieur qui ne connaît que la largeur et la hauteur, sans voir l'image, 
 \item \textbf{Périmètre :} l'œdème maculaire et les autres maladies de l'œil ne sont pas diagnostiqués.
 \item \textbf{Aides de l'application :} les règles de priorité et la mesure des taches n'ont pas été validées par un expert.
 \item \textbf{Résultat non vérifié :} le patient lit le résultat automatique avant le médecin. Un malade non détecté peut être rassuré à tort, malgré les avertissements affichés.
+\item \textbf{Signature :} l'image de la signature n'a pas la valeur d'une signature électronique certifiée.
 \item \textbf{Identité des médecins :} le justificatif est contrôlé par l'administrateur, sans vérification automatique auprès de l'Ordre.
 \item \textbf{Traductions :} les versions anglaise, arabe et darija n'ont pas été relues par un traducteur.
 \item \textbf{Déploiement :} un usage réel exigerait le protocole HTTPS, un chiffrement de la base active et le respect de la loi marocaine 09-08.
@@ -698,6 +703,7 @@ pfa-retinopathie/
 \item \textbf{portal.py :} espace patient, accord, choix du médecin et demande de vérification.
 \item \textbf{chat.py :} conversations avec l'assistant.
 \item \textbf{proof.py :} contrôle des informations et du justificatif d'un médecin.
+\item \textbf{signature.py :} signature et cachet du médecin.
 \item \textbf{admin.py :} espace administrateur, sauvegarde et restauration.
 \item \textbf{vault.py :} chiffrement des sauvegardes.
 \item \textbf{insight.py et lesions.py :} incertitude, priorité, facteurs cliniques, taches et macula.

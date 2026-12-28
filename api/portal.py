@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from api import insight
 from api.followup import patient_followup
-from api.clinic import FAILS, FILES, VIEWED, _hash, create_exam, current_doctor, db, log, now, schema, settings
+from api.clinic import FAILS, FILES, VIEWED, _hash, create_exam, current_doctor, db, log, now, schema, settings, signed
 
 router = APIRouter(prefix="/api")
 COOKIE = "pfa_patient"
@@ -323,11 +323,12 @@ def timeline_image(eid: int, a=Depends(ready_patient)):
 def report_data(eid: int, a=Depends(ready_patient)):
     """Fiabilité de l'analyse pour le compte rendu, si le patient connaît le résultat. Les scores restent côté médecin."""
     with db() as c:
-        r = c.execute(f"SELECT ai_json FROM live_exams WHERE id = ? AND patient_id = ? AND {VISIBLE}", (eid, a["patient_id"])).fetchone()
-    if r is None:
-        raise HTTPException(404, "Examen introuvable.")
+        r = c.execute(f"SELECT ai_json, status, signature_id, stamp_id FROM live_exams WHERE id = ? AND patient_id = ? AND {VISIBLE}", (eid, a["patient_id"])).fetchone()
+        if r is None:
+            raise HTTPException(404, "Examen introuvable.")
+        marks = signed(c, r)
     ai = json.loads(r["ai_json"])
-    return dict(ai=dict(quality=ai.get("quality")), uncertainty=dict(level=insight.uncertainty(ai)["level"]))
+    return dict(ai=dict(quality=ai.get("quality")), uncertainty=dict(level=insight.uncertainty(ai)["level"]), **marks)
 
 
 class Ask(BaseModel):
