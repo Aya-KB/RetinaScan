@@ -8,7 +8,7 @@ import re
 import secrets
 import sqlite3
 import time
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
@@ -110,7 +110,21 @@ class Change(BaseModel):
     new: str = Field(min_length=8, max_length=128)
 
 
-class Register(BaseModel):
+class Health(BaseModel):
+    """Déclaré par le patient, à l'inscription ou dans son profil."""
+    birth_year: Optional[int] = Field(default=None, ge=1900, le=2100)
+    diabetes: Optional[Literal["Type 1", "Type 2", "Gestationnel", "Autre"]] = None
+    diabetes_since: Optional[int] = Field(default=None, ge=1920, le=2100)
+
+
+def check_health(birth, since):
+    if max(birth or 0, since or 0) > int(now()[:4]):
+        raise HTTPException(400, "L'année ne peut pas être dans le futur.")
+    if birth and since and since < birth:
+        raise HTTPException(400, "L'année du diabète ne peut pas être avant l'année de naissance.")
+
+
+class Register(Health):
     name: str = Field(min_length=2, max_length=80)
     username: str = Field(max_length=80)
     password: str = Field(min_length=8, max_length=128)
@@ -124,12 +138,14 @@ def register(body: Register, response: Response):
     salt, email = secrets.token_bytes(16), body.username.strip().lower()
     if not GMAIL.fullmatch(email):
         raise HTTPException(400, "L'identifiant doit être une adresse Gmail, par exemple nom@gmail.com.")
+    check_health(body.birth_year, body.diabetes_since)
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         if c.execute("SELECT 1 FROM patient_accounts WHERE username = ?", (email,)).fetchone():
             raise HTTPException(409, "Cet identifiant est déjà utilisé.")
         code = next_code(c)      # numéro de dossier : l'adresse e-mail n'apparaît pas sur les comptes rendus
-        pid = c.execute("INSERT INTO patients(code, name, created_at) VALUES (?,?,?)", (code, body.name.strip(), now())).lastrowid
+        pid = c.execute("INSERT INTO patients(code, name, birth_year, diabetes, diabetes_since, created_at) VALUES (?,?,?,?,?,?)",
+                        (code, body.name.strip(), body.birth_year, body.diabetes, body.diabetes_since, now())).lastrowid
         c.execute("INSERT INTO patient_accounts(patient_id, username, salt, pw_hash, must_change, created_at) VALUES (?,?,?,?,0,?)", (pid, email, salt, _hash(body.password, salt), now()))
         _open(response, c, pid)
     return dict(ok=True)

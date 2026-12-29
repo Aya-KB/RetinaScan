@@ -10,6 +10,7 @@ import Assistant from "./Assistant.jsx";
 import PatientEvolution, { AddImage } from "./PatientEvolution.jsx";
 import { Loading, useProfile } from "./ui.jsx";
 import { ConsentGate } from "./Privacy.jsx";
+import { HealthFields, NO_HEALTH, healthError, healthOf } from "./PatientFields.jsx";
 import Dossier from "./Dossier.jsx";
 import { PatientVisits, whenFr } from "./Visits.jsx";
 import Retina, { RetinaStages } from "./Retina.jsx";
@@ -22,7 +23,7 @@ function Field({ label, ...props }) {
 
 function Login({ onDone, register }) {
   const [signup, setSignup] = useState(false);
-  const [f, setF] = useState({ name: "", username: "", password: "", confirm: "" });
+  const [f, setF] = useState({ name: "", username: "", password: "", confirm: "", ...NO_HEALTH });
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -33,24 +34,30 @@ function Login({ onDone, register }) {
       if (f.name.trim().length < 2) return setErr("Indiquez votre nom.");
       if (f.password.length < 8) return setErr("Mot de passe : 8 caractères minimum.");
       if (f.password !== f.confirm) return setErr("Les deux mots de passe ne correspondent pas.");
+      if (healthError(f)) return setErr(healthError(f));
     }
     setBusy(true);
     try {
-      await post(signup ? "/portal/register" : "/portal/login", { name: f.name.trim(), username: f.username.trim(), password: f.password });
+      await post(signup ? "/portal/register" : "/portal/login", { name: f.name.trim(), username: f.username.trim(), password: f.password, ...(signup ? healthOf(f) : {}) });
       onDone();
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
-  const switchMode = () => { setSignup(!signup); setErr(null); setF({ name: "", username: "", password: "", confirm: "" }); };
+  const switchMode = () => { setSignup(!signup); setErr(null); setF({ name: "", username: "", password: "", confirm: "", ...NO_HEALTH }); };
   return (
-    <div className="login">
+    <div className={signup ? "login long" : "login"}>
       <RetinaStages title="Dépister avant les premiers symptômes." text="Le diabète peut abîmer la rétine sans que la vue baisse. Envoyez une image de fond d'œil : elle est analysée tout de suite, et votre médecin peut vérifier le résultat." />
       <form onSubmit={submit}>
         <h2>{signup ? "Créer un compte" : "Connexion"}</h2>
         <p className="muted">{signup ? "Un dossier personnel sera créé à votre nom." : "Retrouvez vos images, vos résultats et les avis de votre médecin."}</p>
-        {signup && <Field label="Nom complet" value={f.name} onChange={set("name")} />}
+        {signup && <Field label="Nom complet" value={f.name} onChange={set("name")} minLength="2" maxLength="80" autoComplete="name" />}
+        {signup && <><HealthFields f={f} set={set} /><p className="muted small">Votre médecin voit ces informations et peut les corriger.</p></>}
         <Field label={signup ? "Identifiant (adresse Gmail)" : "Identifiant"} value={f.username} onChange={set("username")} autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck="false" maxLength="80" placeholder="nom@gmail.com" />
-        <Field label="Mot de passe" type="password" value={f.password} onChange={set("password")} autoComplete={signup ? "new-password" : "current-password"} />
-        {signup && <Field label="Confirmer le mot de passe" type="password" value={f.confirm} onChange={set("confirm")} autoComplete="new-password" />}
+        {signup ? (
+          <div className="row2">
+            <Field label="Mot de passe" type="password" value={f.password} onChange={set("password")} autoComplete="new-password" />
+            <Field label="Confirmer le mot de passe" type="password" value={f.confirm} onChange={set("confirm")} autoComplete="new-password" />
+          </div>
+        ) : <Field label="Mot de passe" type="password" value={f.password} onChange={set("password")} autoComplete="current-password" />}
         {err && <p className="error" role="alert">{err}</p>}
         <button className="primary" disabled={busy}>{signup ? "Créer mon compte" : "Se connecter"}</button>
         {(register || signup) && <button type="button" className="link" onClick={switchMode}>{signup ? "J'ai déjà un compte" : "Nouvel utilisateur ? Créer un compte"}</button>}

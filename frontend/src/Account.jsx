@@ -6,6 +6,7 @@ import { Icon, profileChanged } from "./ui.jsx";
 import { NO_PRO, ProFields, proError, proOf } from "./Credentials.jsx";
 import { canSpeak } from "./voice.js";
 import { MyData } from "./Privacy.jsx";
+import { HealthFields, healthError, healthOf } from "./PatientFields.jsx";
 import Signature from "./Signature.jsx";
 
 const ROLE = { patient: "Patient", doctor: "Médecin", admin: "Administrateur" };
@@ -46,18 +47,18 @@ const send = (url, method, body) => api(url, { method, headers: { "Content-Type"
 
 function EditProfile({ space, user, record, onEnd }) {
   const patient = space === "patient", doctor = space === "doctor";
-  const [f, setF] = useState({ name: (patient ? record.name : user.name) || "", username: user.username || "", birth_year: record?.birth_year || "", ...NO_PRO, ...(doctor ? proOf(user) : {}) });
+  const [f, setF] = useState({ name: (patient ? record.name : user.name) || "", username: user.username || "", birth_year: record?.birth_year || "", diabetes: record?.diabetes || "", diabetes_since: record?.diabetes_since || "", ...NO_PRO, ...(doctor ? proOf(user) : {}) });
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const blank = doctor && !user.order_number && Object.values(proOf(f)).every((v) => !v);      // ancien compte sans informations professionnelles
   const submit = async (e) => {
     e.preventDefault(); setErr(null);
-    const bad = doctor && !blank && proError(f);
+    const bad = patient ? healthError(f) : doctor && !blank && proError(f);
     if (bad) return setErr(bad);
     setBusy(true);
     try {
-      const r = await (patient ? send("/portal/profile", "PUT", { name: f.name, username: f.username, birth_year: f.birth_year ? Number(f.birth_year) : null })
+      const r = await (patient ? send("/portal/profile", "PUT", { name: f.name, username: f.username, ...healthOf(f) })
         : send(`/auth/profile?space=${space}`, "PUT", { name: f.name, ...(doctor ? proOf(f) : {}) }));
       profileChanged();
       onEnd(r.again ? "Vos informations sont enregistrées. Un administrateur va les vérifier de nouveau." : "Vos informations sont enregistrées.");
@@ -70,8 +71,8 @@ function EditProfile({ space, user, record, onEnd }) {
       {patient ? (
         <>
           <label>Identifiant<input required maxLength="80" value={f.username} onChange={set("username")} autoComplete="username" dir="ltr" /></label>
-          <label>Année de naissance<input type="number" min="1900" max={new Date().getFullYear()} value={f.birth_year} onChange={set("birth_year")} /></label>
-          <p className="muted small">Votre identifiant sert à vous connecter. Pour le diabète, demandez la correction à votre médecin.</p>
+          <HealthFields f={f} set={set} record={record} />
+          <p className="muted small">{record.diabetes ? "Votre identifiant sert à vous connecter. Pour le diabète, demandez la correction à votre médecin." : "Complétez votre diabète si vous le connaissez. Ensuite, seul votre médecin pourra le corriger."}</p>
         </>
       ) : <p className="muted small">Votre nom sert aussi à vous connecter.</p>}
       {doctor && <><ProFields f={f} set={set} /><p className="muted small">Si vous changez votre nom, votre spécialité ou votre numéro d'Ordre, un administrateur les vérifiera de nouveau.</p></>}
@@ -124,7 +125,7 @@ function Profile({ space, user, onGone }) {
       <div className="account-card"><Avatar name={user.name} /><p><b translate="no">{user.name}</b><span>{ROLE[space]}</span></p></div>
       <div className="actions"><button className="primary auto" disabled={space === "patient" && !p} onClick={() => { setDone(null); setMode("edit"); }}><Icon name="edit" />Modifier mes informations</button>
         <button className="act danger" onClick={() => { setDone(null); setMode("delete"); }}><Icon name="trash" />Supprimer mon compte</button></div>
-      <dl className="account-info">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd translate="no">{v ?? "–"}</dd></div>)}</dl>
+      <dl className="account-info">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd translate="no">{v || v === 0 ? v : tr("Non précisé")}</dd></div>)}</dl>
       {err && <p className="error" role="alert">{err}</p>}
     </>
   );

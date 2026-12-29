@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from api.clinic import COOKIES, PROOFS, Space, _by_name, _hash, _public, _ready, db, log, name_key, notify, now, save_pro, session_user
-from api.portal import COOKIE, GMAIL, current_patient
+from api.portal import COOKIE, GMAIL, Health, check_health, current_patient
 from api.proof import check_order, clean, order_key
 
 router = APIRouter(prefix="/api")
@@ -151,14 +151,14 @@ def delete_me(body: Confirm, response: Response, space: Space = "doctor", doc=De
     return dict(ok=True)
 
 
-class PatientIdentity(BaseModel):
+class PatientIdentity(Health):
     name: str = Field(min_length=2, max_length=80)
     username: str = Field(max_length=80)
-    birth_year: Optional[int] = Field(default=None, ge=1900, le=2100)
 
 
 @router.put("/portal/profile")
 def edit_patient_me(body: PatientIdentity, a=Depends(current_patient)):
+    """Le patient complète le diabète s'il manque ; une valeur déjà enregistrée n'est corrigée que par le médecin."""
     name = " ".join(body.name.split())
     if a["must_change"]:
         raise HTTPException(403, "Changez d'abord votre mot de passe provisoire.")
@@ -166,7 +166,10 @@ def edit_patient_me(body: PatientIdentity, a=Depends(current_patient)):
         raise HTTPException(400, "Indiquez un nom complet.")
     with db() as c:
         edit_login(c, a["patient_id"], body.username)
-        c.execute("UPDATE patients SET name = ?, birth_year = ? WHERE id = ?", (name, body.birth_year, a["patient_id"]))
+        old = c.execute("SELECT diabetes, diabetes_since FROM patients WHERE id = ?", (a["patient_id"],)).fetchone()
+        since = old["diabetes_since"] or body.diabetes_since
+        check_health(body.birth_year, since)
+        c.execute("UPDATE patients SET name = ?, birth_year = ?, diabetes = ?, diabetes_since = ? WHERE id = ?", (name, body.birth_year, old["diabetes"] or body.diabetes, since, a["patient_id"]))
         p = c.execute("SELECT p.code, a.username FROM patients p JOIN patient_accounts a ON a.patient_id = p.id WHERE p.id = ?", (a["patient_id"],)).fetchone()
         log(c, p["code"], "Informations modifiées par le patient", p["code"])
     return dict(name=name, username=p["username"])

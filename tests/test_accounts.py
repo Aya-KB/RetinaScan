@@ -193,3 +193,19 @@ def test_record_number_is_automatic(client):
     _, pid = patient("numero@gmail.com")
     assert rows("SELECT code FROM patients WHERE id = ?", pid)[0][0] == follow(3)
     assert client.post("/api/patients", json=dict(code=last)).status_code == 409
+
+
+def test_register_fills_the_profile(client):
+    """Ce que le patient saisit à l'inscription est dans son profil ; il complète ce qui manque, sans changer le diabète déjà enregistré."""
+    p, base = browser(), dict(name="Profil Complet", password=PW, birth_year=1960)
+    join = lambda c, **k: c.post("/api/portal/register", json=dict(base, **k)).status_code
+    assert join(p, username="p1@gmail.com", diabetes="Type 2", diabetes_since=1950) == 400
+    assert join(p, username="p1@gmail.com", birth_year=2090) == 400 and join(p, username="p1@gmail.com", diabetes="Rare") == 422
+    assert join(p, username="p1@gmail.com", diabetes="Type 2", diabetes_since=2010) == 200
+    health = lambda email: tuple(rows("SELECT birth_year, diabetes, diabetes_since FROM patients p JOIN patient_accounts a ON a.patient_id = p.id WHERE a.username = ?", email)[0])
+    assert health("p1@gmail.com") == (1960, "Type 2", 2010)
+    edit = lambda c, email, **k: c.put("/api/portal/profile", json=dict(name="Profil Complet", username=email, birth_year=1961, **k)).status_code
+    assert edit(p, "p1@gmail.com", diabetes="Type 1", diabetes_since=1999) == 200 and health("p1@gmail.com") == (1961, "Type 2", 2010)
+    q = browser()
+    assert join(q, username="p2@gmail.com") == 200 and health("p2@gmail.com") == (1960, None, None)
+    assert edit(q, "p2@gmail.com", diabetes="Type 1", diabetes_since=1999) == 200 and health("p2@gmail.com") == (1961, "Type 1", 1999)

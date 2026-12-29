@@ -12,7 +12,7 @@ const place = (d) => [d.specialty && tr(d.specialty), d.workplace, d.city].filte
 function Facts() {
   return (
     <ul className="facts">
-      <li><b>Ce qui est enregistré</b>Vos images, les résultats, vos mesures et vos messages, sur l'ordinateur du centre.</li>
+      <li><b>Ce qui est enregistré</b>Votre année de naissance, votre diabète, vos images, les résultats, vos mesures et vos messages, sur l'ordinateur du centre.</li>
       <li><b>Qui peut les voir</b>Vous et le médecin que vous choisissez. Les autres médecins ne voient pas votre dossier. L'administrateur gère votre accès, sans ouvrir votre dossier.</li>
       <li><b>À quoi elles servent</b>À analyser vos images et à suivre vos yeux. Une image vérifiée par le médecin peut aussi servir, sans votre nom, à améliorer l'analyse automatique.</li>
       <li><b>Votre choix</b>Vous pouvez changer de médecin ou retirer votre accord quand vous voulez, dans « Mon compte ».</li>
