@@ -80,13 +80,11 @@ def test_doctor_and_admin_are_separate(admin):
     assert c.post("/api/auth/login", json=doc).status_code == 200 and c.get("/api/patients").status_code == 200
     c.post("/api/auth/logout")
     assert c.get("/api/patients").status_code == 401 and c.get("/api/admin/overview").status_code == 200
-    second = admin.post("/api/admin/doctors", json=dict(name="Second Admin", is_admin=True)).json()
-    assert other().post("/api/auth/login", json=second).status_code == 403
 
 
 def test_account_requests(admin):
     """« Créer un compte » : rien ne s'ouvre avant l'accord d'un administrateur."""
-    for space, page, name in (("doctor", "patients", "Dr Demande"), ("admin", "admin/overview", "Chef Demande")):
+    for space, page, name in (("doctor", "patients", "Dr Demande"),):
         me, c = dict(name=name, password="monmotdepasse"), other()
         assert ask_account(c, name, "DEM-200", space, password="court").status_code == 422
         assert ask_account(c, name, "DEM-200", space).json() == dict(pending=True)
@@ -94,13 +92,10 @@ def test_account_requests(admin):
         r = c.post(f"/api/auth/login?space={space}", json=me)
         assert r.status_code == 403 and "attend" in r.json()["detail"] and c.get(f"/api/{page}").status_code == 401
         row = account(admin, name)
-        assert row["pending"] and not row["active"] and row["is_admin"] == (space == "admin")
+        assert row["pending"] and not row["active"] and not row["is_admin"]
         assert c.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=True)).status_code == 401      # il ne s'accepte pas lui-même
-        if space == "doctor":
-            assert admin.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=True)).status_code == 400      # pas sans contrôle
-            assert admin.post(f"/api/admin/doctors/{row['id']}/accept", json=CHECKED).status_code == 200
-        else:
-            assert admin.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=True)).status_code == 200
+        assert admin.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=True)).status_code == 400      # pas sans contrôle
+        assert admin.post(f"/api/admin/doctors/{row['id']}/accept", json=CHECKED).status_code == 200
         assert c.post(f"/api/auth/login?space={space}", json=me).status_code == 200 and c.get(f"/api/{page}").status_code == 200
         assert admin.post(f"/api/admin/doctors/{row['id']}/refuse", json=dict(reason="Trop tard")).status_code == 400      # accepté : ne se supprime plus
         admin.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=False))

@@ -60,7 +60,7 @@ export function Dossier({ d, onDone, onClose, fail }) {
     try { await api(`/admin/doctors/${d.id}${path}`, opts); onDone(); } catch (e) { e.status === 401 ? fail(e) : setErr(e.message); setBusy(false); }
   };
   const doctor = !d.is_admin, incomplete = doctor && d.pending && !d.proof, complete = doctor && !d.pending && !d.verified_at;
-  const ready = !doctor || (!incomplete && CHECKS.every(([k]) => ok[k]));
+  const ready = doctor && (!incomplete && CHECKS.every(([k]) => ok[k]));
   const save = (e) => { e.preventDefault(); const bad = proError(f); if (bad) return setErr(bad); send("/pro", json("PUT", { ...proOf(f), seen: f.seen })); };
   const rows = [["Spécialité", d.specialty && tr(d.specialty)], ["Numéro d'Ordre", d.order_number], ["Lieu d'exercice", d.workplace], ["Ville", d.city], ["Contact", d.contact && <bdi dir="ltr">{d.contact}</bdi>], [d.pending ? "Demande faite le" : "Compte créé le", dFr(d.created_at)]];
   return (
@@ -79,7 +79,7 @@ export function Dossier({ d, onDone, onClose, fail }) {
           {doctor && <Proof d={d} />}
           <div className="dossier-info">
             {doctor ? <dl className="account-info">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd translate="no">{v || "–"}</dd></div>)}</dl>
-              : <p>Demande de compte administrateur. Acceptez-la seulement si vous connaissez cette personne.</p>}
+              : <p>Demande de compte administrateur : refusez-la, car il ne peut y avoir qu'un seul administrateur.</p>}
             {d.verified_at && <p className="notice accepted">{tr("Vérifié par {a} le {b}.", { a: d.verified_by, b: dFr(d.verified_at) })}</p>}
             {incomplete && <p className="notice refused">Demande sans justificatif : refusez-la, le médecin pourra en refaire une complète.</p>}
             {d.pending && doctor && !incomplete && !refusing && (

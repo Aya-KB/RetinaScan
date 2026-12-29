@@ -38,7 +38,6 @@ class ProIn(BaseModel):
 
 class DoctorIn(ProIn):
     name: str = Field(min_length=2, max_length=80)
-    is_admin: bool = False
 
 
 class Checks(BaseModel):      # les trois points contrôlés avant d'accepter un médecin
@@ -91,16 +90,14 @@ def list_doctors(doc=Depends(current_admin)):
 @router.post("/doctors")
 def create_doctor(body: DoctorIn, doc=Depends(current_admin)):
     """Le mot de passe provisoire n'est renvoyé qu'une fois ; le médecin le change à sa première connexion."""
-    password, pro = secrets.token_urlsafe(9), None if body.is_admin else _seen(body)
+    password, pro = secrets.token_urlsafe(9), _seen(body)
     with db() as c:
-        if pro:
-            check_order(c, pro["order_number"])
-        row = _create_doctor(c, SetupIn(name=body.name, password=password), body.is_admin)
+        check_order(c, pro["order_number"])
+        row = _create_doctor(c, SetupIn(name=body.name, password=password), False)
         c.execute("UPDATE doctors SET must_change = 1 WHERE id = ?", (row["id"],))
-        if pro:
-            save_pro(c, row["id"], pro)
-            _verified(c, row["id"], doc)
-        log(c, doc["name"], "Compte administrateur créé" if body.is_admin else "Compte médecin créé", row["name"])
+        save_pro(c, row["id"], pro)
+        _verified(c, row["id"], doc)
+        log(c, doc["name"], "Compte médecin créé", row["name"])
     return dict(name=row["name"], password=password)
 
 
@@ -155,6 +152,8 @@ def update_doctor(did: int, body: DoctorPatch, doc=Depends(current_admin)):
         if body.active is None:
             return dict(ok=True)
         row = _other(c, did, doc)
+        if row["is_admin"] and body.active:      # ancien compte en trop : il peut être désactivé ou supprimé, pas rouvert
+            raise HTTPException(400, "L'application a déjà son administrateur : il ne peut y en avoir qu'un seul.")
         if row["pending"] and not row["is_admin"]:
             raise HTTPException(400, "Examinez d'abord la demande de ce médecin.")
         if body.active != bool(row["active"]):

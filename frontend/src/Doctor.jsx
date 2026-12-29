@@ -82,7 +82,7 @@ export function AuthForm({ status, onDone, admin = false, active = true }) {
   const setup = admin && status.first, create = setup || asking, space = admin ? "admin" : "doctor";      // le premier compte est toujours un administrateur
   const [f, setF] = useState({ name: status.request?.state === "accepted" ? status.request.name : "", password: "", confirm: "", ...NO_PRO });
   const [proof, setProof] = useState(null);      // justificatif joint par un médecin
-  const pro = asking && !admin;
+  const pro = asking;      // seul un médecin peut demander un compte : l'administrateur est unique, créé au premier lancement
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
@@ -133,8 +133,8 @@ export function AuthForm({ status, onDone, admin = false, active = true }) {
     {admin ? <RetinaStages title="Gérer les accès en toute clarté." text="Créez les comptes, suivez l'activité et sauvegardez les données de l'application." />
       : <RetinaStages title="L'IA propose, le médecin décide." text="Relisez les images, validez ou corrigez chaque résultat, puis programmez le prochain contrôle." />}
     <form onSubmit={submit}>
-      <h2>{setup ? "Créer le compte administrateur" : asking ? (admin ? "Créer un compte admin" : "Créer un compte médecin") : admin ? "Espace admin" : "Espace médecin"}</h2>
-      <p className="muted">{setup ? "Premier lancement : ce compte gère l'application et permet de créer les comptes des médecins." : pro ? "Un administrateur vérifie votre identité et votre numéro d'Ordre avant d'ouvrir le compte." : asking ? "Un administrateur doit accepter votre compte avant la première connexion." : admin ? "Accès réservé aux administrateurs." : "Accès réservé aux médecins autorisés."}</p>
+      <h2>{setup ? "Créer le compte administrateur" : asking ? "Créer un compte médecin" : admin ? "Espace admin" : "Espace médecin"}</h2>
+      <p className="muted">{setup ? "Premier lancement : ce compte gère l'application et permet de créer les comptes des médecins." : pro ? "Un administrateur vérifie votre identité et votre numéro d'Ordre avant d'ouvrir le compte." : admin ? "Accès réservé à l'administrateur." : "Accès réservé aux médecins autorisés."}</p>
       {!admin && status.first && <p className="notice">Commencez par créer le compte administrateur dans l'espace admin.</p>}
       {req && !asking && (
         <div className={`notice req ${req.state}`} role="status">
@@ -153,7 +153,7 @@ export function AuthForm({ status, onDone, admin = false, active = true }) {
         <p className="muted small">Seul l'administrateur peut voir ce document.</p></>}
       {err && <p className="error" role="alert">{err}</p>}
       <button className="primary" disabled={busy}>{busy ? "Vérification…" : pro ? "Envoyer la demande" : create ? "Créer le compte" : "Se connecter"}</button>
-      {!status.first && <p className="signup">{asking ? "Vous avez déjà un compte ?" : "Pas encore de compte ?"} <button type="button" className="link" onClick={swap}>{asking ? "Se connecter" : "Créer un compte"}</button></p>}
+      {!status.first && !admin && <p className="signup">{asking ? "Vous avez déjà un compte ?" : "Pas encore de compte ?"} <button type="button" className="link" onClick={swap}>{asking ? "Se connecter" : "Créer un compte"}</button></p>}
     </form>
     </div>
   );

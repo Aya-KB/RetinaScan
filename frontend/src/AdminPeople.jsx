@@ -1,4 +1,4 @@
-// Espace administrateur : comptes des médecins, des administrateurs et des patients (ajouter, modifier, supprimer, désactiver)
+// Espace administrateur : comptes des médecins et des patients (ajouter, modifier, supprimer, désactiver)
 import { useEffect, useState } from "react";
 import { api } from "./shared.js";
 import { DoctorPassword, dFr } from "./Doctor.jsx";
@@ -42,7 +42,7 @@ function RowActions({ name, onEdit, onDelete, more }) {
   return (
     <div className="person-acts">
       <button className="act" onClick={onEdit} aria-label={`${tr("Modifier")} ${name}`}><Icon name="edit" />Modifier</button>
-      <button className="act danger" onClick={onDelete} aria-label={`${tr("Supprimer")} ${name}`}><Icon name="trash" />Supprimer</button>
+      {onDelete && <button className="act danger" onClick={onDelete} aria-label={`${tr("Supprimer")} ${name}`}><Icon name="trash" />Supprimer</button>}
       <MoreMenu className="act only" items={more} width={250} title="Autres actions" aria-label={`${tr("Autres actions")} ${name}`}><Icon name="more" /></MoreMenu>
     </div>
   );
@@ -62,12 +62,12 @@ function DeleteSheet({ title, lines, send, onClose, onDone, fail }) {
   );
 }
 
-function AccountSheet({ d, admin, onClose, onDone, fail }) {      // d : compte à modifier ; sans d, nouveau compte
-  const [f, setF] = useState({ ...NO_PRO, ...(d ? proOf(d) : {}), name: d?.name || "", is_admin: d ? d.is_admin : admin, seen: false });
+function AccountSheet({ d, onClose, onDone, fail }) {      // d : compte à modifier ; sans d, nouveau compte
+  const [f, setF] = useState({ ...NO_PRO, ...(d ? proOf(d) : {}), name: d?.name || "", seen: false });
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const pro = !f.is_admin, empty = Object.values(proOf(f)).every((v) => !v) && d && !d.order_number;
+  const pro = !d?.is_admin, empty = Object.values(proOf(f)).every((v) => !v) && d && !d.order_number;
   const key = d && pro && (f.name.trim() !== d.name || f.specialty !== (d.specialty || "") || f.order_number.trim() !== (d.order_number || ""));
   const submit = async (e) => {
     e.preventDefault(); setErr(null);
@@ -76,13 +76,12 @@ function AccountSheet({ d, admin, onClose, onDone, fail }) {      // d : compte 
     if (bad) return setErr(bad);
     const body = pro ? { name: f.name, ...proOf(f), seen: f.seen && !empty } : { name: f.name };
     setBusy(true);
-    try { onDone(await api(d ? `/admin/doctors/${d.id}` : "/admin/doctors", json(d ? "PUT" : "POST", d ? body : { ...body, is_admin: f.is_admin })), d); }
+    try { onDone(await api(d ? `/admin/doctors/${d.id}` : "/admin/doctors", json(d ? "PUT" : "POST", body)), d); }
     catch (x) { if (x.status === 401) return fail(x); setErr(x.message); setBusy(false); }
   };
   return (
-    <Sheet title={!d ? "Nouveau compte" : pro ? "Modifier le médecin" : "Modifier l'administrateur"} onClose={onClose}>
+    <Sheet title={!d ? "Nouveau médecin" : pro ? "Modifier le médecin" : "Modifier l'administrateur"} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
-        {!d && <label>Type de compte<select value={f.is_admin ? "admin" : "doctor"} onChange={(e) => setF({ ...f, is_admin: e.target.value === "admin" })}><option value="doctor">Médecin</option><option value="admin">Administrateur</option></select></label>}
         <label>Nom<input autoFocus required maxLength="80" value={f.name} placeholder={pro ? "Dr Martin" : "Nom et prénom"} onChange={set("name")} /></label>
         <p className="muted small">Le nom sert aussi à se connecter.</p>
         {pro && <ProFields f={f} set={set} />}
@@ -95,7 +94,7 @@ function AccountSheet({ d, admin, onClose, onDone, fail }) {      // d : compte 
   );
 }
 
-export function Doctors({ fail, onAccount, go }) {
+export function Doctors({ fail, go }) {
   const [list, setList] = useState(null);
   const [tab, setTab] = useState("doctors");
   const [q, setQ] = useState("");
@@ -122,11 +121,11 @@ export function Doctors({ fail, onAccount, go }) {
     !d.is_admin && { label: d.verified_at ? "Voir son dossier" : "Vérifier son justificatif", icon: "shield", run: () => show(d) },
     d.me ? { label: "Changer mon mot de passe", icon: "key", run: () => setSheet(["password", d]) }
       : d.active && { label: "Nouveau mot de passe", icon: "key", run: run(`Réinitialiser le mot de passe de ${d.name} ? Sa session sera fermée.`, () => api(`/admin/doctors/${d.id}/reset`, { method: "POST" })) },
-    !d.me && (d.active ? { label: "Désactiver le compte", icon: "close", run: run(`Désactiver le compte de ${d.name} ? Ses relectures sont conservées.`, patch(d, { active: false })) } : { label: "Réactiver le compte", icon: "check", run: run(null, patch(d, { active: true })) }),
+    !d.me && (d.active || !d.is_admin) && (d.active ? { label: "Désactiver le compte", icon: "close", run: run(`Désactiver le compte de ${d.name} ? Ses relectures sont conservées.`, patch(d, { active: false })) } : { label: "Réactiver le compte", icon: "check", run: run(null, patch(d, { active: true })) }),
   ].filter(Boolean);
   return (
     <>
-      <Head title="Médecins et admins" text="Un médecin n'ouvre que l'espace médecin, un administrateur que l'espace admin."><button className="primary auto" onClick={() => { setSheet(["edit", null]); setSecret(null); }}>Ajouter un compte</button></Head>
+      <Head title="Médecins" text="Créer, vérifier, modifier ou supprimer les comptes des médecins."><button className="primary auto" onClick={() => { setSheet(["edit", null]); setSecret(null); }}>Ajouter un médecin</button></Head>
       {secret && <Secret value={secret} onClose={() => setSecret(null)} />}
       {open && <Dossier key={open.id} d={open} fail={fail} onClose={() => setOpen(null)} onDone={() => { setOpen(null); load(); }} />}
       {waiting.length > 0 && !open && (
@@ -134,7 +133,7 @@ export function Doctors({ fail, onAccount, go }) {
           {waiting.map((d) => <div key={d.id}><Person name={d.name} sub={<>{d.is_admin ? "Administrateur" : d.specialty || "Médecin"} · {dFr(d.created_at)}</>} /><button className="primary auto" onClick={() => show(d)}>Examiner la demande</button></div>)}
         </section>
       )}
-      <Filters value={tab} onPick={setTab} q={q} onSearch={setQ} placeholder="Rechercher un nom" options={[["doctors", "Médecins", known.filter((d) => !d.is_admin).length], ["admins", "Administrateurs", known.filter((d) => d.is_admin).length]]} />
+      <Filters value={tab} onPick={setTab} q={q} onSearch={setQ} placeholder="Rechercher un nom" options={[["doctors", "Médecins", known.filter((d) => !d.is_admin).length], ...(known.filter((d) => d.is_admin).length > 1 ? [["admins", "Administrateurs", known.filter((d) => d.is_admin).length]] : [])]} />
       {!rows.length ? <p className="empty-state">{all.length ? "Aucun compte ne correspond." : "Aucun médecin pour le moment."}</p> : (
         <div className="tablewrap">
           <table className="etable flat people">
@@ -146,7 +145,7 @@ export function Doctors({ fail, onAccount, go }) {
                   {!admins && <><td>{d.verified_at ? <span className="verified"><Icon name="check" />Vérifié</span> : <button className="link" onClick={() => show(d)}>À vérifier</button>}</td><td className="opt">{d.patients}</td></>}
                   <td className="opt">{d.last_login ? dFr(d.last_login) : "Jamais"}</td>
                   <td>{state(d)}</td>
-                  <td><RowActions name={d.name} more={more(d)} onEdit={() => setSheet(["edit", d])} onDelete={() => (d.me ? onAccount("profile") : setSheet(["delete", d]))} /></td>
+                  <td><RowActions name={d.name} more={more(d)} onEdit={() => setSheet(["edit", d])} onDelete={d.me ? null : () => setSheet(["delete", d])} /></td>
                 </tr>
               ))}
             </tbody>
@@ -154,7 +153,7 @@ export function Doctors({ fail, onAccount, go }) {
         </div>
       )}
       <p className="muted small">« Provisoire » : la personne n'a pas encore choisi son mot de passe. « Désactiver » bloque la connexion et peut s'annuler ; « Supprimer » est définitif.</p>
-      {sheet?.[0] === "edit" && <AccountSheet d={sheet[1]} admin={admins} onClose={close} onDone={saved} fail={fail} />}
+      {sheet?.[0] === "edit" && <AccountSheet d={sheet[1]} onClose={close} onDone={saved} fail={fail} />}
       {sheet?.[0] === "password" && <Sheet title="Mon mot de passe" onClose={close}><DoctorPassword space="admin" onDone={() => { close(); load(); }} onCancel={close} /></Sheet>}
       {sheet?.[0] === "delete" && <DeleteSheet title={tr("Supprimer le compte de {a} ?", { a: sheet[1].name })} fail={fail} onClose={close} onDone={saved} send={() => api(`/admin/doctors/${sheet[1].id}`, { method: "DELETE" })}
         lines={sheet[1].is_admin ? ["Cette personne ne pourra plus se connecter.", "Cette action est définitive."]

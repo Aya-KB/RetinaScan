@@ -85,7 +85,6 @@ function EditProfile({ space, user, record, onEnd }) {
 const LEAVE = {
   patient: ["Vous ne pourrez plus vous connecter ; vos conversations et vos rendez-vous à venir sont supprimés.", "Si vous avez des examens ou des mesures, votre dossier médical reste archivé. Sinon, il est effacé."],
   doctor: ["Vous ne pourrez plus vous connecter ; vos rendez-vous à venir sont annulés et les patients sont prévenus.", "Vos patients devront choisir un autre médecin.", "Les comptes rendus que vous avez signés gardent votre nom."],
-  admin: ["Vous ne pourrez plus vous connecter.", "Il doit rester au moins un autre administrateur."],
 };
 function DeleteAccount({ space, onEnd, onGone }) {
   const [password, setPassword] = useState("");
@@ -124,7 +123,7 @@ function Profile({ space, user, onGone }) {
       {done && <p className="notice accepted" role="status">{done}</p>}
       <div className="account-card"><Avatar name={user.name} /><p><b translate="no">{user.name}</b><span>{ROLE[space]}</span></p></div>
       <div className="actions"><button className="primary auto" disabled={space === "patient" && !p} onClick={() => { setDone(null); setMode("edit"); }}><Icon name="edit" />Modifier mes informations</button>
-        <button className="act danger" onClick={() => { setDone(null); setMode("delete"); }}><Icon name="trash" />Supprimer mon compte</button></div>
+        {space !== "admin" && <button className="act danger" onClick={() => { setDone(null); setMode("delete"); }}><Icon name="trash" />Supprimer mon compte</button>}</div>
       <dl className="account-info">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd translate="no">{v || v === 0 ? v : tr("Non précisé")}</dd></div>)}</dl>
       {err && <p className="error" role="alert">{err}</p>}
     </>

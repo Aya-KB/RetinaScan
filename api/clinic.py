@@ -291,8 +291,9 @@ def auth_status(request: Request, space: Space = "doctor"):
 
 @router.post("/auth/setup")
 def auth_setup(body: SetupIn, response: Response):
-    """Création du premier compte (administrateur). Refusée dès qu'un compte existe."""
+    """Création du seul compte administrateur, au premier lancement. Refusée dès qu'un compte existe."""
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")      # deux créations simultanées ne donnent pas deux administrateurs
         if c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] > 0:
             raise HTTPException(403, "Un compte existe déjà : connectez-vous.")
         row = _create_doctor(c, body, True)
@@ -316,18 +317,18 @@ def auth_register(response: Response, space: Space = "doctor", name: str = Form(
     with db() as c:
         if c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] == 0:
             raise HTTPException(403, "Créez d'abord le compte administrateur dans l'espace admin.")
+        if space == "admin":
+            raise HTTPException(403, "L'application a déjà son administrateur : il ne peut y en avoir qu'un seul.")
         if c.execute("SELECT COUNT(*) FROM doctors WHERE pending = 1").fetchone()[0] >= 20:
             raise HTTPException(429, "Trop de demandes en attente : contactez l'administrateur.")
-        if pro:
-            check_order(c, pro["order_number"])
-        row = _create_doctor(c, SetupIn(name=name, password=password), space == "admin")
+        check_order(c, pro["order_number"])
+        row = _create_doctor(c, SetupIn(name=name, password=password), False)
         c.execute("UPDATE doctors SET active = 0, pending = 1 WHERE id = ?", (row["id"],))
-        if pro:
-            save_pro(c, row["id"], pro)
-            PROOFS.mkdir(parents=True, exist_ok=True)
-            (PROOFS / stored[0]).write_bytes(stored[1])
-            c.execute("UPDATE doctors SET proof = ? WHERE id = ?", (stored[0], row["id"]))
-        log(c, row["name"], "Demande de compte administrateur" if row["is_admin"] else "Demande de compte médecin", row["name"], alert=True)
+        save_pro(c, row["id"], pro)
+        PROOFS.mkdir(parents=True, exist_ok=True)
+        (PROOFS / stored[0]).write_bytes(stored[1])
+        c.execute("UPDATE doctors SET proof = ? WHERE id = ?", (stored[0], row["id"]))
+        log(c, row["name"], "Demande de compte médecin", row["name"], alert=True)
         token = secrets.token_urlsafe(32)      # seul ce navigateur peut lire la réponse : elle n'est pas consultable par nom
         c.execute("DELETE FROM account_requests WHERE created_at < ?", ((dt.datetime.now() - dt.timedelta(days=REQUEST_DAYS)).isoformat(),))
         c.execute("INSERT INTO account_requests(token_hash, doctor_id, name, is_admin, created_at) VALUES (?,?,?,?,?)",

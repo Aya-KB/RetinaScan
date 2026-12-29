@@ -6,7 +6,7 @@ import { Accounts, Doctors, Filters, Head, Person, OFF, OK, State, WAIT, has, js
 import { CountUp, Icon, Loading, useProfile } from "./ui.jsx";
 import { tr } from "./lang.js";
 
-const SECTIONS = [["overview", "Vue d'ensemble", "dashboard"], ["doctors", "Médecins et admins", "patients"], ["accounts", "Patients", "user"],
+const SECTIONS = [["overview", "Vue d'ensemble", "dashboard"], ["doctors", "Médecins", "patients"], ["accounts", "Patients", "user"],
   ["use", "Assistant", "chat"], ["alerts", "Notifications", "alerts"], ["journal", "Historique", "reports"], ["system", "Système et sauvegarde", "system"]];
 const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} Go` : `${(n / 1e6).toFixed(1)} Mo`).replace(".", ",");
 
@@ -60,7 +60,7 @@ function Overview({ go, fail }) {
   );
 }
 
-const LISTS = [["", "Tout"], ["patient", "Patients"], ["doctor", "Médecins"], ["admin", "Administrateurs"], ["chat", "Assistant"]];
+const LISTS = [["", "Tout"], ["patient", "Patients"], ["doctor", "Médecins"], ["admin", "Administrateur"], ["chat", "Assistant"]];
 function Journal({ fail, person, go }) {      // person : { role, id, name }, opérations d'une seule personne
   const [rows, setRows] = useState(null);
   const [list, setList] = useState("");
@@ -203,7 +203,7 @@ function System({ fail, onRestored }) {
   );
 }
 
-function AdminWorkspace({ onLogout, onAccount }) {
+function AdminWorkspace({ onLogout }) {
   const [section, setSection] = useState("overview");
   const [err, setErr] = useState(null);
   const fail = (e) => (e.status === 401 || e.status === 403 ? onLogout(true) : setErr(e.message));
@@ -221,13 +221,13 @@ function AdminWorkspace({ onLogout, onAccount }) {
       </aside>
       <section className="pmain" key={section}>
         {err && <p className="error" role="alert">{err}</p>}
-        <View go={go} person={person} fail={fail} onCount={setCount} onAccount={onAccount} onRestored={() => onLogout(true)} />
+        <View go={go} person={person} fail={fail} onCount={setCount} onRestored={() => onLogout(true)} />
       </section>
     </div>
   );
 }
 
-export default function AdminSpace({ active, onUser, onAccount }) {
+export default function AdminSpace({ active, onUser }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
   const load = () => api("/auth/status?space=admin").then((s) => { setStatus(s); onUser(s.user && !s.user.must_change ? s.user : null); setError(null); }).catch(() => setError("L'API ne répond pas. Relancez l'application."));
@@ -239,5 +239,5 @@ export default function AdminSpace({ active, onUser, onAccount }) {
   const u = status.user;
   if (!u) return <AuthForm status={status} onDone={load} active={active} admin />;
   if (u.must_change) return <div className="gate"><div className="mini-form"><DoctorPassword space="admin" forced onDone={load} onCancel={() => logout(false)} /></div></div>;
-  return <AdminWorkspace onAccount={onAccount} key={u.id} onLogout={logout} />;
+  return <AdminWorkspace key={u.id} onLogout={logout} />;
 }

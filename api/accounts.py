@@ -58,7 +58,7 @@ def delete_doctor(c, row, actor):
     """Retourne le justificatif à effacer du disque une fois la base enregistrée."""
     did = row["id"]
     if row["is_admin"] and not c.execute("SELECT 1 FROM doctors WHERE is_admin = 1 AND active = 1 AND id != ?", (did,)).fetchone():
-        raise HTTPException(400, "Vous êtes le seul administrateur : créez d'abord un autre compte administrateur.")
+        raise HTTPException(400, "Vous êtes le seul administrateur : ce compte ne peut pas être supprimé.")
     visits = c.execute("SELECT id, patient_id, at FROM appointments WHERE doctor_id = ? AND state IN ('asked', 'confirmed') AND at > ?", (did, now()[:16])).fetchall()
     for v in visits:
         c.execute("UPDATE appointments SET state = 'cancelled', answer = 'Ce médecin a quitté l''application', answered_at = ? WHERE id = ?", (now(), v["id"]))

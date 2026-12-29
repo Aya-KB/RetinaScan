@@ -284,7 +284,7 @@ L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur com
 \item Réunir le dossier médical du patient sur une page qu'il peut lire et imprimer.
 \item Donner au patient un accès personnel à ses résultats et à ses rappels.
 \item Proposer au patient et au médecin un assistant qui conserve leurs conversations.
-\item Permettre à une personne de demander un compte, ouvert seulement après l'accord d'un administrateur ; un médecin doit fournir un justificatif.
+\item Permettre à un médecin de demander un compte, ouvert seulement après l'accord de l'administrateur et sur justificatif.
 \item Permettre à chaque personne de modifier ses informations et de supprimer son compte, et à l'administrateur de le faire pour elle.
 \item Montrer à l'administrateur le nombre de conversations et d'avis par patient et par médecin, sans le contenu des échanges.
 \item Fournir à l'administrateur les comptes, l'historique des opérations, la sauvegarde chiffrée et la restauration.
@@ -438,11 +438,12 @@ Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossi
 \item Les sessions sont conservées côté serveur, avec des cookies inaccessibles au code JavaScript.
 \item Un compte est bloqué une minute après cinq échecs de connexion.
 \item Les comptes médecin et administrateur sont séparés : chacun n'ouvre que son propre espace. Changer d'espace ferme la session et redemande une connexion.
-\item Un compte demandé depuis l'écran de connexion reste fermé jusqu'à l'accord d'un administrateur.
+\item L'application n'a qu'un seul administrateur, créé au premier lancement. L'API refuse d'en créer un deuxième.
+\item Un compte de médecin demandé depuis l'écran de connexion reste fermé jusqu'à l'accord de l'administrateur.
 \item La réponse à une demande de compte s'affiche seulement dans le navigateur qui l'a envoyée.
 \item Un dossier qui contient des examens ou des mesures n'est jamais supprimé : il est archivé avec ses images. Le patient d'un dossier archivé ne peut plus se connecter.
-\item Supprimer son propre compte demande le mot de passe. L'accès est effacé, mais les comptes rendus déjà signés gardent le nom du médecin. Le dernier administrateur ne peut pas supprimer son compte.
-\item Un médecin qui change de nom, de spécialité ou de numéro d'Ordre doit être vérifié de nouveau par un administrateur.
+\item Supprimer son propre compte demande le mot de passe. L'accès est effacé, mais les comptes rendus déjà signés gardent le nom du médecin. Le compte de l'administrateur ne peut pas être supprimé.
+\item Un médecin qui change de nom, de spécialité ou de numéro d'Ordre doit être vérifié de nouveau par l'administrateur.
 \item L'administrateur peut modifier l'identité et les accès d'un patient, mais aucune donnée médicale.
 \item Les sauvegardes sont chiffrées avec AES-256-GCM. La clé est dérivée par scrypt d'un mot de passe choisi par l'administrateur, qui n'est enregistré nulle part. Un fichier modifié ou incomplet est refusé.
 \item Les connexions, validations, archivages et modifications de comptes sont inscrites dans un journal. Il peut être filtré par type de compte ou par personne.
@@ -502,7 +503,7 @@ Le médecin voit les demandes de ses patients, jour par jour, avec leur motif. I
 Les dossiers et examens archivés restent disponibles. Le médecin peut les restaurer.
 
 \subsection{Espace administrateur}
-\renewcommand{\hautcap}{0.3}\capture{ui_comptes.png}{Comptes des médecins et des administrateurs}
+\renewcommand{\hautcap}{0.3}\capture{ui_comptes.png}{Comptes des médecins}
 Chaque ligne permet de modifier ou de supprimer un compte. Une suppression est expliquée avant d'être confirmée. Les demandes à examiner apparaissent en haut de la page.
 \renewcommand{\hautcap}{0.42}\capture{ui_preuves.png}{Contrôle du justificatif d'un médecin}
 L'administrateur compare le document aux informations déclarées. Le bouton d'acceptation reste inactif tant que les trois points ne sont pas cochés. Le document affiché ici est fictif.

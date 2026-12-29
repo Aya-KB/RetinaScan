@@ -23,10 +23,9 @@ def rows(sql, *args):
         con.close()
 
 
-def staff(client, name, number="", admin=False):
+def staff(client, name, number):
     """Compte créé par l'administrateur, connecté dans son navigateur."""
-    body = dict(name=name, is_admin=True) if admin else dict(PRO, name=name, order_number=number, seen=True)
-    first, d, space = client.post("/api/admin/doctors", json=body).json(), browser(), "admin" if admin else "doctor"
+    first, d, space = client.post("/api/admin/doctors", json=dict(PRO, name=name, order_number=number, seen=True)).json(), browser(), "doctor"
     assert d.post(f"/api/auth/login?space={space}", json=first).status_code == 200
     assert d.post(f"/api/auth/password?space={space}", json=dict(current=first["password"], new=PW)).status_code == 200
     return d, find(client, name)["id"]
@@ -97,16 +96,24 @@ def test_signed_reports_survive_their_doctor(client):
     staff(client, "Dr Parti", "PAR-100")
 
 
-def test_last_admin_stays(client):
-    me = next(d for d in client.get("/api/admin/doctors").json() if d["me"])["id"]
-    assert client.delete(f"/api/admin/doctors/{me}").status_code == 400
-    for a in client.get("/api/admin/doctors").json():
-        if a["is_admin"] and not a["me"]:
-            client.patch(f"/api/admin/doctors/{a['id']}", json=dict(active=False))
+def test_only_one_admin(client):
+    """Personne ne peut créer un deuxième administrateur, et le seul ne peut pas se supprimer."""
+    from api.clinic import SetupIn, _create_doctor, db
+    admins = lambda: [d for d in client.get("/api/admin/doctors").json() if d["is_admin"]]
+    assert len(admins()) == 1 and admins()[0]["me"]
+    ask = browser().post("/api/auth/register?space=admin", data=dict(name="Chef Pirate", password=PW))
+    assert ask.status_code == 403 and "seul" in ask.json()["detail"]
+    assert browser().post("/api/auth/setup", json=dict(name="Chef Pirate", password=PW)).status_code == 403
+    assert client.post("/api/admin/doctors", json=dict(name="Chef Pirate", is_admin=True)).status_code == 400
+    assert client.post("/api/admin/doctors", json=dict(PRO, name="Dr Pas Chef", order_number="UNI-100", seen=True, is_admin=True)).status_code == 200
+    assert not find(client, "Dr Pas Chef")["is_admin"] and len(admins()) == 1
+    assert client.delete(f"/api/admin/doctors/{admins()[0]['id']}").status_code == 400
     assert client.post("/api/auth/delete?space=admin", json=dict(password="motdepasse")).status_code == 400
-    b, bid = staff(client, "Admin Passage", admin=True)
-    assert b.put("/api/auth/profile?space=admin", json=dict(name="Admin Renomme")).status_code == 200 and find(client, "Admin Renomme")["id"] == bid
-    assert b.post("/api/auth/delete?space=admin", json=dict(password=PW)).status_code == 200 and not rows("SELECT 1 FROM doctors WHERE id = ?", bid)
+    with db() as c:      # deuxième compte ouvert avec une ancienne version : on peut le fermer, pas le rouvrir
+        old = _create_doctor(c, SetupIn(name="Admin Ancien", password=PW), True)["id"]
+    assert client.patch(f"/api/admin/doctors/{old}", json=dict(active=False)).status_code == 200
+    assert client.patch(f"/api/admin/doctors/{old}", json=dict(active=True)).status_code == 400
+    assert client.delete(f"/api/admin/doctors/{old}").status_code == 200 and len(admins()) == 1
 
 
 def test_patient_edits_and_leaves(client):
