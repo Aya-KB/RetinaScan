@@ -97,7 +97,7 @@ def test_patient_gets_ai_result_then_may_ask_the_doctor(client):
     from fastapi.testclient import TestClient
     from api.main import app
     p = TestClient(app)
-    p.post("/api/portal/register", json=dict(name="Patient Test", username="attente1", password="motdepasse"))
+    p.post("/api/portal/register", json=dict(name="Patient Test", username="attente1@gmail.com", password="motdepasse"))
     agree(p)
     sent = p.post("/api/portal/timeline", files=image(), data=dict(eye="Œil droit", exam_date=TODAY.isoformat())).json()
     assert set(sent) == {"id"}
@@ -105,7 +105,7 @@ def test_patient_gets_ai_result_then_may_ask_the_doctor(client):
     eid, seen = sent["id"], lambda: next(e for e in client.get("/api/exams").json() if e["id"] == sent["id"])
     assert row["status"] == "pending" and not row["asked"] and row["final_detected"] is None
     assert (row["ai_detected"], row["ai_grade"], row["ai_discordant"]) == tuple(seen()[k] for k in ("ai_detected", "ai_grade", "ai_discordant"))
-    waiting = lambda: (sum(x["status"] == "pending" and not x["ai_only"] for x in client.get("/api/exams").json()), next(x for x in client.get("/api/patients").json() if x["code"] == "attente1")["pending"])
+    waiting = lambda: (sum(x["status"] == "pending" and not x["ai_only"] for x in client.get("/api/exams").json()), next(x for x in client.get("/api/patients").json() if x["name"] == "Patient Test")["pending"])
     before = waiting()
     assert seen()["ai_only"] and seen()["priority"] is None and before[1] == 0
     ask = lambda on, who=p: who.post(f"/api/portal/timeline/{eid}/ask", json=dict(on=on)).status_code
@@ -113,10 +113,10 @@ def test_patient_gets_ai_result_then_may_ask_the_doctor(client):
     assert not seen()["ai_only"] and seen()["priority"] and waiting() == (before[0] + 1, 1)
     assert ask(False) == 200 and waiting() == before and ask(True) == 200
     other = TestClient(app)
-    other.post("/api/portal/register", json=dict(name="Autre Patient", username="attente2", password="motdepasse"))
+    other.post("/api/portal/register", json=dict(name="Autre Patient", username="attente2@gmail.com", password="motdepasse"))
     agree(other)
     assert ask(False, other) == 409 and TestClient(app).post(f"/api/portal/timeline/{eid}/ask", json={}).status_code == 401
-    mine = next(x for x in client.get("/api/patients").json() if x["code"] == "attente1")["id"]
+    mine = next(x for x in client.get("/api/patients").json() if x["name"] == "Patient Test")["id"]
     added = exam(client, mine)["id"]                                         # examen ajouté par le médecin : masqué jusqu'à sa validation
     hidden = next(x for x in p.get("/api/portal/timeline").json() if x["id"] == added)
     assert not any(k.startswith("ai") for k in hidden) and p.get(f"/api/portal/exams/{added}/gradcam").status_code == 404

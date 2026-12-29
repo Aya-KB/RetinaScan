@@ -12,7 +12,7 @@ DAY = dt.date.today()
 def account(c, name):
     from api.main import app
     p = TestClient(app)
-    assert p.post("/api/portal/register", json=dict(name=name, username=name.lower(), password="motdepasse")).status_code == 200
+    assert p.post("/api/portal/register", json=dict(name=name, username=name.lower() + "@gmail.com", password="motdepasse")).status_code == 200
     agree(p)
     return p
 

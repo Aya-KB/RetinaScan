@@ -29,7 +29,7 @@ function Login({ onDone, register }) {
   const submit = async (e) => {
     e.preventDefault(); setErr(null);
     if (signup) {
-      if (!/^[A-Za-z0-9_.-]{3,40}$/.test(f.username)) return setErr("Identifiant : 3 caractères minimum, sans espace, accent ni @.");
+      if (!/^[a-z0-9](\.?[a-z0-9_+-])*@gmail\.com$/i.test(f.username.trim())) return setErr("L'identifiant doit être une adresse Gmail, par exemple nom@gmail.com.");
       if (f.name.trim().length < 2) return setErr("Indiquez votre nom.");
       if (f.password.length < 8) return setErr("Mot de passe : 8 caractères minimum.");
       if (f.password !== f.confirm) return setErr("Les deux mots de passe ne correspondent pas.");
@@ -48,7 +48,7 @@ function Login({ onDone, register }) {
         <h2>{signup ? "Créer un compte" : "Connexion"}</h2>
         <p className="muted">{signup ? "Un dossier personnel sera créé à votre nom." : "Retrouvez vos images, vos résultats et les avis de votre médecin."}</p>
         {signup && <Field label="Nom complet" value={f.name} onChange={set("name")} />}
-        <Field label="Identifiant" value={f.username} onChange={set("username")} autoComplete="username" />
+        <Field label={signup ? "Identifiant (adresse Gmail)" : "Identifiant"} value={f.username} onChange={set("username")} autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck="false" maxLength="80" placeholder="nom@gmail.com" />
         <Field label="Mot de passe" type="password" value={f.password} onChange={set("password")} autoComplete={signup ? "new-password" : "current-password"} />
         {signup && <Field label="Confirmer le mot de passe" type="password" value={f.confirm} onChange={set("confirm")} autoComplete="new-password" />}
         {err && <p className="error" role="alert">{err}</p>}

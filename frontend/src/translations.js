@@ -72,7 +72,7 @@ export const WORDS = {
   "Un dossier personnel sera créé à votre nom.": ["A personal record will be created in your name.", "سيتم إنشاء ملف شخصي باسمك."],
   "Nom complet": ["Full name", "الاسم الكامل"], "Identifiant": ["Username", "اسم المستخدم"], "Mot de passe": ["Password", "كلمة المرور"], "Confirmer le mot de passe": ["Confirm password", "تأكيد كلمة المرور"],
   "J'ai déjà un compte": ["I already have an account", "لدي حساب"], "Nouvel utilisateur ? Créer un compte": ["New user? Create an account", "مستخدم جديد؟ أنشئ حسابا"],
-  "Identifiant : 3 caractères minimum, sans espace, accent ni @.": ["Username: at least 3 characters, no space, accent or @.", "اسم المستخدم: 3 أحرف لاتينية على الأقل دون فراغ أو @."],
+  "L'identifiant doit être une adresse Gmail, par exemple nom@gmail.com.": ["The username must be a Gmail address, for example name@gmail.com.", "يجب أن يكون اسم المستخدم عنوان Gmail، مثل name@gmail.com."], "Identifiant (adresse Gmail)": ["Username (Gmail address)", "اسم المستخدم (عنوان Gmail)"],
   "Indiquez votre nom.": ["Enter your name.", "أدخل اسمك."], "Mot de passe : 8 caractères minimum.": ["Password: at least 8 characters.", "كلمة المرور: 8 أحرف على الأقل."], "8 caractères minimum.": ["At least 8 characters.", "8 أحرف على الأقل."],
   "Les deux mots de passe ne correspondent pas.": ["The two passwords do not match.", "كلمتا المرور غير متطابقتين."],
   "Choisissez votre mot de passe": ["Choose your password", "اختر كلمة المرور"], "Première connexion : remplacez le mot de passe provisoire.": ["First login: replace the temporary password.", "أول دخول: غيّر كلمة المرور المؤقتة."],

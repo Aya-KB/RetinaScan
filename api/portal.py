@@ -4,6 +4,7 @@ qu'il envoie, puis demande s'il le veut la vérification du médecin. Un examen 
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import sqlite3
 import time
@@ -18,6 +19,7 @@ from api.followup import patient_followup
 from api.clinic import FAILS, FILES, ONLINE, VIEWED, _hash, create_exam, current_doctor, db, log, now, schema, settings, signed
 
 router = APIRouter(prefix="/api")
+GMAIL = re.compile(r"[a-z0-9](\.?[a-z0-9_+-])*@gmail\.com")      # forme de l'identifiant choisi par un patient ; l'adresse elle-même n'est pas vérifiée
 COOKIE = "pfa_patient"
 VISIBLE = "(status != 'pending' OR created_by IS NULL)"      # résultat connu du patient : avis du médecin, ou image envoyée par le patient
 
@@ -76,13 +78,15 @@ def create_access(pid: int, doc=Depends(current_doctor)):
         p = c.execute("SELECT code FROM live_patients WHERE id = ?", (pid,)).fetchone()
         if p is None:
             raise HTTPException(404, "Patient introuvable.")
+        old = c.execute("SELECT username FROM patient_accounts WHERE patient_id = ?", (pid,)).fetchone()
+        username = old["username"] if old and "@" in old["username"] else p["code"]      # le patient garde l'adresse qu'il a choisie
         c.execute("DELETE FROM patient_accounts WHERE patient_id = ?", (pid,))      # ferme aussi ses sessions
         try:
-            c.execute("INSERT INTO patient_accounts(patient_id, username, salt, pw_hash, must_change, created_at) VALUES (?,?,?,?,1,?)", (pid, p["code"], salt, _hash(password, salt), now()))
+            c.execute("INSERT INTO patient_accounts(patient_id, username, salt, pw_hash, must_change, created_at) VALUES (?,?,?,?,1,?)", (pid, username, salt, _hash(password, salt), now()))
         except sqlite3.IntegrityError:
             raise HTTPException(409, "Un autre patient utilise déjà cet identifiant (majuscules ignorées).")
         log(c, doc["name"], "Accès patient créé ou réinitialisé", p["code"])
-    return dict(username=p["code"], password=password)
+    return dict(username=username, password=password)
 
 
 @router.delete("/patients/{pid}/access")
@@ -97,7 +101,7 @@ def remove_access(pid: int, doc=Depends(current_doctor)):
 
 # ------------------------------------------------------------------ côté patient
 class Login(BaseModel):
-    username: str = Field(max_length=40)
+    username: str = Field(max_length=80)
     password: str = Field(max_length=128)
 
 
@@ -108,7 +112,7 @@ class Change(BaseModel):
 
 class Register(BaseModel):
     name: str = Field(min_length=2, max_length=80)
-    username: str = Field(min_length=3, max_length=40, pattern=r"^[A-Za-z0-9_.-]+$")
+    username: str = Field(max_length=80)
     password: str = Field(min_length=8, max_length=128)
 
 
@@ -117,13 +121,17 @@ def register(body: Register, response: Response):
     """Nouvel utilisateur : crée toujours un NOUVEAU dossier (impossible de s'approprier un dossier existant)."""
     if not settings()["allow_register"]:
         raise HTTPException(403, "La création de compte est fermée : demandez un accès à votre médecin.")
-    salt = secrets.token_bytes(16)
+    salt, email = secrets.token_bytes(16), body.username.strip().lower()
+    if not GMAIL.fullmatch(email):
+        raise HTTPException(400, "L'identifiant doit être une adresse Gmail, par exemple nom@gmail.com.")
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
-        if c.execute("SELECT 1 FROM patients WHERE code = ? COLLATE NOCASE", (body.username,)).fetchone():
+        if c.execute("SELECT 1 FROM patient_accounts WHERE username = ?", (email,)).fetchone():
             raise HTTPException(409, "Cet identifiant est déjà utilisé.")
-        pid = c.execute("INSERT INTO patients(code, name, created_at) VALUES (?,?,?)", (body.username, body.name.strip(), now())).lastrowid
-        c.execute("INSERT INTO patient_accounts(patient_id, username, salt, pw_hash, must_change, created_at) VALUES (?,?,?,?,0,?)", (pid, body.username, salt, _hash(body.password, salt), now()))
+        used = [int(m[1]) for (code,) in c.execute("SELECT code FROM patients").fetchall() if (m := re.fullmatch(r"P-(\d{1,9})", code, re.I))]
+        code = f"P-{max(used, default=0) + 1:04d}"      # numéro de dossier : l'adresse e-mail n'apparaît pas sur les comptes rendus
+        pid = c.execute("INSERT INTO patients(code, name, created_at) VALUES (?,?,?)", (code, body.name.strip(), now())).lastrowid
+        c.execute("INSERT INTO patient_accounts(patient_id, username, salt, pw_hash, must_change, created_at) VALUES (?,?,?,?,0,?)", (pid, email, salt, _hash(body.password, salt), now()))
         _open(response, c, pid)
     return dict(ok=True)
 

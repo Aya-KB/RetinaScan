@@ -206,11 +206,11 @@ def test_admin_supervision(client, case):
     assert len(client.get("/api/admin/models").json()["binary"]["version"]) == 10
     p = TestClient(app)
     client.put("/api/admin/settings", json=dict(clinic_name="", session_hours=8, allow_register=False))
-    new = dict(name="Nouveau", username="nouveau1", password="motdepasse")
+    new = dict(name="Nouveau", username="nouveau1@gmail.com", password="motdepasse")
     assert p.post("/api/portal/register", json=new).status_code == 403
     client.put("/api/admin/settings", json=dict(clinic_name="", session_hours=8, allow_register=True))
     assert p.post("/api/portal/register", json=new).status_code == 200
-    pid = next(a["id"] for a in client.get("/api/admin/accounts").json() if a["username"] == "nouveau1")
+    pid = next(a["id"] for a in client.get("/api/admin/accounts").json() if a["username"] == "nouveau1@gmail.com")
     assert client.patch(f"/api/admin/patients/{pid}", json=dict(code="SMART-1")).status_code == 409
     assert client.patch(f"/api/admin/patients/{pid}", json=dict(code="N-1", name="Renommé")).status_code == 200
     assert p.patch(f"/api/admin/patients/{pid}", json=dict(code="X")).status_code == 401

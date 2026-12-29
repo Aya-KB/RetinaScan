@@ -11,7 +11,7 @@ r = c.get("/api/auth/status")
 assert r.json()["first"] is True and r.headers["cache-control"] == "no-store"      # base vide : aucun compte créé d'avance
 r = c.post("/api/auth/setup", json=dict(name="Admin Essai", password="motdepasse"))
 assert r.status_code == 200 and "secure" in r.headers["set-cookie"].lower()
-r = c.post("/api/portal/register", json=dict(username="essai", password="motdepasse", name="Essai"))
+r = c.post("/api/portal/register", json=dict(username="essai@gmail.com", password="motdepasse", name="Essai"))
 assert r.status_code == 200 and "secure" in r.headers["set-cookie"].lower(), r.text
 assert [c.get(p).status_code for p in ("/docs", "/redoc", "/openapi.json")] == [404] * 3
 """

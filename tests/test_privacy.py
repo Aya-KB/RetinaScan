@@ -92,7 +92,7 @@ def test_lists_only_show_own_patients(client, second, case):
 
 def test_consent_comes_first_and_can_be_withdrawn(client):
     p = browser()
-    p.post("/api/portal/register", json=dict(name="Patient Accord", username="accord1", password="motdepasse"))
+    p.post("/api/portal/register", json=dict(name="Patient Accord", username="accord1@gmail.com", password="motdepasse"))
     user = lambda: p.get("/api/portal/status").json()["user"]
     send = lambda: p.post("/api/portal/timeline", files=image(), data=dict(eye="Œil droit")).status_code
     assert user()["consent_at"] is None and user()["choose"]
@@ -102,7 +102,7 @@ def test_consent_comes_first_and_can_be_withdrawn(client):
     agree(p)
     assert user()["consent_at"] and user()["doctor"]["name"] == "Dr Test" and send() == 200
     assert p.post("/api/portal/consent", json=dict(accept=False)).status_code == 200 and send() == 403
-    assert any(x["code"] == "accord1" for x in client.get("/api/patients").json())      # le dossier médical est conservé
+    assert any(x["name"] == "Patient Accord" for x in client.get("/api/patients").json())      # le dossier médical est conservé
     agree(p)
     assert len(p.get("/api/portal/timeline").json()) == 1
 
@@ -201,3 +201,17 @@ def test_signature_is_private(client, second, case):
         unused = c.execute("SELECT COUNT(*) FROM signatures WHERE active = 0 AND id NOT IN (SELECT signature_id FROM exams WHERE signature_id IS NOT NULL)").fetchone()[0]
     assert unused == 0
     assert '"png"' not in client.get("/api/admin/doctors").text and "data:image" not in client.get("/api/admin/doctors").text
+
+
+def test_patient_signs_up_with_gmail(client):
+    """Identifiant = adresse Gmail, numéro de dossier automatique, adresse gardée si le médecin réinitialise l'accès."""
+    p = browser()
+    sign = lambda username: p.post("/api/portal/register", json=dict(name="Patient Gmail", username=username, password="motdepasse")).status_code
+    assert [sign(x) for x in ("aya", "aya@yahoo.com", "aya kb@gmail.com", "@gmail.com", "aya@gmail.com.fr", "a..b@gmail.com")] == [400] * 6
+    assert sign(" Aya.KB@Gmail.com ") == 200 and sign("aya.kb@gmail.com") == 409
+    assert p.get("/api/portal/status").json()["user"]["username"] == "aya.kb@gmail.com"
+    agree(p)
+    row = next(x for x in client.get("/api/patients").json() if x["name"] == "Patient Gmail")
+    assert re.fullmatch(r"P-\d{4}", row["code"])
+    new = client.post(f"/api/patients/{row['id']}/access").json()
+    assert new["username"] == "aya.kb@gmail.com" and browser().post("/api/portal/login", json=new).status_code == 200
