@@ -33,7 +33,7 @@ export function Filters({ value, options, onPick, q, onSearch, placeholder }) {
   return (
     <div className="people-bar">
       <div className="tabs-l" role="group" aria-label="Afficher">{options.map(([k, label, n]) => <button key={k} className={value === k ? "active" : ""} aria-pressed={value === k} onClick={() => onPick(k)}>{label}<span className="count">{n}</span></button>)}</div>
-      {onSearch && <input placeholder={placeholder} aria-label={placeholder} value={q} onChange={(e) => onSearch(e.target.value)} />}
+      <input placeholder={placeholder} aria-label={placeholder} value={q} onChange={(e) => onSearch(e.target.value)} />
     </div>
   );
 }
@@ -128,6 +128,7 @@ export function Accounts({ fail, go }) {
   const [list, setList] = useState(null);
   const [old, setOld] = useState([]);      // dossiers archivés
   const [tab, setTab] = useState("all");
+  const [q, setQ] = useState("");
   const [secret, setSecret] = useState(null);
   const [note, setNote] = useState(null);
   const [sheet, setSheet] = useState(null);
@@ -139,7 +140,7 @@ export function Accounts({ fail, go }) {
   };
   const close = () => setSheet(null);
   if (!list) return <Loading />;
-  const lonely = list.filter((a) => !a.doctor_active), archived = tab === "archived", rows = archived ? old : tab === "alone" ? lonely : list;
+  const lonely = list.filter((a) => !a.doctor_active), archived = tab === "archived", all = archived ? old : tab === "alone" ? lonely : list, rows = all.filter((a) => has(q, a.code, a.name, a.username, a.doctor));
   const more = (a) => [{ label: "Historique des opérations", icon: "reports", run: () => go("journal", { role: "patient", id: a.id, name: a.name || a.code }) },
     a.username && { label: "Nouveau mot de passe", icon: "key", run: run(`Réinitialiser le mot de passe de ${a.code} ?`, () => api(`/admin/patients/${a.id}/access`, { method: "POST" })) }].filter(Boolean);
   return (
@@ -147,9 +148,9 @@ export function Accounts({ fail, go }) {
       <Head title="Patients" text="Voir et supprimer les comptes des patients." />
       {secret && <Secret value={secret} onClose={() => setSecret(null)} />}
       {note && <p className="notice accepted" role="status">{note}</p>}
-      <Filters value={tab} onPick={setTab} options={[["all", "Tous", list.length], ["alone", "Sans médecin", lonely.length], ["archived", "Archivés", old.length]]} />
+      <Filters value={tab} onPick={setTab} q={q} onSearch={setQ} placeholder="Rechercher un patient" options={[["all", "Tous", list.length], ["alone", "Sans médecin", lonely.length], ["archived", "Archivés", old.length]]} />
       {tab === "alone" && lonely.length > 0 && <p className="notice">Aucun médecin ne voit ces dossiers. Le patient choisit son médecin à sa prochaine connexion.</p>}
-      {!rows.length ? <p className="empty-state">{archived ? "Aucun dossier archivé." : tab === "alone" ? "Tous les patients ont un médecin." : "Aucun patient enregistré."}</p> : archived ? (
+      {!rows.length ? <p className="empty-state">{all.length ? "Aucun patient ne correspond." : archived ? "Aucun dossier archivé." : tab === "alone" ? "Tous les patients ont un médecin." : "Aucun patient enregistré."}</p> : archived ? (
         <div className="tablewrap">
           <table className="etable flat people">
             <thead><tr><th>Patient</th><th>Archivé le</th><th>Par</th><th>Actions</th></tr></thead>
