@@ -233,7 +233,7 @@ Deux méthodes complémentaires produisent une carte des zones importantes :
 Une carte convaincante n'est pas forcément fidèle. Nous la testons donc par suppression et insertion de pixels~\cite{rise}, et par comparaison avec un modèle non entraîné~\cite{sanity}. Même fidèle, une carte montre où le modèle regarde ; elle ne prouve pas qu'une lésion s'y trouve.
 
 \section{Recherche documentaire et assistant}
-L'approche RAG~\cite{rag} consiste à retrouver des passages dans une base de documents avant de répondre. Dans RetinaScan, les passages sont retrouvés par TF-IDF, sur l'ordinateur local, et affichés avec leur source. Par défaut, la réponse est le passage lui-même, sans modèle de langage, ce qui évite les réponses inventées. Un modèle local (Ollama) peut être activé par l'administrateur pour reformuler ces passages. Les demandes liées au dossier, comme « explique mon résultat » ou « compare mes examens », sont reconnues par des mots-clés : la réponse est alors construite à partir des examens enregistrés.
+L'approche RAG~\cite{rag} consiste à retrouver des passages dans une base de documents avant de répondre. Dans RetinaScan, les passages sont retrouvés par TF-IDF, sur l'ordinateur local, et affichés avec leur source. La réponse est le passage lui-même, sans modèle de langage, ce qui évite les réponses inventées. Les demandes liées au dossier, comme « explique mon résultat » ou « compare mes examens », sont reconnues par des mots-clés : la réponse est alors construite à partir des examens enregistrés.
 
 \section{Technologies de développement}
 \subsection{PyTorch, OpenCV et scikit-learn}
@@ -285,7 +285,7 @@ L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur com
 \item Donner au patient un accès personnel à ses résultats et à ses rappels.
 \item Proposer au patient et au médecin un assistant qui conserve leurs conversations.
 \item Permettre à une personne de demander un compte, ouvert seulement après l'accord d'un administrateur ; un médecin doit fournir un justificatif.
-\item Fournir à l'administrateur les comptes, le journal d'activité, les réglages, la sauvegarde chiffrée et la restauration.
+\item Fournir à l'administrateur les comptes, le journal d'activité, la sauvegarde chiffrée et la restauration.
 \end{itemize}
 
 \section{Besoins non fonctionnels}

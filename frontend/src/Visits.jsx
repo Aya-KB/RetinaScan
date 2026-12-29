@@ -111,7 +111,7 @@ function Hours({ agenda, onSave, fail }) {
           <fieldset><legend>Jours de consultation</legend><div className="slots">{DAYS.map((d, i) => <button type="button" key={d} aria-pressed={a.days.includes(i)} onClick={() => set({ days: a.days.includes(i) ? a.days.filter((x) => x !== i) : [...a.days, i] })}>{d}</button>)}</div></fieldset>
           <div className="parts">{part("morning", "Matin", ["09:00", "12:00"])}{part("afternoon", "Après-midi", ["14:00", "17:00"])}
             <label>Durée d'un rendez-vous<select value={a.minutes} onChange={(e) => set({ minutes: Number(e.target.value) })}>{[15, 20, 30, 45, 60].map((m) => <option key={m} value={m}>{`${m} min`}</option>)}</select></label></div>
-          <div className="off"><label>Ajouter un jour d'absence<input type="date" value={off} onChange={(e) => setOff(e.target.value)} /></label>
+          <div className="v-off"><label>Ajouter un jour d'absence<input type="date" value={off} onChange={(e) => setOff(e.target.value)} /></label>
             <button type="button" className="secondary auto" disabled={!off} onClick={() => { set({ off: [...new Set([...a.off, off])].sort() }); setOff(""); }}>Ajouter</button></div>
           {a.off.length > 0 && <div className="chips-r">{a.off.map((d) => <button type="button" key={d} onClick={() => set({ off: a.off.filter((x) => x !== d) })} aria-label={tr("Retirer l'absence du {d}", { d: dFr(d) })}>{dFr(d)} ×</button>)}</div>}
         </>

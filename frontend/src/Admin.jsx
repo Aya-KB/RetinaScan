@@ -1,4 +1,4 @@
-// Espace administrateur : comptes, examens, notifications, journal, modèles, réglages, sauvegarde et restauration
+// Espace administrateur : comptes, examens, notifications, journal, modèles, sauvegarde et restauration
 import { useEffect, useRef, useState } from "react";
 import { GRADES, api, pct } from "./shared.js";
 import { AuthForm, DoctorPassword, dFr, dtFr } from "./Doctor.jsx";
@@ -7,7 +7,7 @@ import { CountUp, Icon, Loading } from "./ui.jsx";
 import { ask, tr } from "./lang.js";
 
 const SECTIONS = [["overview", "Vue d'ensemble", "dashboard"], ["doctors", "Médecins et admins", "patients"], ["accounts", "Accès patients", "key"],
-  ["alerts", "Notifications", "alerts"], ["journal", "Journal d'activité", "reports"], ["settings", "Paramètres", "settings"], ["system", "Système et sauvegarde", "system"]];
+  ["alerts", "Notifications", "alerts"], ["journal", "Journal d'activité", "reports"], ["system", "Système et sauvegarde", "system"]];
 const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} Go` : `${(n / 1e6).toFixed(1)} Mo`).replace(".", ",");
 const has = (q, ...v) => v.some((x) => (x || "").toLowerCase().includes(q.trim().toLowerCase()));
@@ -260,32 +260,6 @@ function Notices({ fail, onCount }) {
   );
 }
 
-function Settings({ fail }) {
-  const [f, setF] = useState(null);
-  const [msg, setMsg] = useState(null);
-  useEffect(() => { api("/admin/settings").then(setF).catch(fail); }, []);
-  const set = (k, v) => { setMsg(null); setF({ ...f, [k]: v }); };
-  const save = async (e) => {
-    e.preventDefault();
-    try { setF(await api("/admin/settings", json("PUT", { ...f, session_hours: Number(f.session_hours) }))); setMsg("Paramètres enregistrés."); } catch (x) { fail(x); }
-  };
-  if (!f) return <Loading />;
-  return (
-    <>
-      <Head title="Paramètres" text="Les réglages communs à toute l'application." />
-      <form className="mini-form" onSubmit={save}>
-        <label>Nom de l'établissement (affiché sur les comptes rendus)<input maxLength="80" value={f.clinic_name} onChange={(e) => set("clinic_name", e.target.value)} placeholder="ex. Centre de dépistage" /></label>
-        <label>Durée d'une session, en heures<input type="number" required min="1" max="24" value={f.session_hours} onChange={(e) => set("session_hours", e.target.value)} /></label>
-        <label className="check"><input type="checkbox" checked={f.allow_register} onChange={(e) => set("allow_register", e.target.checked)} /> Les patients peuvent créer leur compte eux-mêmes</label>
-        <label>Modèle de langage local (facultatif)<input maxLength="80" pattern="[A-Za-z0-9_.:\/\-]*" value={f.llm_model} onChange={(e) => set("llm_model", e.target.value)} placeholder="vide : l'assistant affiche les passages trouvés" /></label>
-        <p className="muted small">Avec Ollama installé sur cet ordinateur, indiquez ici le nom d'un modèle téléchargé : il reformulera les passages trouvés, sources comprises. Aucune donnée ne sort de l'ordinateur.</p>
-        {msg && <p className="notice" role="status">{msg}</p>}
-        <button className="primary auto">Enregistrer</button>
-      </form>
-    </>
-  );
-}
-
 const TASKS = { binary: "Détection", multiclass: "Degré de gravité" };
 function System({ fail, onRestored }) {
   const [s, setS] = useState(null);
@@ -369,7 +343,7 @@ function AdminWorkspace({ onLogout }) {
   const [count, setCount] = useState(0);      // notifications non lues
   useEffect(() => { api("/admin/alerts").then((r) => setCount(r.length)).catch(() => {}); }, [section]);
   const go = (k) => { setErr(null); setSection(k); };
-  const View = { overview: Overview, doctors: Doctors, accounts: Accounts, alerts: Notices, journal: Journal, settings: Settings, system: System }[section];
+  const View = { overview: Overview, doctors: Doctors, accounts: Accounts, alerts: Notices, journal: Journal, system: System }[section];
   return (
     <div className="clinic">
       <aside className="plist">

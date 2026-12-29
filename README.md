@@ -25,7 +25,7 @@ src/faithfulness.py    fiabilité des explications : suppression, insertion, has
 src/robustness.py      flou, obscurité, bruit, JPEG, faible contraste                   (R13)
 src/check_bias.py      la taille d'image (donc l'appareil) suffit-elle à deviner ?     (R13)
 api/main.py            API FastAPI (prédiction + explications)                          (R12)
-api/admin.py           espace admin : comptes, journal, réglages, sauvegarde et restauration
+api/admin.py           espace admin : comptes, journal, sauvegarde et restauration
 api/insight.py         règles lisibles : incertitude, priorité, macula, évolution, facteurs
 api/smart.py           assistant, recherche, alertes, mesures, notifications, bibliothèque
 api/vault.py           chiffrement des sauvegardes (AES-256-GCM)
@@ -128,7 +128,7 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Un seul assistant pour le patient et le médecin** : un bouton ouvre la même fenêtre dans les deux espaces. Conversations enregistrées, à chercher, épingler, renommer ou supprimer ;
   import par bouton, glisser-déposer ou coller ; question écrite ou dictée ; réponse à copier ou à écouter ; grand écran ; page « À propos ».
   Patient : résultat, Grad-CAM, comparaison, évolution, résumé et rapport PDF. Médecin : recherche dans les dossiers, sources cliniques, documents PDF, analyse d'une image.
-  Les questions sont reconnues par des mots-clés, et les passages retrouvés affichent leur source. Avec un modèle Ollama local, réglé par l'admin, il les reformule.
+  Les questions sont reconnues par des mots-clés, et les passages retrouvés affichent leur source.
 - **Apprentissage des corrections** : export sans identité à l'adresse `/api/learning/export.zip` (médecin connecté), puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
 - **Mon compte** (trois espaces) : menu en haut à droite avec profil, paramètres (langue, mode sombre, assistant), changement de mot de passe et déconnexion.
 - **Langues** : français, anglais ou arabe dans les trois espaces (patient, médecin, admin) ; darija dans l'espace patient (ailleurs, l'arabe la remplace).
@@ -137,7 +137,7 @@ Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN`
 - **Un patient, un médecin** : un médecin ne voit que les patients qu'il a ajoutés ou qui l'ont choisi (listes, recherche, alertes, statistiques, exports, archives). Le patient peut changer de médecin, l'administrateur peut lui en attribuer un sans ouvrir le dossier.
 - **Accord du patient** : demandé à la première connexion, avant toute analyse, et retirable. « Vos données » explique leur usage et montre quels médecins ont ouvert le dossier. Pour un patient sans compte, le médecin recueille l'accord hors de l'application.
 - **Suivi du patient** : rappels, notifications, fichier d'agenda, mesures, évolution, comptes rendus.
-- **Espace admin** : comptes des médecins et des patients, suivi des examens, version des modèles, notifications, réglages, journal,
+- **Espace admin** : comptes des médecins et des patients, suivi des examens, version des modèles, notifications, journal,
   sauvegarde chiffrée par mot de passe et restauration. Un médecin n'est accepté que sur preuves : spécialité, numéro d'Ordre, lieu d'exercice, contact et justificatif (photo ou PDF), avec trois points à contrôler ; un refus est motivé et le demandeur lit le motif. L'application ne confirme pas elle-même le numéro auprès de l'Ordre. Il gère l'identité et les accès, jamais les données médicales. Connexion par nom et mot de passe. Comptes médecin et administrateur séparés : chacun n'ouvre que son espace. Le premier compte créé est administrateur ; il crée ensuite les autres comptes, ou accepte les demandes faites avec « Créer un compte » sur les écrans de connexion médecin et admin ; la réponse s'affiche sur l'écran de connexion du navigateur qui a fait la demande. Seuls des totaux anonymes y figurent.
 
 **Limites de ces aides** : ce sont des règles choisies pour le projet, sans validation clinique. L'application ne calcule pas de probabilité
