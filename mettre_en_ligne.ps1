@@ -22,8 +22,6 @@ $env:PFA_ONLINE = "1"
 $journal = Join-Path $env:TEMP "retinascan-tunnel-$PID.log"
 $api = $null; $tunnel = $null
 try {
-    & $python -m api.demo
-    if ($LASTEXITCODE -ne 0) { Stop-Launch "La base de démonstration n'a pas pu être préparée." }
     Write-Host "Démarrage de l'API..."
     $api = Start-Process $python -ArgumentList "-m", "uvicorn", "api.main:app", "--port", $Port, "--log-level", "warning" -NoNewWindow -PassThru
     for ($i = 0; $i -lt 90 -and -not $api.HasExited -and -not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
@@ -63,6 +61,9 @@ try {
         Pop-Location
         if ($sent -ne 0) { Stop-Launch "L'envoi sur Vercel a échoué : voir le message ci-dessus." }
         Write-Host "`nRetinaScan est en ligne. Son adresse fixe est affichée ci-dessus et sur vercel.com, projet retinascan, « Domains »." -ForegroundColor Green
+    }
+    if ((Invoke-RestMethod "http://127.0.0.1:$Port/api/auth/status").first) {
+        Write-Host "Aucun compte administrateur : créez-le tout de suite dans l'espace admin du site. Le premier visiteur qui le fait devient administrateur." -ForegroundColor Yellow
     }
     Write-Host "Laissez cette fenêtre ouverte et le PC allumé, sans mise en veille. Ctrl+C coupe l'accès."
     while (-not $api.HasExited -and -not $tunnel.HasExited) { Start-Sleep 2 }
