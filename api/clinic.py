@@ -111,6 +111,8 @@ schema(SCHEMA, (("doctors", "active", "INTEGER NOT NULL DEFAULT 1"), ("doctors",
                 ("exams", "ai_only", "INTEGER NOT NULL DEFAULT 0"), ("exams", "asked_at", "TEXT"),      # image du patient : 1 tant qu'il ne demande pas la vérification du médecin
                 *[("doctors", k, "TEXT") for k in ("specialty", "order_number", "workplace", "city", "contact", "proof", "verified_at", "verified_by")],
                 ("account_requests", "reason", "TEXT"), ("journal", "alert", "INTEGER NOT NULL DEFAULT 0"), ("journal", "patient_id", "INTEGER"),
+                ("journal", "role", "TEXT"), ("journal", "person", "INTEGER"),      # auteur : patient, doctor ou admin, et son numéro
+               
                 ("patients", "doctor_id", "INTEGER REFERENCES doctors(id)"),      # médecin qui suit le patient : le seul à voir son dossier
                 ("doctors", "closed_at", "TEXT"),      # compte supprimé dont le nom reste sur des comptes rendus signés
                 ("exams", "signature_id", "INTEGER"), ("exams", "stamp_id", "INTEGER"),      # images présentes au moment de la signature
@@ -130,16 +132,24 @@ def now():
 def log(c, actor, action, detail=None, alert=False):
     """Journal d'activité lu par l'administrateur (alert : à signaler). Ne jamais y écrire de résultat médical ni de mot de passe."""
     c.execute("INSERT INTO journal(at, actor, action, detail, alert) VALUES (?,?,?,?,?)", (now(), actor, action, detail, int(alert)))
+    c.execute(f"UPDATE journal SET {AUTHOR} WHERE id = last_insert_rowid()")
 
 
+# L'auteur est retrouvé par son nom (médecin, admin), son identifiant ou son numéro de dossier (patient) ; rien pour « Système » et « Inconnu »
+AUTHOR = """(role, person) = (SELECT role, id FROM (
+  SELECT CASE WHEN is_admin = 1 THEN 'admin' ELSE 'doctor' END AS role, id, closed_at IS NOT NULL AS old FROM doctors WHERE name = journal.actor
+  UNION ALL SELECT 'patient', patient_id, 0 FROM patient_accounts WHERE username = journal.actor
+  UNION ALL SELECT 'patient', id, 1 FROM patients WHERE code = journal.actor) ORDER BY old LIMIT 1)"""
 VIEWED = "Dossier consulté"
+CHAT = ("Conversation commencée", "Conversation supprimée", "Réponse de l'assistant aimée", "Réponse de l'assistant pas aimée")
 
 
 def log_view(c, doc, pid):
     """Note qui ouvre un dossier, une fois par heure au plus pour un même médecin et un même patient. Le patient peut lire ces lignes."""
     since = (dt.datetime.now() - dt.timedelta(hours=1)).isoformat(timespec="seconds")
     if not c.execute("SELECT 1 FROM journal WHERE action = ? AND patient_id = ? AND actor = ? AND at > ?", (VIEWED, pid, doc["name"], since)).fetchone():
-        c.execute("INSERT INTO journal(at, actor, action, detail, patient_id) SELECT ?, ?, ?, code, id FROM patients WHERE id = ?", (now(), doc["name"], VIEWED, pid))
+        c.execute("INSERT INTO journal(at, actor, action, detail, patient_id, role, person) SELECT ?, ?, ?, code, id, ?, ? FROM patients WHERE id = ?",
+                  (now(), doc["name"], VIEWED, "admin" if doc["is_admin"] else "doctor", doc["id"], pid))
 
 
 SETTINGS = dict(clinic_name="", session_hours=SESSION_HOURS, allow_register=True, llm_model="")

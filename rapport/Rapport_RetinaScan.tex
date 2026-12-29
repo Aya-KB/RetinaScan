@@ -243,7 +243,7 @@ FastAPI expose les modèles et les données sous forme d'une API REST en Python.
 \subsection{React et Vite}
 React, associé à l'outil Vite, permet de construire les trois espaces de l'application avec des composants réutilisables.
 \subsection{Kaggle, Git et tests automatisés}
-Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 76 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
+Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 77 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
 
 \section*{Conclusion}
 Ce chapitre a présenté les notions et les outils à la base de RetinaScan. Le chapitre suivant précise les besoins auxquels la solution doit répondre.
@@ -286,7 +286,8 @@ L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur com
 \item Proposer au patient et au médecin un assistant qui conserve leurs conversations.
 \item Permettre à une personne de demander un compte, ouvert seulement après l'accord d'un administrateur ; un médecin doit fournir un justificatif.
 \item Permettre à chaque personne de modifier ses informations et de supprimer son compte, et à l'administrateur de le faire pour elle.
-\item Fournir à l'administrateur les comptes, le journal d'activité, la sauvegarde chiffrée et la restauration.
+\item Montrer à l'administrateur le nombre de conversations et d'avis par patient et par médecin, sans le contenu des échanges.
+\item Fournir à l'administrateur les comptes, l'historique des opérations, la sauvegarde chiffrée et la restauration.
 \end{itemize}
 
 \section{Besoins non fonctionnels}
@@ -427,7 +428,7 @@ Le médecin indique ses jours, ses heures, la durée d'un rendez-vous et ses abs
 \node[b,below=of r] (p) {Passages et sources affichés};\node[b,below=of p] (o) {Reformulation locale (facultative)};
 \draw[f] (q)--(u);\draw[f] (u)--node[above,font=\footnotesize]{oui}(c);\draw[f] (u)--node[right,font=\footnotesize]{non}(n);\draw[f] (n)--node[above,font=\footnotesize]{oui}(e);\draw[f] (n)--node[right,font=\footnotesize]{non}(r);\draw[f] (f1)--(r);\draw[f] (r)--(p);\draw[f] (p)--(o);
 \end{tikzpicture}\caption{Fonctionnement de l'assistant (espace patient)}\end{figure}
-Un bouton ouvre le même assistant dans l'espace patient et dans l'espace médecin. Les conversations sont enregistrées : on peut les rechercher, les épingler, les renommer ou les supprimer. L'utilisateur écrit ou dicte sa question, importe une image et peut écouter la réponse.
+Un bouton ouvre le même assistant dans l'espace patient et dans l'espace médecin. Les conversations sont enregistrées : on peut les rechercher, les épingler, les renommer ou les supprimer. L'utilisateur écrit ou dicte sa question, importe une image et peut écouter la réponse. Il peut aussi l'évaluer avec \og J'aime \fg{} ou \og Je n'aime pas \fg{}.
 
 Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossier, et les signes d'urgence sont recherchés avant toute réponse. Le médecin recherche parmi ses patients, consulte les sources cliniques et les documents PDF qu'il a ajoutés, ou lance l'analyse d'une image. La dictée utilise le service vocal du navigateur, qui peut transmettre la voix à l'extérieur : l'application demande donc un accord avant la première utilisation.
 
@@ -444,7 +445,7 @@ Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossi
 \item Un médecin qui change de nom, de spécialité ou de numéro d'Ordre doit être vérifié de nouveau par un administrateur.
 \item L'administrateur peut modifier l'identité et les accès d'un patient, mais aucune donnée médicale.
 \item Les sauvegardes sont chiffrées avec AES-256-GCM. La clé est dérivée par scrypt d'un mot de passe choisi par l'administrateur, qui n'est enregistré nulle part. Un fichier modifié ou incomplet est refusé.
-\item Les connexions, validations, archivages et modifications de comptes sont inscrites dans un journal.
+\item Les connexions, validations, archivages et modifications de comptes sont inscrites dans un journal. Il peut être filtré par type de compte ou par personne.
 \end{itemize}
 
 \subsection*{Vérification des médecins}
@@ -507,8 +508,10 @@ Chaque ligne permet de modifier ou de supprimer un compte. Une suppression est e
 L'administrateur compare le document aux informations déclarées. Le bouton d'acceptation reste inactif tant que les trois points ne sont pas cochés. Le document affiché ici est fictif.
 \renewcommand{\hautcap}{0.3}\capture{ui_acces.png}{Comptes des patients et médecin attribué}
 L'administrateur modifie ou supprime les comptes des patients, restaure un dossier archivé et peut attribuer un médecin à un patient, sans voir ses images ni ses résultats.
-\renewcommand{\hautcap}{0.42}\capture{ui_journal.png}{Journal d'activité}
-Le journal indique qui a fait quoi et quand, y compris les consultations de dossiers.
+\renewcommand{\hautcap}{0.28}\capture{ui_usage.png}{Utilisation de l'assistant}
+L'administrateur suit le nombre de conversations, de questions et d'avis de chaque personne. Il ne peut pas lire les échanges.
+\renewcommand{\hautcap}{0.42}\capture{ui_journal.png}{Historique des opérations}
+L'historique indique qui a fait quoi et quand, y compris les consultations de dossiers. L'administrateur peut afficher les opérations d'une seule personne.
 \renewcommand{\hautcap}{0.4}\capture{ui_admin.png}{Modèles en service et sauvegarde}
 L'administrateur voit quels modèles sont en service, avec leur version, et gère les sauvegardes chiffrées.
 

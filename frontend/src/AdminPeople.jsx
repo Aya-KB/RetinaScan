@@ -27,9 +27,9 @@ function Secret({ value, onClose }) {
   );
 }
 
-const Person = ({ name, sub, me }) => <div className="person"><Avatar name={name} /><p><b><bdi translate="no">{name}</bdi>{me && <> (vous)</>}</b>{sub && <small>{sub}</small>}</p></div>;
+export const Person = ({ name, sub, me }) => <div className="person"><Avatar name={name} /><p><b><bdi translate="no">{name}</bdi>{me && <> (vous)</>}</b>{sub && <small>{sub}</small>}</p></div>;
 
-function Filters({ value, options, onPick, q, onSearch, placeholder }) {
+export function Filters({ value, options, onPick, q, onSearch, placeholder }) {
   return (
     <div className="people-bar">
       <div className="tabs-l" role="group" aria-label="Afficher">{options.map(([k, label, n]) => <button key={k} className={value === k ? "active" : ""} aria-pressed={value === k} onClick={() => onPick(k)}>{label}<span className="count">{n}</span></button>)}</div>
@@ -95,7 +95,7 @@ function AccountSheet({ d, admin, onClose, onDone, fail }) {      // d : compte 
   );
 }
 
-export function Doctors({ fail, onAccount }) {
+export function Doctors({ fail, onAccount, go }) {
   const [list, setList] = useState(null);
   const [tab, setTab] = useState("doctors");
   const [q, setQ] = useState("");
@@ -118,7 +118,8 @@ export function Doctors({ fail, onAccount }) {
   const all = known.filter((d) => d.is_admin === admins), rows = all.filter((d) => has(q, d.name, d.specialty, d.city, d.order_number));
   const state = (d) => (!d.active ? <State color={OFF}>Désactivé</State> : d.must_change ? <State color={WAIT}>Provisoire</State> : <State color={OK}>Actif</State>);
   const more = (d) => [
-    !d.is_admin && { label: d.verified_at ? "Voir son dossier" : "Vérifier son justificatif", icon: "reports", run: () => show(d) },
+    { label: "Historique des opérations", icon: "reports", run: () => go("journal", { role: d.is_admin ? "admin" : "doctor", id: d.id, name: d.name }) },
+    !d.is_admin && { label: d.verified_at ? "Voir son dossier" : "Vérifier son justificatif", icon: "shield", run: () => show(d) },
     d.me ? { label: "Changer mon mot de passe", icon: "key", run: () => setSheet(["password", d]) }
       : d.active && { label: "Nouveau mot de passe", icon: "key", run: run(`Réinitialiser le mot de passe de ${d.name} ? Sa session sera fermée.`, () => api(`/admin/doctors/${d.id}/reset`, { method: "POST" })) },
     !d.me && (d.active ? { label: "Désactiver le compte", icon: "close", run: run(`Désactiver le compte de ${d.name} ? Ses relectures sont conservées.`, patch(d, { active: false })) } : { label: "Réactiver le compte", icon: "check", run: run(null, patch(d, { active: true })) }),
@@ -186,7 +187,7 @@ function PatientSheet({ a, onClose, onDone, fail }) {      // a : patient à mod
   );
 }
 
-export function Accounts({ fail }) {
+export function Accounts({ fail, go }) {
   const [list, setList] = useState(null);
   const [old, setOld] = useState([]);      // dossiers archivés
   const [tab, setTab] = useState("all");
@@ -209,11 +210,11 @@ export function Accounts({ fail }) {
   if (!list) return <Loading />;
   const lonely = list.filter((a) => !a.doctor_active), archived = tab === "archived", all = archived ? old : tab === "alone" ? lonely : list, rows = all.filter((a) => has(q, a.code, a.name, a.username, a.doctor));
   const access = (a, method) => () => api(`/admin/patients/${a.id}/access`, { method });
-  const more = (a) => (a.username ? [
+  const more = (a) => [{ label: "Historique des opérations", icon: "reports", run: () => go("journal", { role: "patient", id: a.id, name: a.name || a.code }) }, ...(a.username ? [
     { label: "Nouveau mot de passe", icon: "key", run: run(`Réinitialiser le mot de passe de ${a.code} ?`, access(a, "POST")) },
     a.active ? { label: "Désactiver l'accès", icon: "close", run: run(`Désactiver l'accès de ${a.code} ? Le patient ne pourra plus se connecter ; son dossier est conservé.`, () => api(`/admin/accounts/${a.id}`, json("PATCH", { active: false }))) }
       : { label: "Réactiver l'accès", icon: "check", run: run(null, () => api(`/admin/accounts/${a.id}`, json("PATCH", { active: true }))) },
-  ] : [{ label: "Créer l'accès", icon: "key", run: run(null, access(a, "POST")) }]);
+  ] : [{ label: "Créer l'accès", icon: "key", run: run(null, access(a, "POST")) }])];
   return (
     <>
       <Head title="Patients" text="Créer, modifier ou supprimer les comptes des patients, et leur choisir un médecin."><button className="primary auto" onClick={() => { setSheet(["edit", null]); setSecret(null); }}>Ajouter un patient</button></Head>

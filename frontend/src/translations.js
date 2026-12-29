@@ -369,4 +369,9 @@ export const WORDS = {
   "Si vous avez des examens ou des mesures, votre dossier médical reste archivé. Sinon, il est effacé.": ["If you have exams or measurements, your medical record stays archived. Otherwise it is erased.", "إذا كانت لديك فحوص أو قياسات، يبقى ملفك الطبي في الأرشيف. وإلا يُمحى."],
   "Mot de passe incorrect.": ["Incorrect password.", "كلمة المرور غير صحيحة."],
   "Ce médecin a quitté l'application": ["This doctor has left the application", "غادر هذا الطبيب التطبيق"],
+  "Récentes": ["Recent", "الأخيرة"],
+  "J'aime": ["Like", "أعجبني"],
+  "Je n'aime pas": ["Dislike", "لم يعجبني"],
+  "Réponse introuvable.": ["Answer not found.", "الجواب غير موجود."],
+  "L'administrateur voit seulement leur nombre et vos avis « J'aime », jamais leur contenu.": ["The administrator only sees how many there are and your “Like” ratings, never their content.", "لا يرى المسؤول إلا عددها وتقييماتك «أعجبني»، ولا يرى محتواها أبدا."],
 };

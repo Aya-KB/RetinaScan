@@ -2,12 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { GRADES, api, pct } from "./shared.js";
 import { AuthForm, DoctorPassword, dFr, dtFr } from "./Doctor.jsx";
-import { Accounts, Doctors, Head, OFF, OK, State, WAIT, has, json } from "./AdminPeople.jsx";
+import { Accounts, Doctors, Filters, Head, Person, OFF, OK, State, WAIT, has, json } from "./AdminPeople.jsx";
 import { CountUp, Icon, Loading, useProfile } from "./ui.jsx";
 import { tr } from "./lang.js";
 
 const SECTIONS = [["overview", "Vue d'ensemble", "dashboard"], ["doctors", "Médecins et admins", "patients"], ["accounts", "Patients", "user"],
-  ["alerts", "Notifications", "alerts"], ["journal", "Journal d'activité", "reports"], ["system", "Système et sauvegarde", "system"]];
+  ["use", "Assistant", "chat"], ["alerts", "Notifications", "alerts"], ["journal", "Historique", "reports"], ["system", "Système et sauvegarde", "system"]];
 const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} Go` : `${(n / 1e6).toFixed(1)} Mo`).replace(".", ",");
 
 function Lines({ rows }) {
@@ -54,22 +54,61 @@ function Overview({ go, fail }) {
           {o.days.map((d, i) => <div key={d.day}><b>{d.exams || ""}</b><i style={{ height: `${(d.exams / max) * 110 + 3}px`, background: d.exams ? "var(--cobalt)" : "var(--line)", animationDelay: `${i * 0.03}s` }} /><span>{d.day.slice(8)}/{d.day.slice(5, 7)}</span></div>)}
         </div>
       </div>
-      <div className="sec-row"><h3 className="sec">Dernières actions</h3><button className="link" onClick={() => go("journal")}>Tout le journal</button></div>
+      <div className="sec-row"><h3 className="sec">Dernières actions</h3><button className="link" onClick={() => go("journal")}>Tout l'historique</button></div>
       <Lines rows={rows} />
     </>
   );
 }
 
-function Journal({ fail }) {
+const LISTS = [["", "Tout"], ["patient", "Patients"], ["doctor", "Médecins"], ["admin", "Administrateurs"], ["chat", "Assistant"]];
+function Journal({ fail, person, go }) {      // person : { role, id, name }, opérations d'une seule personne
   const [rows, setRows] = useState(null);
+  const [list, setList] = useState("");
   const [q, setQ] = useState("");
-  useEffect(() => { api("/admin/journal").then(setRows).catch(fail); }, []);
-  if (!rows) return <Loading />;
+  const key = person ? `role=${person.role}&person=${person.id}` : list === "chat" ? "topic=chat" : list ? `role=${list}` : "";
+  useEffect(() => { let live = true; setRows(null); api(`/admin/journal?${key}`).then((r) => live && setRows(r)).catch(fail); return () => { live = false; }; }, [key]);
   return (
     <>
-      <Head title="Journal d'activité" text="Connexions, comptes, validations et archivages : les 300 dernières actions, et les 300 dernières consultations de dossiers." />
-      <input className="search" placeholder="Filtrer par action, personne ou détail" aria-label="Filtrer le journal" value={q} onChange={(e) => setQ(e.target.value)} />
-      <Lines rows={rows.filter((r) => has(q, r.action, r.actor, r.detail, tr(r.action), tr(r.detail)))} />
+      <Head title="Historique des opérations" text="Qui a fait quoi, et quand. Les 300 dernières actions, les 300 derniers dossiers consultés et les 300 dernières opérations de l'assistant." />
+      <div className="people-bar">
+        {person ? <p className="one-person"><span>{tr("Opérations de {a}", { a: person.name })}</span><button className="link" onClick={() => go("journal")}>Voir tout le monde</button></p>
+          : <div className="tabs-l" role="group" aria-label="Afficher">{LISTS.map(([k, label]) => <button key={k} className={list === k ? "active" : ""} aria-pressed={list === k} onClick={() => setList(k)}>{label}</button>)}</div>}
+        <input className="wide" placeholder="Filtrer par action, personne ou détail" aria-label="Filtrer le journal" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {rows ? <Lines rows={rows.filter((r) => has(q, r.action, r.actor, r.detail, tr(r.action), tr(r.detail)))} /> : <Loading />}
+    </>
+  );
+}
+
+// Usage de l'assistant : des nombres seulement, le contenu des conversations n'arrive jamais ici
+function Use({ fail, go }) {
+  const [list, setList] = useState(null);
+  const [tab, setTab] = useState("patient");
+  const [q, setQ] = useState("");
+  useEffect(() => { api("/admin/assistant").then(setList).catch(fail); }, []);
+  if (!list) return <Loading />;
+  const sum = (k) => list.reduce((s, x) => s + x[k], 0), of = (r) => list.filter((x) => x.role === r), all = of(tab), rows = all.filter((x) => has(q, x.name, x.code));
+  return (
+    <>
+      <Head title="Utilisation de l'assistant" text="Nombre de conversations et avis, par patient et par médecin. Le contenu des conversations reste privé." />
+      <div className="kpis four">{[["Conversations", "chats"], ["Questions posées", "questions"], ["J'aime", "likes"], ["Je n'aime pas", "dislikes"]].map(([label, k]) => <button key={k} disabled><b><CountUp value={sum(k)} /></b><span>{label}</span></button>)}</div>
+      <Filters value={tab} onPick={setTab} q={q} onSearch={setQ} placeholder="Rechercher un nom" options={[["patient", "Patients", of("patient").length], ["doctor", "Médecins", of("doctor").length]]} />
+      {!rows.length ? <p className="empty-state">{all.length ? "Aucun compte ne correspond." : "Personne n'a encore utilisé l'assistant ici."}</p> : (
+        <div className="tablewrap">
+          <table className="etable flat people">
+            <thead><tr><th>Nom</th><th>Conversations</th><th>Questions</th><th>J'aime</th><th>Je n'aime pas</th><th>Dernière utilisation</th><th>Actions</th></tr></thead>
+            <tbody>{rows.map((x) => (
+              <tr key={x.id}>
+                <td><Person name={x.name} sub={x.code !== x.name && x.code} /></td>
+                {[["chats", "Conversations"], ["questions", "Questions"], ["likes", "J'aime"], ["dislikes", "Je n'aime pas"]].map(([k, label]) => <td key={k} className="num" data-l={tr(label)}>{x[k]}</td>)}
+                <td className="opt">{dFr(x.last)}</td>
+                <td><button className="act keep" onClick={() => go("journal", { role: x.role, id: x.id, name: x.name })}><Icon name="reports" />Historique</button></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      <p className="muted small">Une conversation supprimée par son auteur n'est plus comptée ici, mais l'opération reste dans l'historique.</p>
     </>
   );
 }
@@ -170,8 +209,9 @@ function AdminWorkspace({ onLogout, onAccount }) {
   const fail = (e) => (e.status === 401 || e.status === 403 ? onLogout(true) : setErr(e.message));
   const [count, setCount] = useState(0);      // notifications non lues
   useEffect(() => { api("/admin/alerts").then((r) => setCount(r.length)).catch(() => {}); }, [section]);
-  const go = (k) => { setErr(null); setSection(k); };
-  const View = { overview: Overview, doctors: Doctors, accounts: Accounts, alerts: Notices, journal: Journal, system: System }[section];
+  const [person, setPerson] = useState(null);      // historique d'une seule personne
+  const go = (k, who = null) => { setErr(null); setPerson(who); setSection(k); };
+  const View = { overview: Overview, doctors: Doctors, accounts: Accounts, use: Use, alerts: Notices, journal: Journal, system: System }[section];
   return (
     <div className="clinic">
       <aside className="plist">
@@ -181,7 +221,7 @@ function AdminWorkspace({ onLogout, onAccount }) {
       </aside>
       <section className="pmain" key={section}>
         {err && <p className="error" role="alert">{err}</p>}
-        <View go={go} fail={fail} onCount={setCount} onAccount={onAccount} onRestored={() => onLogout(true)} />
+        <View go={go} person={person} fail={fail} onCount={setCount} onAccount={onAccount} onRestored={() => onLogout(true)} />
       </section>
     </div>
   );

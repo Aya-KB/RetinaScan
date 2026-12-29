@@ -204,4 +204,9 @@ export const DARIJA = {
   "Indiquez un nom complet.": "كتب السمية الكاملة.",
   "Cet identifiant est déjà utilisé.": "هاد المعرف مستعمل ديجا.",
   "Ce médecin a quitté l'application": "هاد الطبيب خرج من التطبيق",
+  "Récentes": "الأخيرين",
+  "J'aime": "عجبني",
+  "Je n'aime pas": "ما عجبنيش",
+  "Réponse introuvable.": "الجواب ما كاينش.",
+  "L'administrateur voit seulement leur nombre et vos avis « J'aime », jamais leur contenu.": "المسؤول كيشوف غير شحال من وحدة و«عجبني» ديالك، عمرو ما كيشوف شنو فيهم.",
 };

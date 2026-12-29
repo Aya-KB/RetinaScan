@@ -48,6 +48,8 @@ def edit_doctor(c, row, body: Identity, actor, seen=False):
     if again:
         c.execute("UPDATE doctors SET verified_at = NULL, verified_by = NULL WHERE id = ?", (did,))
     detail = name if name == row["name"] else f"{row['name']} devient {name}"
+    if actor == row["name"]:      # compte modifié par la personne elle-même
+        actor = name
     log(c, actor, "Compte modifié", f"{detail} : à vérifier de nouveau" if again else detail, alert=again)
     return again
 
@@ -74,6 +76,7 @@ def delete_doctor(c, row, actor):
                   "contact = NULL, proof = NULL, agenda = NULL, last_login = NULL WHERE id = ?", (now(), f"#ferme-{did}", secrets.token_bytes(16), did))
     else:
         c.execute("UPDATE patients SET created_by = NULL WHERE created_by = ?", (did,))
+        c.execute("UPDATE journal SET person = NULL WHERE person = ? AND role IN ('doctor', 'admin')", (did,))      # le numéro interne peut resservir
         c.execute("DELETE FROM doctors WHERE id = ?", (did,))
     log(c, actor, "Compte supprimé", row["name"], alert=actor == row["name"])
     return row["proof"]
@@ -113,6 +116,7 @@ def delete_patient(c, pid, actor=None):
         c.execute("UPDATE patients SET archived_at = ?, archived_by = ?, consent_at = NULL WHERE id = ?", (now(), actor or "Patient", pid))
     else:
         c.execute("UPDATE journal SET patient_id = NULL WHERE patient_id = ?", (pid,))      # le numéro interne peut resservir
+        c.execute("UPDATE journal SET person = NULL WHERE person = ? AND role = 'patient'", (pid,))
         c.execute("DELETE FROM patients WHERE id = ?", (pid,))
     log(c, actor or p["code"], "Patient supprimé" if actor else "Compte supprimé par le patient", f"{p['code']} : dossier archivé" if full else f"{p['code']} : dossier vide effacé")
     return bool(full)

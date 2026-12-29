@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from api.clinic import FILES, current_doctor, db, now, schema
+from api.clinic import AUTHOR, CHAT, FILES, current_doctor, db, log, now, schema
 from api.portal import VISIBLE, ready_patient
 from api.smart import RECORDS, URGENT, fold, search, sources_for
 
@@ -24,7 +24,11 @@ schema("""
       title TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS doctor_chat_messages(id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL REFERENCES doctor_chats(id) ON DELETE CASCADE,
       me INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', kind TEXT, data TEXT, created_at TEXT NOT NULL);
-    """, (("chats", "pinned", "INTEGER NOT NULL DEFAULT 0"), ("doctor_chats", "pinned", "INTEGER NOT NULL DEFAULT 0")))
+    """, (("chats", "pinned", "INTEGER NOT NULL DEFAULT 0"), ("doctor_chats", "pinned", "INTEGER NOT NULL DEFAULT 0"),
+            ("chat_messages", "vote", "INTEGER NOT NULL DEFAULT 0"), ("doctor_chat_messages", "vote", "INTEGER NOT NULL DEFAULT 0")))      # 1 : aimée, -1 : pas aimée
+# une seule fois par base : auteur des lignes du journal écrites avant l'historique par personne
+schema(f"""UPDATE journal SET {AUTHOR} WHERE role IS NULL AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'journal_author');
+INSERT OR IGNORE INTO settings VALUES ('journal_author', 'true');""")
 
 # Demandes reconnues, dans l'ordre. Français, anglais, arabe et darija (écrite en arabe ou en lettres latines).
 MY = r"\b(mon|ma|mes|my|me|moi|dyali|dyal[iy])\b|\b(m'|j')|ي\b|ديالي|عندي"
@@ -98,6 +102,10 @@ class ChatIn(BaseModel):
     pinned: Optional[bool] = None
 
 
+class VoteIn(BaseModel):
+    vote: Literal[-1, 0, 1]                          # 0 : avis retiré
+
+
 class MessageIn(BaseModel):
     chat: Optional[int] = None                       # absent : nouvelle conversation
     text: str = Field(default="", max_length=500)
@@ -121,7 +129,7 @@ class Space:
         data = json.loads(r["data"]) if r["data"] else {}
         if r["kind"] == "records":
             data = dict(data, **(search(data["q"], dict(id=who, is_admin=0)) or dict(filters=[], rows=[])))
-        return dict(id=r["id"], me=bool(r["me"]), text=r["text"], kind=r["kind"], data=data, created_at=r["created_at"])
+        return dict(id=r["id"], me=bool(r["me"]), text=r["text"], kind=r["kind"], data=data, vote=r["vote"], created_at=r["created_at"])
 
     def list(self, who):
         with db() as c:
@@ -146,18 +154,32 @@ class Space:
                 c.execute(f"UPDATE {self.table} SET pinned = ? WHERE id = ?", (int(body.pinned), cid))
             return self.one(c, cid, who)
 
-    def delete(self, cid, who):
+    def vote(self, mid, who, name, vote):
+        """Avis sur une réponse de l'assistant. L'administrateur voit le nombre d'avis, jamais le texte."""
+        with db() as c:
+            r = c.execute(f"SELECT vote FROM {self.messages} WHERE id = ? AND me = 0 AND chat_id IN (SELECT id FROM {self.table} WHERE {self.owner} = ?)", (mid, who)).fetchone()
+            if r is None:
+                raise HTTPException(404, "Réponse introuvable.")
+            if r["vote"] != vote:
+                c.execute(f"UPDATE {self.messages} SET vote = ? WHERE id = ?", (vote, mid))
+                if vote:
+                    log(c, name, CHAT[2] if vote > 0 else CHAT[3])
+        return dict(vote=vote)
+
+    def delete(self, cid, who, name):
         """Efface la conversation seulement : les examens, les dossiers et la bibliothèque ne changent pas."""
         with db() as c:
             self.one(c, cid, who)
             c.execute(f"DELETE FROM {self.table} WHERE id = ?", (cid,))
+            log(c, name, CHAT[1])
         return dict(ok=True)
 
-    def add(self, cid, who, text, sent, kind, data):
+    def add(self, cid, who, name, text, sent, kind, data):
         """Enregistre la question (sent : pièce jointe éventuelle) et la réponse."""
         with db() as c:
             if cid is None:
                 cid = c.execute(f"INSERT INTO {self.table}({self.owner}, title, created_at, updated_at) VALUES (?,?,?,?)", (who, (text or (sent or {}).get("title", ""))[:60], now(), now())).lastrowid
+                log(c, name, CHAT[0])
             else:
                 self.one(c, cid, who)
                 c.execute(f"UPDATE {self.table} SET updated_at = ? WHERE id = ?", (now(), cid))
@@ -197,7 +219,12 @@ def change_my_chat(cid: int, body: ChatIn, a=Depends(ready_patient)):
 
 @router.delete("/portal/chats/{cid}")
 def delete_my_chat(cid: int, a=Depends(ready_patient)):
-    return PATIENT.delete(cid, a["patient_id"])
+    return PATIENT.delete(cid, a["patient_id"], a["username"])
+
+
+@router.put("/portal/chats/messages/{mid}/vote")
+def vote_my_answer(mid: int, body: VoteIn, a=Depends(ready_patient)):
+    return PATIENT.vote(mid, a["patient_id"], a["username"], body.vote)
 
 
 @router.post("/portal/chats")
@@ -212,7 +239,7 @@ def patient_message(body: MessageIn, a=Depends(ready_patient)):
             kind, data = "sent", dict(exam=body.exam)
         else:
             kind, data = reply(c, pid, text, body.lang)
-    return PATIENT.add(body.chat, pid, text, dict(exam=body.exam) if body.exam is not None else None, kind, data)
+    return PATIENT.add(body.chat, pid, a["username"], text, dict(exam=body.exam) if body.exam is not None else None, kind, data)
 
 
 # ------------------------------------------------------------------ médecin
@@ -233,7 +260,12 @@ def change_doctor_chat(cid: int, body: ChatIn, doc=Depends(current_doctor)):
 
 @router.delete("/chats/{cid}")
 def delete_doctor_chat(cid: int, doc=Depends(current_doctor)):
-    return DOCTOR.delete(cid, doc["id"])
+    return DOCTOR.delete(cid, doc["id"], doc["name"])
+
+
+@router.put("/chats/messages/{mid}/vote")
+def vote_doctor_answer(mid: int, body: VoteIn, doc=Depends(current_doctor)):
+    return DOCTOR.vote(mid, doc["id"], doc["name"], body.vote)
 
 
 @router.post("/chats")
@@ -252,7 +284,7 @@ def doctor_message(body: MessageIn, doc=Depends(current_doctor)):
                 raise HTTPException(404, "Document introuvable.")
             sent = dict(title=d["title"], parts=d["parts"])
     kind, data = ("exam", sent) if body.exam is not None else ("doc", sent) if sent else reply_doctor(text, body.lang, doc)
-    return DOCTOR.add(body.chat, doc["id"], text, sent, kind, data)
+    return DOCTOR.add(body.chat, doc["id"], doc["name"], text, sent, kind, data)
 
 
 @router.get("/portal/exams/{eid}/gradcam")
