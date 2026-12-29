@@ -160,22 +160,21 @@ export function AuthForm({ status, onDone, admin = false, active = true }) {
 }
 
 export function NewPatientForm({ onCreated, onCancel, patient }) {      // patient : dossier à corriger ; sans lui, nouveau dossier
-  const [f, setF] = useState({ code: patient?.code || "", name: patient?.name || "", birth_year: patient?.birth_year || "", diabetes: patient?.diabetes || "Non précisé", since: patient?.diabetes_since || "" });
+  const [f, setF] = useState({ name: patient?.name || "", birth_year: patient?.birth_year || "", diabetes: patient?.diabetes || "Non précisé", since: patient?.diabetes_since || "" });
   const [err, setErr] = useState(null);
   const submit = async (e) => {
     e.preventDefault(); setErr(null);
-    if (!f.code.trim()) return setErr("L'identifiant est obligatoire.");
     try {
       const p = await api(patient ? `/patients/${patient.id}` : "/patients", { method: patient ? "PUT" : "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...(patient ? {} : { code: f.code.trim() }), name: f.name.trim() || null, birth_year: f.birth_year ? Number(f.birth_year) : null, diabetes: f.diabetes === "Non précisé" ? null : f.diabetes, diabetes_since: f.since ? Number(f.since) : null }) });
+        body: JSON.stringify({ name: f.name.trim() || null, birth_year: f.birth_year ? Number(f.birth_year) : null, diabetes: f.diabetes === "Non précisé" ? null : f.diabetes, diabetes_since: f.since ? Number(f.since) : null }) });
       onCreated(p);
-    } catch (x) { setErr(x.message.includes("pattern") ? "Identifiant : lettres, chiffres, espace, point, tiret ou souligné." : x.message); }
+    } catch (x) { setErr(x.message); }
   };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
     <form className="mini-form" onSubmit={submit}>
       <h3>{patient ? "Modifier le patient" : "Nouveau patient"}</h3>
-      {!patient && <label>Identifiant *<input value={f.code} onChange={set("code")} placeholder="ex. P-0042" /></label>}
+      {!patient && <p className="muted small">Le numéro de dossier est attribué automatiquement.</p>}
       <label>Nom (facultatif)<input value={f.name} onChange={set("name")} /></label>
       <div className="row2">
         <label>Année de naissance<input type="number" min="1900" max="2100" value={f.birth_year} onChange={set("birth_year")} /></label>

@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from api import insight
 from api.followup import patient_followup
-from api.clinic import FAILS, FILES, ONLINE, VIEWED, _hash, create_exam, current_doctor, db, log, now, schema, settings, signed
+from api.clinic import FAILS, FILES, ONLINE, VIEWED, _hash, create_exam, current_doctor, db, log, next_code, now, schema, settings, signed
 
 router = APIRouter(prefix="/api")
 GMAIL = re.compile(r"[a-z0-9](\.?[a-z0-9_+-])*@gmail\.com")      # forme de l'identifiant choisi par un patient ; l'adresse elle-même n'est pas vérifiée
@@ -128,8 +128,7 @@ def register(body: Register, response: Response):
         c.execute("BEGIN IMMEDIATE")
         if c.execute("SELECT 1 FROM patient_accounts WHERE username = ?", (email,)).fetchone():
             raise HTTPException(409, "Cet identifiant est déjà utilisé.")
-        used = [int(m[1]) for (code,) in c.execute("SELECT code FROM patients").fetchall() if (m := re.fullmatch(r"P-(\d{1,9})", code, re.I))]
-        code = f"P-{max(used, default=0) + 1:04d}"      # numéro de dossier : l'adresse e-mail n'apparaît pas sur les comptes rendus
+        code = next_code(c)      # numéro de dossier : l'adresse e-mail n'apparaît pas sur les comptes rendus
         pid = c.execute("INSERT INTO patients(code, name, created_at) VALUES (?,?,?)", (code, body.name.strip(), now())).lastrowid
         c.execute("INSERT INTO patient_accounts(patient_id, username, salt, pw_hash, must_change, created_at) VALUES (?,?,?,?,0,?)", (pid, email, salt, _hash(body.password, salt), now()))
         _open(response, c, pid)

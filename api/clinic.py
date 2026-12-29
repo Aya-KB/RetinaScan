@@ -404,7 +404,7 @@ def auth_password(body: PasswordIn, response: Response, doc=Depends(session_user
 
 # ----------------------------------------------------------------------------- patients
 class PatientIn(BaseModel):
-    code: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.\- ]+$")
+    code: Optional[str] = Field(default=None, min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.\- ]+$")
     name: Optional[str] = Field(default=None, max_length=80)
     birth_year: Optional[int] = Field(default=None, ge=1900, le=2100)
     diabetes: Optional[str] = Field(default=None, max_length=40)
@@ -437,12 +437,20 @@ def list_patients(doc=Depends(current_doctor)):
     return out
 
 
+def next_code(c):
+    """Numéro de dossier attribué par l'application : P-0001, P-0002… À appeler après BEGIN IMMEDIATE, pour que deux créations simultanées n'aient pas le même."""
+    taken = c.execute("SELECT code FROM patients UNION SELECT username FROM patient_accounts").fetchall()
+    return f"P-{max((int(m[1]) for (x,) in taken if (m := re.fullmatch(r'P-([0-9]{1,9})', x, re.I))), default=0) + 1:04d}"
+
+
 @router.post("/patients")
 def create_patient(body: PatientIn, doc=Depends(current_doctor)):
+    """Sans numéro dans la demande (cas de l'interface), l'application l'attribue."""
     with db(doc) as c:
+        c.execute("BEGIN IMMEDIATE")
         try:
             cur = c.execute("INSERT INTO patients(code, name, birth_year, diabetes, diabetes_since, created_by, created_at, doctor_id) VALUES (?,?,?,?,?,?,?,?)",
-                            (body.code.strip(), body.name or None, body.birth_year, body.diabetes or None, body.diabetes_since, doc["id"], now(), None if doc["is_admin"] else doc["id"]))
+                            ((body.code or "").strip() or next_code(c), body.name or None, body.birth_year, body.diabetes or None, body.diabetes_since, doc["id"], now(), None if doc["is_admin"] else doc["id"]))
         except sqlite3.IntegrityError:
             raise HTTPException(409, "Un patient porte déjà cet identifiant (vérifiez aussi les archives).")
         return dict(c.execute("SELECT * FROM live_patients WHERE id = ?", (cur.lastrowid,)).fetchone())

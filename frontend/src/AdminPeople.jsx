@@ -170,15 +170,16 @@ function PatientSheet({ a, onClose, onDone, fail }) {      // a : patient à mod
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async (e) => {
     e.preventDefault(); setErr(null); setBusy(true);
-    const body = { code: f.code.trim(), name: f.name.trim() || null };
-    try { onDone(await (a ? api(`/admin/patients/${a.id}`, json("PATCH", { ...body, username: f.username.trim() || null })) : api("/admin/patients", json("POST", body)))); }
+    const body = { name: f.name.trim() || null };
+    try { onDone(await (a ? api(`/admin/patients/${a.id}`, json("PATCH", { ...body, code: f.code.trim(), username: f.username.trim() || null })) : api("/admin/patients", json("POST", body)))); }
     catch (x) { if (x.status === 401) return fail(x); setErr(x.message.includes("pattern") ? "Identifiant : lettres, chiffres, espace, point, tiret ou souligné." : x.message); setBusy(false); }
   };
   return (
     <Sheet title={a ? "Modifier le patient" : "Nouveau patient"} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
-        <label>Numéro de dossier<input autoFocus required maxLength="40" value={f.code} placeholder="ex. P-0042" onChange={set("code")} /></label>
-        <label>Nom (facultatif)<input maxLength="80" value={f.name} onChange={set("name")} /></label>
+        {a ? <label>Numéro de dossier<input required maxLength="40" value={f.code} onChange={set("code")} /></label>
+          : <p className="muted small">Le numéro de dossier est attribué automatiquement.</p>}
+        <label>Nom (facultatif)<input autoFocus maxLength="80" value={f.name} onChange={set("name")} /></label>
         {a?.username && <label>Identifiant de connexion<input required maxLength="80" value={f.username} onChange={set("username")} autoComplete="off" dir="ltr" /></label>}
         {err && <p className="error" role="alert">{err}</p>}
         <div className="actions"><button className="primary auto" disabled={busy}>{a ? "Enregistrer" : "Créer le compte"}</button><button type="button" className="secondary auto" onClick={onClose}>Annuler</button></div>

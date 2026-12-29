@@ -182,3 +182,14 @@ def test_assistant_use_and_history(client):
     assert ("patient", pid) not in {(x["role"], x["id"]) for x in client.get("/api/admin/assistant").json()}
     d.put("/api/auth/profile", json=dict(PRO, name="Dr Avis Neuf", order_number="AVI-100"))      # l'historique suit la personne qui change de nom
     assert {"Dr Avis", "Dr Avis Neuf"} == {x["actor"] for x in lines(role="doctor", person=did).json()}
+
+
+def test_record_number_is_automatic(client):
+    """Patient, médecin et administrateur : l'application donne le numéro suivant, jamais deux fois le même."""
+    last = client.post("/api/patients", json=dict(name="Numero Un")).json()["code"]
+    follow = lambda n: f"P-{int(last[2:]) + n:04d}"
+    assert last.startswith("P-") and client.post("/api/patients", json=dict(name="Numero Deux")).json()["code"] == follow(1)
+    assert client.post("/api/admin/patients", json=dict(name="Numero Trois")).json()["username"] == follow(2)
+    _, pid = patient("numero@gmail.com")
+    assert rows("SELECT code FROM patients WHERE id = ?", pid)[0][0] == follow(3)
+    assert client.post("/api/patients", json=dict(code=last)).status_code == 409

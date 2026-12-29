@@ -275,7 +275,7 @@ def assign_doctor(pid: int, body: DoctorOf, doc=Depends(current_admin)):
 
 class NewPatient(BaseModel):      # identité seulement : le diabète et les mesures sont saisis par le médecin
     model_config = dict(extra="forbid")
-    code: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.\- ]+$")
+    code: Optional[str] = Field(default=None, min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.\- ]+$")
     name: Optional[str] = Field(default=None, max_length=80)
     birth_year: Optional[int] = Field(default=None, ge=1900, le=2100)
 
