@@ -34,6 +34,50 @@ export function Icon({ name }) {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 }
 
+// Bouton « … » qui ouvre une liste d'actions : items = [{ label, icon, danger, run }]
+export function MoreMenu({ items, width = 180, children, ...button }) {
+  const [menu, setMenu] = useState(null);      // position du menu à l'écran
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null), key = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+    window.addEventListener("click", close); window.addEventListener("keydown", key, true); window.addEventListener("resize", close); window.addEventListener("scroll", close, true);
+    return () => { window.removeEventListener("click", close); window.removeEventListener("keydown", key, true); window.removeEventListener("resize", close); window.removeEventListener("scroll", close, true); };
+  }, [menu]);
+  const toggle = (e) => {
+    e.stopPropagation();
+    if (menu) return setMenu(null);
+    const b = e.currentTarget.getBoundingClientRect(), high = items.length * 40 + 14, up = b.bottom + high > window.innerHeight, small = b.width < 60, rtl = document.dir === "rtl" || getComputedStyle(e.currentTarget).direction === "rtl";
+    const left = small ? (rtl ? b.left : b.right - width) : rtl ? b.right - width : b.left;
+    setMenu({ width, top: up ? b.top - high - 4 : b.bottom + 4, left: Math.max(10, Math.min(left, window.innerWidth - width - 10)) });
+  };
+  return (
+    <>
+      <button {...button} aria-haspopup="menu" aria-expanded={!!menu} onClick={toggle}>{children}</button>
+      {menu && <div className="popmenu" role="menu" style={menu}>{items.map((x) => <button key={x.label} role="menuitem" className={x.danger ? "danger" : ""} onClick={x.run}><Icon name={x.icon} />{x.label}</button>)}</div>}
+    </>
+  );
+}
+
+// Fenêtre au centre de l'écran, fermée par Échap ou par un clic à côté
+export function Sheet({ title, onClose, children }) {
+  const box = useRef(null);
+  useEffect(() => { box.current.showModal(); }, []);
+  return (
+    <dialog className="sheet" ref={box} onClose={onClose} onMouseDown={(e) => { if (e.target === box.current) box.current.close(); }} aria-label={title}>
+      <header><h2>{title}</h2><button onClick={() => box.current.close()} title="Fermer" aria-label="Fermer"><Icon name="close" /></button></header>
+      <div>{children}</div>
+    </dialog>
+  );
+}
+
+// Nom ou informations modifiés : l'espace ouvert et la barre du haut se mettent à jour
+export const profileChanged = () => window.dispatchEvent(new Event("profil"));
+export function useProfile(load) {
+  const now = useRef(load);
+  now.current = load;
+  useEffect(() => { const f = () => now.current(); window.addEventListener("profil", f); return () => window.removeEventListener("profil", f); }, []);
+}
+
 export function Logo() {
   return (
     <svg className="logo-mark" viewBox="0 0 40 40" aria-hidden="true">

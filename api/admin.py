@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from api import vault
+from api.accounts import Identity, delete_doctor, delete_patient, edit_doctor, edit_login, erase_proof
 from api.clinic import BASE, DB, FILES, PROOFS, VIEWED, PatientIn, SetupIn, _by_name, _create_doctor, _hash, apply_schemas, close_request, create_patient, current_admin, db, log, name_key, now, save_pro, settings
 from api.portal import create_access, remove_access, set_doctor
 from api.proof import TYPES, check_order, clean
@@ -62,7 +63,7 @@ def overview(doc=Depends(current_admin)):
     with db() as c:
         one = lambda q: c.execute(q).fetchone()[0]
         per_day = dict(c.execute("SELECT substr(created_at, 1, 10), COUNT(*) FROM live_exams WHERE created_at >= ? GROUP BY 1", (days[0],)).fetchall())
-        out = dict(doctors=one("SELECT COUNT(*) FROM doctors WHERE active = 1 AND is_admin = 0"), disabled=one("SELECT COUNT(*) FROM doctors WHERE active = 0 AND pending = 0 AND is_admin = 0"),
+        out = dict(doctors=one("SELECT COUNT(*) FROM doctors WHERE active = 1 AND is_admin = 0"), disabled=one("SELECT COUNT(*) FROM doctors WHERE active = 0 AND pending = 0 AND closed_at IS NULL AND is_admin = 0"),
                    patients=one("SELECT COUNT(*) FROM live_patients"), accounts=one("SELECT COUNT(*) FROM patient_accounts a JOIN live_patients p ON p.id = a.patient_id"),
                    exams=one("SELECT COUNT(*) FROM live_exams"), pending=one("SELECT COUNT(*) FROM live_exams WHERE status = 'pending' AND ai_only = 0"),
                    ai_only=one("SELECT COUNT(*) FROM live_exams WHERE status = 'pending' AND ai_only = 1"),
@@ -82,7 +83,7 @@ def overview(doc=Depends(current_admin)):
 def list_doctors(doc=Depends(current_admin)):
     with db() as c:
         rows = c.execute("SELECT id, name, is_admin, active, pending, must_change, last_login, created_at, specialty, order_number, workplace, city, contact, proof, verified_at, verified_by, "
-                         "(SELECT COUNT(*) FROM reviews r WHERE r.doctor_id = d.id) AS reviews FROM doctors d ORDER BY pending DESC, active DESC, name").fetchall()
+                         "(SELECT COUNT(*) FROM reviews r WHERE r.doctor_id = d.id) AS reviews, (SELECT COUNT(*) FROM patients p WHERE p.doctor_id = d.id) AS patients FROM doctors d WHERE closed_at IS NULL ORDER BY pending DESC, active DESC, name").fetchall()
     return [dict(r, is_admin=bool(r["is_admin"]), active=bool(r["active"]), pending=bool(r["pending"]), must_change=bool(r["must_change"]), me=r["id"] == doc["id"],
                  proof=r["proof"] and r["proof"].rsplit(".", 1)[-1]) for r in rows]
 
@@ -118,7 +119,11 @@ def _other(c, did, doc):
     """Compte visé. Un administrateur n'agit pas sur le sien : il reste donc toujours au moins un administrateur actif."""
     if did == doc["id"]:
         raise HTTPException(400, "Vous ne pouvez pas modifier votre propre compte ici.")
-    row = c.execute("SELECT * FROM doctors WHERE id = ?", (did,)).fetchone()
+    return _account(c, did)
+
+
+def _account(c, did):
+    row = c.execute("SELECT * FROM doctors WHERE id = ? AND closed_at IS NULL", (did,)).fetchone()
     if row is None:
         raise HTTPException(404, "Compte introuvable.")
     return row
@@ -137,12 +142,10 @@ def reset_doctor(did: int, doc=Depends(current_admin)):
 
 @router.patch("/doctors/{did}")
 def update_doctor(did: int, body: DoctorPatch, doc=Depends(current_admin)):
-    """Désactivation plutôt que suppression : les validations déjà signées par le médecin restent traçables."""
+    """Renommer, désactiver ou réactiver : une désactivation se défait, contrairement à une suppression."""
     with db() as c:
         if body.name is not None:                 # le nom seul peut être modifié sur son propre compte
-            row, name = c.execute("SELECT * FROM doctors WHERE id = ?", (did,)).fetchone(), " ".join(body.name.split())
-            if row is None:
-                raise HTTPException(404, "Compte introuvable.")
+            row, name = _account(c, did), " ".join(body.name.split())
             if len(name_key(name)) < 2:
                 raise HTTPException(400, "Indiquez un nom complet.")
             if any(r["id"] != did for r in _by_name(c, name)):
@@ -160,6 +163,32 @@ def update_doctor(did: int, body: DoctorPatch, doc=Depends(current_admin)):
             if not body.active:
                 c.execute("DELETE FROM sessions WHERE doctor_id = ?", (did,))
             log(c, doc["name"], "Compte désactivé" if not body.active else "Demande de compte acceptée" if row["pending"] else "Compte réactivé", row["name"])
+    return dict(ok=True)
+
+
+class IdentityBy(Identity):
+    seen: bool = False      # justificatif contrôlé par l'administrateur pour ces changements
+
+
+@router.put("/doctors/{did}")
+def edit_account(did: int, body: IdentityBy, doc=Depends(current_admin)):
+    """Nom et informations professionnelles, y compris sur son propre compte."""
+    with db() as c:
+        row = _account(c, did)
+        if row["pending"]:
+            raise HTTPException(400, "Examinez d'abord cette demande de compte.")
+        return dict(again=edit_doctor(c, row, body, doc["name"], body.seen))
+
+
+@router.delete("/doctors/{did}")
+def remove_account(did: int, doc=Depends(current_admin)):
+    """Son propre compte se supprime depuis « Mon compte », avec le mot de passe."""
+    with db() as c:
+        row = _other(c, did, doc)
+        if row["pending"]:
+            raise HTTPException(400, "Examinez d'abord cette demande de compte.")
+        proof = delete_doctor(c, row, doc["name"])
+    erase_proof(proof)
     return dict(ok=True)
 
 
@@ -284,14 +313,39 @@ def update_account(pid: int, body: AccountPatch, doc=Depends(current_admin)):
     return dict(ok=True)
 
 
+@router.delete("/patients/{pid}")
+def remove_patient(pid: int, doc=Depends(current_admin)):
+    with db() as c:
+        return dict(archived=delete_patient(c, pid, doc["name"]))
+
+
+@router.get("/archives")
+def list_archives(doc=Depends(current_admin)):
+    """Identité seulement : retrouver un dossier archivé, même si son médecin n'a plus de compte."""
+    with db() as c:
+        return [dict(r) for r in c.execute("SELECT id, code, name, archived_at, archived_by FROM patients WHERE archived_at IS NOT NULL ORDER BY archived_at DESC, id DESC")]
+
+
+@router.post("/patients/{pid}/restore")
+def restore(pid: int, doc=Depends(current_admin)):
+    with db() as c:
+        p = c.execute("SELECT code FROM patients WHERE id = ? AND archived_at IS NOT NULL", (pid,)).fetchone()
+        if p is None:
+            raise HTTPException(404, "Dossier archivé introuvable.")
+        c.execute("UPDATE patients SET archived_at = NULL, archived_by = NULL WHERE id = ?", (pid,))
+        log(c, doc["name"], "Dossier restauré", p["code"])
+    return dict(ok=True)
+
+
 class PatientPatch(BaseModel):
     code: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.\- ]+$")
     name: Optional[str] = Field(default=None, max_length=80)
+    username: Optional[str] = Field(default=None, max_length=80)
 
 
 @router.patch("/patients/{pid}")
 def update_patient(pid: int, body: PatientPatch, doc=Depends(current_admin)):
-    """Identité seulement. L'identifiant de connexion, s'il existe, ne change pas."""
+    """Identité et identifiant de connexion seulement."""
     with db() as c:
         p, code = c.execute("SELECT code FROM live_patients WHERE id = ?", (pid,)).fetchone(), body.code.strip()
         if p is None:
@@ -302,6 +356,8 @@ def update_patient(pid: int, body: PatientPatch, doc=Depends(current_admin)):
             c.execute("UPDATE patients SET code = ?, name = ? WHERE id = ?", (code, (body.name or "").strip() or None, pid))
         except sqlite3.IntegrityError:
             raise HTTPException(409, "Un patient porte déjà cet identifiant.")
+        if body.username:
+            edit_login(c, pid, body.username)
         log(c, doc["name"], "Patient modifié", p["code"] if p["code"] == code else f"{p['code']} devient {code}")
     return dict(ok=True)
 

@@ -112,11 +112,15 @@ schema(SCHEMA, (("doctors", "active", "INTEGER NOT NULL DEFAULT 1"), ("doctors",
                 *[("doctors", k, "TEXT") for k in ("specialty", "order_number", "workplace", "city", "contact", "proof", "verified_at", "verified_by")],
                 ("account_requests", "reason", "TEXT"), ("journal", "alert", "INTEGER NOT NULL DEFAULT 0"), ("journal", "patient_id", "INTEGER"),
                 ("patients", "doctor_id", "INTEGER REFERENCES doctors(id)"),      # médecin qui suit le patient : le seul à voir son dossier
+                ("doctors", "closed_at", "TEXT"),      # compte supprimé dont le nom reste sur des comptes rendus signés
                 ("exams", "signature_id", "INTEGER"), ("exams", "stamp_id", "INTEGER"),      # images présentes au moment de la signature
                 ("patients", "consent_at", "TEXT")))
 # dossiers créés avant ce lien : au médecin qui les a créés, sinon au dernier qui a relu un examen ; les autres attendent le choix du patient
+# une seule fois par base : ensuite, un patient sans médecin (compte du médecin supprimé) choisit lui-même le suivant
 schema("""UPDATE patients SET doctor_id = COALESCE((SELECT id FROM doctors WHERE id = patients.created_by AND is_admin = 0),
-  (SELECT reviewed_by FROM exams WHERE patient_id = patients.id AND reviewed_by IS NOT NULL ORDER BY reviewed_at DESC LIMIT 1)) WHERE doctor_id IS NULL;""")
+  (SELECT reviewed_by FROM exams WHERE patient_id = patients.id AND reviewed_by IS NOT NULL ORDER BY reviewed_at DESC LIMIT 1))
+  WHERE doctor_id IS NULL AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'doctor_link');
+INSERT OR IGNORE INTO settings VALUES ('doctor_link', 'true');""")
 
 
 def now():
@@ -159,7 +163,8 @@ def _hash(password, salt):
 
 def _public(row):
     return dict(id=row["id"], name=row["name"], is_admin=bool(row["is_admin"]), must_change=bool(row["must_change"]), created_at=row["created_at"],
-                specialty=row["specialty"], order_number=row["order_number"], workplace=row["workplace"], city=row["city"])
+                specialty=row["specialty"], order_number=row["order_number"], workplace=row["workplace"], city=row["city"],
+                contact=row["contact"], verified=bool(row["verified_at"]))
 
 
 Space = Literal["doctor", "admin"]      # un compte appartient à UN seul espace : médecin (is_admin = 0) ou admin (is_admin = 1)
@@ -227,7 +232,7 @@ def name_key(name):
 def _by_name(c, name):
     """Comptes qui portent ce nom (les anciens comptes gardent aussi leur identifiant). La création interdit les homonymes."""
     k = name_key(name)
-    return [r for r in c.execute("SELECT * FROM doctors ORDER BY id").fetchall() if k in (name_key(r["name"]), name_key(r["username"]))]
+    return [r for r in c.execute("SELECT * FROM doctors WHERE closed_at IS NULL ORDER BY id").fetchall() if k in (name_key(r["name"]), name_key(r["username"]))]
 
 
 def _create_doctor(c, body: SetupIn, admin: bool):
@@ -265,7 +270,7 @@ def auth_status(request: Request, space: Space = "doctor"):
     """first : aucun compte, il faut créer l'administrateur. has_accounts : il existe un compte pour cet espace.
     request : suite donnée à la demande de compte faite depuis ce navigateur (pending, accepted, refused)."""
     with db() as c:
-        n = dict(c.execute("SELECT is_admin, COUNT(*) FROM doctors GROUP BY is_admin").fetchall())
+        n = dict(c.execute("SELECT is_admin, COUNT(*) FROM doctors WHERE closed_at IS NULL GROUP BY is_admin").fetchall())
         req = c.execute("SELECT name, state, reason FROM account_requests WHERE token_hash = ? AND is_admin = ?", (_request_key(request, space), int(space == "admin"))).fetchone()
     try:
         user = _public(session_user(request, space))
@@ -431,6 +436,26 @@ def create_patient(body: PatientIn, doc=Depends(current_doctor)):
         except sqlite3.IntegrityError:
             raise HTTPException(409, "Un patient porte déjà cet identifiant (vérifiez aussi les archives).")
         return dict(c.execute("SELECT * FROM live_patients WHERE id = ?", (cur.lastrowid,)).fetchone())
+
+
+class PatientEdit(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=80)
+    birth_year: Optional[int] = Field(default=None, ge=1900, le=2100)
+    diabetes: Optional[str] = Field(default=None, max_length=40)
+    diabetes_since: Optional[int] = Field(default=None, ge=1920, le=2100)
+
+
+@router.put("/patients/{pid}")
+def edit_patient(pid: int, body: PatientEdit, doc=Depends(current_doctor)):
+    """Le médecin corrige les informations de son patient ; le numéro de dossier ne change pas."""
+    with db(doc) as c:
+        p = c.execute("SELECT code FROM live_patients WHERE id = ?", (pid,)).fetchone()
+        if p is None:
+            raise HTTPException(404, "Patient introuvable.")
+        c.execute("UPDATE patients SET name = ?, birth_year = ?, diabetes = ?, diabetes_since = ? WHERE id = ?",
+                  (" ".join((body.name or "").split()) or None, body.birth_year, body.diabetes or None, body.diabetes_since, pid))
+        log(c, doc["name"], "Patient modifié", p["code"])
+    return dict(ok=True)
 
 
 @router.get("/patients/{pid}")
@@ -723,8 +748,9 @@ def add_comment(eid: int, body: CommentIn, doc=Depends(current_doctor)):
 from api.followup import router as followup_router   # noqa: E402
 from api.portal import router as portal_router       # noqa: E402
 from api.admin import router as admin_router         # noqa: E402
+from api.accounts import router as accounts_router   # noqa: E402
 from api.smart import router as smart_router         # noqa: E402
 from api.chat import router as chat_router           # noqa: E402
 from api.signature import router as signature_router # noqa: E402
 from api.appointments import router as visit_router    # noqa: E402
-router.routes.extend(portal_router.routes + followup_router.routes + admin_router.routes + smart_router.routes + chat_router.routes + signature_router.routes + visit_router.routes)
+router.routes.extend(portal_router.routes + followup_router.routes + admin_router.routes + accounts_router.routes + smart_router.routes + chat_router.routes + signature_router.routes + visit_router.routes)

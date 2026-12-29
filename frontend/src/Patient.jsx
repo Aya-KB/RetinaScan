@@ -8,7 +8,7 @@ import Notifications, { Reminder } from "./Notifications.jsx";
 import { tr } from "./lang.js";
 import Assistant from "./Assistant.jsx";
 import PatientEvolution, { AddImage } from "./PatientEvolution.jsx";
-import { Loading } from "./ui.jsx";
+import { Loading, useProfile } from "./ui.jsx";
 import { ConsentGate } from "./Privacy.jsx";
 import Dossier from "./Dossier.jsx";
 import { PatientVisits, whenFr } from "./Visits.jsx";
@@ -216,6 +216,7 @@ export default function PatientSpace({ onUser, onAccount }) {
   const [notes, setNotes] = useState(null);      // notifications et rappel de contrôle
   const load = () => api("/portal/status").then((s) => { setStatus(s); onUser(ready(s.user) ? { ...s.user, id: s.user.username } : null); }).catch(() => setErr("L'espace patient ne répond pas. Relancez l'API."));
   useEffect(() => { load(); }, []);
+  useProfile(load);
   const name = ready(status?.user) ? status.user.username : null;
   const loadNotes = () => api("/portal/notifications").then(setNotes).catch((e) => { if (e.status === 401) { setNotes(null); load(); } });
   useEffect(() => {

@@ -243,7 +243,7 @@ FastAPI expose les modèles et les données sous forme d'une API REST en Python.
 \subsection{React et Vite}
 React, associé à l'outil Vite, permet de construire les trois espaces de l'application avec des composants réutilisables.
 \subsection{Kaggle, Git et tests automatisés}
-Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 66 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
+Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 76 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
 
 \section*{Conclusion}
 Ce chapitre a présenté les notions et les outils à la base de RetinaScan. Le chapitre suivant précise les besoins auxquels la solution doit répondre.
@@ -285,6 +285,7 @@ L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur com
 \item Donner au patient un accès personnel à ses résultats et à ses rappels.
 \item Proposer au patient et au médecin un assistant qui conserve leurs conversations.
 \item Permettre à une personne de demander un compte, ouvert seulement après l'accord d'un administrateur ; un médecin doit fournir un justificatif.
+\item Permettre à chaque personne de modifier ses informations et de supprimer son compte, et à l'administrateur de le faire pour elle.
 \item Fournir à l'administrateur les comptes, le journal d'activité, la sauvegarde chiffrée et la restauration.
 \end{itemize}
 
@@ -438,7 +439,9 @@ Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossi
 \item Les comptes médecin et administrateur sont séparés : chacun n'ouvre que son propre espace. Changer d'espace ferme la session et redemande une connexion.
 \item Un compte demandé depuis l'écran de connexion reste fermé jusqu'à l'accord d'un administrateur.
 \item La réponse à une demande de compte s'affiche seulement dans le navigateur qui l'a envoyée.
-\item Un dossier ou un examen n'est jamais supprimé : il est archivé avec ses images. Le patient d'un dossier archivé ne peut plus se connecter.
+\item Un dossier qui contient des examens ou des mesures n'est jamais supprimé : il est archivé avec ses images. Le patient d'un dossier archivé ne peut plus se connecter.
+\item Supprimer son propre compte demande le mot de passe. L'accès est effacé, mais les comptes rendus déjà signés gardent le nom du médecin. Le dernier administrateur ne peut pas supprimer son compte.
+\item Un médecin qui change de nom, de spécialité ou de numéro d'Ordre doit être vérifié de nouveau par un administrateur.
 \item L'administrateur peut modifier l'identité et les accès d'un patient, mais aucune donnée médicale.
 \item Les sauvegardes sont chiffrées avec AES-256-GCM. La clé est dérivée par scrypt d'un mot de passe choisi par l'administrateur, qui n'est enregistré nulle part. Un fichier modifié ou incomplet est refusé.
 \item Les connexions, validations, archivages et modifications de comptes sont inscrites dans un journal.
@@ -498,10 +501,12 @@ Le médecin voit les demandes de ses patients, jour par jour, avec leur motif. I
 Les dossiers et examens archivés restent disponibles. Le médecin peut les restaurer.
 
 \subsection{Espace administrateur}
-\renewcommand{\hautcap}{0.36}\capture{ui_preuves.png}{Contrôle du justificatif d'un médecin}
+\renewcommand{\hautcap}{0.3}\capture{ui_comptes.png}{Comptes des médecins et des administrateurs}
+Chaque ligne permet de modifier ou de supprimer un compte. Une suppression est expliquée avant d'être confirmée. Les demandes à examiner apparaissent en haut de la page.
+\renewcommand{\hautcap}{0.42}\capture{ui_preuves.png}{Contrôle du justificatif d'un médecin}
 L'administrateur compare le document aux informations déclarées. Le bouton d'acceptation reste inactif tant que les trois points ne sont pas cochés. Le document affiché ici est fictif.
-\renewcommand{\hautcap}{0.42}\capture{ui_acces.png}{Accès des patients et médecin attribué}
-L'administrateur gère les accès et peut attribuer un médecin à un patient, sans voir ses images ni ses résultats.
+\renewcommand{\hautcap}{0.3}\capture{ui_acces.png}{Comptes des patients et médecin attribué}
+L'administrateur modifie ou supprime les comptes des patients, restaure un dossier archivé et peut attribuer un médecin à un patient, sans voir ses images ni ses résultats.
 \renewcommand{\hautcap}{0.42}\capture{ui_journal.png}{Journal d'activité}
 Le journal indique qui a fait quoi et quand, y compris les consultations de dossiers.
 \renewcommand{\hautcap}{0.4}\capture{ui_admin.png}{Modèles en service et sauvegarde}
@@ -712,6 +717,7 @@ pfa-retinopathie/
 \item \textbf{chat.py :} conversations avec l'assistant.
 \item \textbf{proof.py :} contrôle des informations et du justificatif d'un médecin.
 \item \textbf{signature.py :} signature et cachet du médecin.
+\item \textbf{accounts.py :} modification et suppression des comptes.
 \item \textbf{admin.py :} espace administrateur, sauvegarde et restauration.
 \item \textbf{vault.py :} chiffrement des sauvegardes.
 \item \textbf{insight.py et lesions.py :} incertitude, priorité, facteurs cliniques, taches et macula.

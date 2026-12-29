@@ -6,7 +6,7 @@ import { ask, dir, htmlLang, tr } from "./lang.js";
 import { Avatar } from "./Account.jsx";
 import { loadRecord } from "./PatientCards.jsx";
 import Talk from "./Talk.jsx";
-import { Icon, Loading, Logo } from "./ui.jsx";
+import { Icon, Loading, Logo, MoreMenu } from "./ui.jsx";
 import { canSpeak, hush } from "./voice.js";
 
 const BASE = { patient: "/portal/chats", doctor: "/chats" };
@@ -29,31 +29,8 @@ const nameOf = (c) => c.title || tr("Image envoyée");
 
 // Bouton qui ouvre le menu d'une conversation : épingler, renommer, supprimer
 function Options({ c, onChange, onRename, onDelete, children, ...button }) {
-  const [menu, setMenu] = useState(null);      // position du menu à l'écran
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null), key = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
-    window.addEventListener("click", close); window.addEventListener("keydown", key, true); window.addEventListener("resize", close);
-    return () => { window.removeEventListener("click", close); window.removeEventListener("keydown", key, true); window.removeEventListener("resize", close); };
-  }, [menu]);
-  const toggle = (e) => {
-    e.stopPropagation();
-    if (menu) return setMenu(null);
-    const b = e.currentTarget.getBoundingClientRect(), up = b.bottom + 150 > window.innerHeight;
-    setMenu({ top: up ? b.top - 146 : b.bottom + 4, left: Math.max(10, Math.min(b.width < 60 ? b.right - 40 : dir() === "rtl" ? b.right - 180 : b.left, window.innerWidth - 190)) });
-  };
-  return (
-    <>
-      <button {...button} aria-haspopup="menu" aria-expanded={!!menu} onClick={toggle}>{children}</button>
-      {menu && (
-        <div className="popmenu" role="menu" style={menu}>
-          <button role="menuitem" onClick={() => onChange({ pinned: !c.pinned })}><Icon name="pin" />{c.pinned ? "Désépingler" : "Épingler"}</button>
-          <button role="menuitem" onClick={onRename}><Icon name="edit" />Renommer</button>
-          <button role="menuitem" className="danger" onClick={onDelete}><Icon name="trash" />Supprimer</button>
-        </div>
-      )}
-    </>
-  );
+  const items = [{ label: c.pinned ? "Désépingler" : "Épingler", icon: "pin", run: () => onChange({ pinned: !c.pinned }) }, { label: "Renommer", icon: "edit", run: onRename }, { label: "Supprimer", icon: "trash", danger: true, run: onDelete }];
+  return <MoreMenu {...button} items={items}>{children}</MoreMenu>;
 }
 
 function Rename({ c, onChange, onEnd }) {

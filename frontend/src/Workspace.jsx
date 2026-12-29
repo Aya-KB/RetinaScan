@@ -185,8 +185,9 @@ function PatientAccess({ pid, fail }) {
 // 3. Dossiers médicaux
 function Records({ patients, patientId, setPatientId, version, onExam, onNewExam, onArchived, refresh, fail }) {
   const [detail, setDetail] = useState(null);
+  const [edit, setEdit] = useState(false);
   useEffect(() => {
-    setDetail(null);
+    setDetail(null); setEdit(false);
     let live = true;
     if (patientId) api(`/patients/${patientId}`).then((d) => live && setDetail(d)).catch(fail);
     return () => { live = false; };
@@ -207,7 +208,8 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
       </label>
       {p && (
         <>
-          <Head title={who(p)} text={`Dossier créé le ${dFr(p.created_at)}`}><button className="link" onClick={archive}>Archiver le dossier</button></Head>
+          <Head title={who(p)} text={`Dossier créé le ${dFr(p.created_at)}`}><div className="person-acts"><button className="act" onClick={() => setEdit(!edit)}><Icon name="edit" />Modifier</button><button className="act" onClick={archive}>Archiver le dossier</button></div></Head>
+          {edit && <NewPatientForm key={`e${p.id}`} patient={p} onCancel={() => setEdit(false)} onCreated={() => { setEdit(false); refresh(); }} />}
           <dl className="infos">
             {[["Année de naissance", p.birth_year || "–"], ["Diabète", p.diabetes || "Non précisé"], ["Diabétique depuis", p.diabetes_since || "–"], ["Examens", exams.length],
               ["Dernier score IA", exams.length ? pct(exams[exams.length - 1].ai_probability) : "–"]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}

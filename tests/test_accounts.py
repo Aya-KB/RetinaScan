@@ -1,0 +1,152 @@
+"""Modifier et supprimer : par la personne dans « Mon compte », ou par l'administrateur ; les comptes rendus signés restent complets."""
+import sqlite3
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.conftest import PRO, agree, fake_fundus, png
+
+PW = "nouveaumotdepasse"
+
+
+def browser():
+    from api.main import app
+    return TestClient(app)
+
+
+def rows(sql, *args):
+    from api.clinic import DB
+    con = sqlite3.connect(DB)
+    try:
+        return con.execute(sql, args).fetchall()
+    finally:
+        con.close()
+
+
+def staff(client, name, number="", admin=False):
+    """Compte créé par l'administrateur, connecté dans son navigateur."""
+    body = dict(name=name, is_admin=True) if admin else dict(PRO, name=name, order_number=number, seen=True)
+    first, d, space = client.post("/api/admin/doctors", json=body).json(), browser(), "admin" if admin else "doctor"
+    assert d.post(f"/api/auth/login?space={space}", json=first).status_code == 200
+    assert d.post(f"/api/auth/password?space={space}", json=dict(current=first["password"], new=PW)).status_code == 200
+    return d, find(client, name)["id"]
+
+
+def find(client, name):
+    return next((d for d in client.get("/api/admin/doctors").json() if d["name"] == name), None)
+
+
+def patient(email, doctor=None):
+    p = browser()
+    assert p.post("/api/portal/register", json=dict(name="Patient Test", username=email, password=PW)).status_code == 200
+    if doctor:
+        agree(p, doctor)
+    return p, rows("SELECT patient_id FROM patient_accounts WHERE username = ?", email)[0][0]
+
+
+def exam(d, pid):
+    return d.post(f"/api/patients/{pid}/exams", files=dict(file=("i.png", png(fake_fundus(3, 2)), "image/png")), data=dict(eye="Œil droit")).json()["id"]
+
+
+def test_doctor_edits_himself(client):
+    d, did = staff(client, "Dr Modif Un", "MOD-101")
+    me = dict(PRO, name="Dr Modif Un", order_number="MOD-101")
+    r = d.put("/api/auth/profile", json=dict(me, city="Salé"))
+    assert r.status_code == 200 and not r.json()["again"] and find(client, "Dr Modif Un")["city"] == "Salé" and find(client, "Dr Modif Un")["verified_at"]
+    assert d.put("/api/auth/profile", json=dict(me, order_number="x")).status_code == 400
+    assert d.put("/api/auth/profile", json=dict(me, order_number=find(client, "Dr Test")["order_number"])).status_code == 409
+    assert d.put("/api/auth/profile", json=dict(me, name="dr test")).status_code == 409
+    client.delete("/api/admin/alerts")
+    assert d.put("/api/auth/profile", json=dict(me, order_number="MOD-999")).json()["again"]           # à vérifier de nouveau, et signalé
+    assert not find(client, "Dr Modif Un")["verified_at"] and any(a["action"] == "Compte modifié" for a in client.get("/api/admin/alerts").json())
+    assert client.put(f"/api/admin/doctors/{did}", json=dict(me, name="Dr Modif Deux", seen=True)).json() == dict(again=False)
+    assert find(client, "Dr Modif Deux")["verified_at"]
+    assert browser().post("/api/auth/login", json=dict(name="modif deux", password=PW)).status_code == 200
+    assert d.put(f"/api/admin/doctors/{did}", json=me).status_code == 401 and browser().put("/api/auth/profile", json=me).status_code == 401
+
+
+def test_unused_doctor_is_erased(client):
+    d, did = staff(client, "Dr Vide", "VID-100")
+    _, pid = patient("vide@gmail.com", "Dr Vide")
+    assert d.post("/api/auth/delete", json=dict(password="faux")).status_code == 400 and find(client, "Dr Vide")
+    assert d.post("/api/auth/delete", json=dict(password=PW)).status_code == 200
+    assert not rows("SELECT 1 FROM doctors WHERE id = ?", did) and d.get("/api/patients").status_code == 401
+    assert rows("SELECT doctor_id FROM patients WHERE id = ?", pid) == [(None,)]
+    staff(client, "Dr Vide", "VID-100")      # le nom et le numéro peuvent resservir
+
+
+def test_signed_reports_survive_their_doctor(client):
+    d, did = staff(client, "Dr Parti", "PAR-100")
+    p, pid = patient("parti@gmail.com", "Dr Parti")
+    eid = exam(d, pid)
+    assert d.post(f"/api/exams/{eid}/review", json=dict(action="correct", comment="Avis", final_detected=True, final_grade=2)).status_code == 200
+    slot = p.get("/api/portal/appointments").json()["slots"][0]
+    at = f"{slot['day']}T{slot['times'][0]}"
+    assert p.post("/api/portal/appointments", json=dict(at=at, reason="Autre")).status_code == 200
+    assert client.delete(f"/api/admin/doctors/{did}").status_code == 200
+    assert find(client, "Dr Parti") is None and d.get("/api/patients").status_code == 401
+    assert browser().post("/api/auth/login", json=dict(name="Dr Parti", password=PW)).status_code == 401
+    assert rows("SELECT name, active, order_number, contact, proof FROM doctors WHERE id = ?", did) == [("Dr Parti", 0, None, None, None)]
+    assert p.get("/api/portal/record").json()["exams"][0]["reviewed_by"] == "Dr Parti"      # le compte rendu garde son nom
+    assert rows("SELECT state FROM appointments WHERE patient_id = ?", pid) == [("cancelled",)]
+    assert p.get("/api/portal/status").json()["user"]["choose"]                              # le patient choisit un autre médecin
+    from api.clinic import apply_schemas
+    apply_schemas()      # au redémarrage, le dossier ne revient à personne
+    assert rows("SELECT doctor_id FROM patients WHERE id = ?", pid) == [(None,)]
+    assert client.delete(f"/api/admin/doctors/{did}").status_code == 404 and client.patch(f"/api/admin/doctors/{did}", json=dict(active=True)).status_code == 404
+    staff(client, "Dr Parti", "PAR-100")
+
+
+def test_last_admin_stays(client):
+    me = next(d for d in client.get("/api/admin/doctors").json() if d["me"])["id"]
+    assert client.delete(f"/api/admin/doctors/{me}").status_code == 400
+    for a in client.get("/api/admin/doctors").json():
+        if a["is_admin"] and not a["me"]:
+            client.patch(f"/api/admin/doctors/{a['id']}", json=dict(active=False))
+    assert client.post("/api/auth/delete?space=admin", json=dict(password="motdepasse")).status_code == 400
+    b, bid = staff(client, "Admin Passage", admin=True)
+    assert b.put("/api/auth/profile?space=admin", json=dict(name="Admin Renomme")).status_code == 200 and find(client, "Admin Renomme")["id"] == bid
+    assert b.post("/api/auth/delete?space=admin", json=dict(password=PW)).status_code == 200 and not rows("SELECT 1 FROM doctors WHERE id = ?", bid)
+
+
+def test_patient_edits_and_leaves(client):
+    p, pid = patient("part.seul@gmail.com", "Dr Test")
+    body = dict(name="Nouveau Nom", username="nouvelle@gmail.com", birth_year=1970)
+    assert p.put("/api/portal/profile", json=dict(body, username="pasunmail")).status_code == 400
+    assert p.put("/api/portal/profile", json=dict(body, username="vide@gmail.com")).status_code == 409
+    assert p.put("/api/portal/profile", json=body).json() == dict(name="Nouveau Nom", username="nouvelle@gmail.com")
+    assert p.get("/api/portal/record").json()["patient"]["birth_year"] == 1970
+    assert browser().post("/api/portal/login", json=dict(username="nouvelle@gmail.com", password=PW)).status_code == 200
+    p.post("/api/portal/chats", json={})
+    assert p.post("/api/portal/delete", json=dict(password="faux")).status_code == 400
+    assert p.post("/api/portal/delete", json=dict(password=PW)).json() == dict(archived=False)      # dossier vide : effacé
+    assert not rows("SELECT 1 FROM patients WHERE id = ?", pid) and p.get("/api/portal/record").status_code == 401
+    assert not rows("SELECT 1 FROM journal WHERE patient_id = ?", pid)
+
+
+def test_patient_with_exams_goes_to_archives(client):
+    p, pid = patient("suivi@gmail.com", "Dr Test")
+    eid = exam(client, pid)
+    assert p.post("/api/portal/delete", json=dict(password=PW)).json() == dict(archived=True)
+    assert not rows("SELECT 1 FROM patient_accounts WHERE patient_id = ?", pid) and rows("SELECT 1 FROM exams WHERE id = ?", eid)
+    assert any(x["id"] == pid and x["archived_by"] == "Patient" for x in client.get("/api/archives").json()["patients"])
+    assert any(x["id"] == pid for x in client.get("/api/admin/archives").json())
+    assert client.post(f"/api/admin/patients/{pid}/restore").status_code == 200 and client.post(f"/api/admin/patients/{pid}/restore").status_code == 404
+    assert client.delete(f"/api/admin/patients/{pid}").json() == dict(archived=True) and client.delete(f"/api/admin/patients/{pid}").status_code == 404
+    patient("suivi@gmail.com")      # l'adresse peut resservir, pour un nouveau dossier
+
+
+def test_admin_edits_a_patient_login(client):
+    p, pid = patient("faute@gmail.com")
+    code = rows("SELECT code FROM patients WHERE id = ?", pid)[0][0]
+    change = lambda **k: client.patch(f"/api/admin/patients/{pid}", json=dict(dict(code=code, name="Corrigé"), **k)).status_code
+    assert change(username="juste") == 400 and change(username="Juste@gmail.com") == 200
+    assert p.get("/api/portal/status").json()["user"]["username"] == "juste@gmail.com"
+    assert client.delete(f"/api/admin/patients/{pid}").json() == dict(archived=False)
+
+
+def test_doctor_corrects_his_patient(client):
+    pid = client.post("/api/patients", json=dict(code="CORR-1", name="Faux Nom")).json()["id"]
+    assert client.put(f"/api/patients/{pid}", json=dict(name="Vrai Nom", birth_year=1960, diabetes="Type 2", diabetes_since=2001)).status_code == 200
+    got = client.get(f"/api/patients/{pid}").json()["patient"]
+    assert (got["code"], got["name"], got["birth_year"], got["diabetes"], got["diabetes_since"]) == ("CORR-1", "Vrai Nom", 1960, "Type 2", 2001)

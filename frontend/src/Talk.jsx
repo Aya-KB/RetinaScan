@@ -151,7 +151,7 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
             <Logo />
             <div>
               <div id={`${mode}${m.id}`} className="turn-body"><Reply m={m} mode={mode} data={data} onAttach={attach} onOpen={onOpen} onChange={onData} /></div>
-              <div className="acts">
+              <div className="turn-acts">
                 <button className="tool" onClick={() => copy(m.id)} title={copied === m.id ? "Copié" : "Copier"} aria-label={copied === m.id ? "Copié" : "Copier"}><Icon name={copied === m.id ? "check" : "copy"} /></button>
                 {canSpeak && <button className="tool" onClick={() => aloud(m.id)} aria-pressed={reading === m.id} title={reading === m.id ? "Arrêter" : "Écouter"} aria-label={reading === m.id ? "Arrêter" : "Écouter"}><Icon name={reading === m.id ? "stop" : "sound"} /></button>}
               </div>

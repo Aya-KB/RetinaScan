@@ -45,7 +45,7 @@ def test_every_doctor_route_hides_other_patients(client, second, case):
     """Toutes les adresses qui visent un patient ou un examen, y compris celles ajoutées plus tard."""
     from api.clinic import current_doctor, router
     bodies = {"review": dict(action="validate", final_detected=True, final_grade=2), "comments": dict(text="x"), "followup": dict(due_date="2099-01-01"),
-              "measures": dict(day="2026-01-11", hba1c=7), "clinical": dict(diabetes_since=2000)}
+              "measures": dict(day="2026-01-11", hba1c=7), "clinical": dict(diabetes_since=2000), str(case["pid"]): dict(name="Pirate")}
     seen = 0
     for r in router.routes:
         if not re.search(r"\{(pid|eid)\}", getattr(r, "path", "")) or not any(d.call is current_doctor for d in r.dependant.dependencies):

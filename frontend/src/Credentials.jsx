@@ -28,7 +28,7 @@ export function ProFields({ f, set }) {
         <label>Hôpital, clinique ou cabinet<input value={f.workplace} onChange={set("workplace")} maxLength="120" autoComplete="organization" /></label>
         <label>Ville<input value={f.city} onChange={set("city")} maxLength="60" autoComplete="address-level2" /></label>
       </div>
-      <label>Téléphone ou e-mail professionnel<input value={f.contact} onChange={set("contact")} maxLength="120" autoComplete="off" /></label>
+      <label>Téléphone ou e-mail professionnel<input dir="ltr" value={f.contact} onChange={set("contact")} maxLength="120" autoComplete="off" /></label>
     </>
   );
 }
@@ -68,7 +68,7 @@ export function Dossier({ d, onDone, onClose, fail }) {
       <div className="concl-head"><h3><span translate="no">{d.name}</span></h3><button className="link" onClick={onClose}>Fermer</button></div>
       {complete ? (
         <form onSubmit={save}>
-          <p className="muted">Ce compte a été ouvert sans preuve. Demandez son justificatif au médecin, puis complétez ces informations.</p>
+          <p className="muted">Ce médecin est à vérifier : son compte a été ouvert sans preuve, ou ses informations ont changé. Demandez-lui son justificatif, puis contrôlez ces informations.</p>
           <ProFields f={f} set={(k) => (e) => setF({ ...f, [k]: e.target.value })} />
           <label className="check"><input type="checkbox" checked={f.seen} onChange={(e) => setF({ ...f, seen: e.target.checked })} /> J'ai contrôlé son justificatif (carte, diplôme ou attestation)</label>
           {err && <p className="error" role="alert">{err}</p>}

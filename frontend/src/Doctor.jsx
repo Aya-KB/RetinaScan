@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { GRADES, pct, summarize, cautionsOf, api } from "./shared.js";
 import { LesionsImage, LesionsControls } from "./Lesions.jsx";
 import { FollowupCard } from "./Followup.jsx";
-import { Gauge, Severity, Loading, FilePick, Grade, EyeThumb } from "./ui.jsx";
+import { Gauge, Severity, Loading, FilePick, Grade, EyeThumb, useProfile } from "./ui.jsx";
 import { RetinaStages } from "./Retina.jsx";
 import { NO_PRO, ProFields, proError, proOf } from "./Credentials.jsx";
 import Workspace from "./Workspace.jsx";
@@ -159,23 +159,23 @@ export function AuthForm({ status, onDone, admin = false, active = true }) {
   );
 }
 
-export function NewPatientForm({ onCreated, onCancel }) {
-  const [f, setF] = useState({ code: "", name: "", birth_year: "", diabetes: "Non précisé", since: "" });
+export function NewPatientForm({ onCreated, onCancel, patient }) {      // patient : dossier à corriger ; sans lui, nouveau dossier
+  const [f, setF] = useState({ code: patient?.code || "", name: patient?.name || "", birth_year: patient?.birth_year || "", diabetes: patient?.diabetes || "Non précisé", since: patient?.diabetes_since || "" });
   const [err, setErr] = useState(null);
   const submit = async (e) => {
     e.preventDefault(); setErr(null);
     if (!f.code.trim()) return setErr("L'identifiant est obligatoire.");
     try {
-      const p = await api("/patients", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: f.code.trim(), name: f.name.trim() || null, birth_year: f.birth_year ? Number(f.birth_year) : null, diabetes: f.diabetes === "Non précisé" ? null : f.diabetes, diabetes_since: f.since ? Number(f.since) : null }) });
+      const p = await api(patient ? `/patients/${patient.id}` : "/patients", { method: patient ? "PUT" : "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...(patient ? {} : { code: f.code.trim() }), name: f.name.trim() || null, birth_year: f.birth_year ? Number(f.birth_year) : null, diabetes: f.diabetes === "Non précisé" ? null : f.diabetes, diabetes_since: f.since ? Number(f.since) : null }) });
       onCreated(p);
     } catch (x) { setErr(x.message.includes("pattern") ? "Identifiant : lettres, chiffres, espace, point, tiret ou souligné." : x.message); }
   };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
     <form className="mini-form" onSubmit={submit}>
-      <h3>Nouveau patient</h3>
-      <label>Identifiant *<input value={f.code} onChange={set("code")} placeholder="ex. P-0042" /></label>
+      <h3>{patient ? "Modifier le patient" : "Nouveau patient"}</h3>
+      {!patient && <label>Identifiant *<input value={f.code} onChange={set("code")} placeholder="ex. P-0042" /></label>}
       <label>Nom (facultatif)<input value={f.name} onChange={set("name")} /></label>
       <div className="row2">
         <label>Année de naissance<input type="number" min="1900" max="2100" value={f.birth_year} onChange={set("birth_year")} /></label>
@@ -183,7 +183,7 @@ export function NewPatientForm({ onCreated, onCancel }) {
         <label>Diabétique depuis (année)<input type="number" min="1920" max={new Date().getFullYear()} value={f.since} onChange={set("since")} /></label>
       </div>
       {err && <p className="error">{err}</p>}
-      <div className="row2"><button className="primary">Créer</button><button type="button" className="secondary" onClick={onCancel}>Annuler</button></div>
+      <div className="row2"><button className="primary">{patient ? "Enregistrer" : "Créer"}</button><button type="button" className="secondary" onClick={onCancel}>Annuler</button></div>
     </form>
   );
 }
@@ -489,6 +489,7 @@ export default function DoctorSpace({ onUser, target, active }) {      // target
   const load = () => api("/auth/status?space=doctor").then((s) => { setStatus(s); onUser(s.user && !s.user.must_change ? s.user : null); setError(null); })
     .catch((e) => setError(e.status === 404 ? "L'espace médecin nécessite la mise à jour de l'API (voir les instructions d'installation)." : "L'API ne répond pas. Lancez-la (uvicorn api.main:app --port 8000)."));
   useEffect(() => { if (active) load(); }, [active]);
+  useProfile(load);
   const logout = async (expired) => { if (!expired) await api("/auth/logout?space=doctor", { method: "POST" }).catch(() => {}); load(); };
   if (error) return <p className="error doc-msg">{error}</p>;
   if (!status) return <Loading />;

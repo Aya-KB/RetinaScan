@@ -25,6 +25,7 @@ src/faithfulness.py    fiabilité des explications : suppression, insertion, has
 src/robustness.py      flou, obscurité, bruit, JPEG, faible contraste                   (R13)
 src/check_bias.py      la taille d'image (donc l'appareil) suffit-elle à deviner ?     (R13)
 api/main.py            API FastAPI (prédiction + explications)                          (R12)
+api/accounts.py        modifier et supprimer un compte (patient, médecin, admin)
 api/admin.py           espace admin : comptes, journal, sauvegarde et restauration
 api/insight.py         règles lisibles : incertitude, priorité, macula, évolution, facteurs
 api/smart.py           assistant, recherche, alertes, mesures, notifications, bibliothèque
@@ -124,7 +125,8 @@ winget install --id Cloudflare.cloudflared      # une seule fois
 - **Interface** : rétine animée qui illustre les cinq stades, balayage pendant l'analyse, jauge du score, cartes d'explication.
   Les animations se coupent si le système demande moins de mouvement ; la police est incluse, sans connexion nécessaire.
 - **Résultat de l'IA, puis avis du médecin** : le patient envoie une image et reçoit tout de suite le résultat, présenté comme une analyse automatique non vérifiée. S'il le veut, il demande la vérification ; l'examen entre alors dans la file du médecin, qui valide ou corrige. Un examen ajouté par le médecin reste masqué jusqu'à sa validation.
-- **Archives** : un dossier ou un examen n'est jamais supprimé, il est archivé avec ses images et peut être restauré par le médecin.
+- **Archives** : un examen, ou un dossier qui contient des examens ou des mesures, n'est jamais supprimé : il est archivé avec ses images et peut être restauré (par le médecin, ou par l'admin pour un dossier).
+- **Modifier et supprimer un compte** : chacun peut le faire dans « Mon compte » (mot de passe demandé pour supprimer), et l'admin pour tous. Un compte sans trace médicale est effacé ; sinon l'accès est effacé, les comptes rendus signés gardent le nom du médecin et le dossier du patient est archivé. Le dernier admin ne peut pas supprimer son compte. Un médecin qui change de nom, de spécialité ou de numéro d'Ordre est à vérifier de nouveau.
 - **Prudence** : décision vérifiée sous 8 orientations, score proche du seuil, image floue ou qui n'est pas un fond d'oeil.
 - **Compte rendu détaillé** : conclusion, images, évolution, conduite à tenir, observations du médecin et signature. Le médecin enregistre sa signature et son cachet une seule fois (dessin ou photo, menu « Mon compte ») ; ils sont placés sur les comptes rendus qu'il a vérifiés, jamais sur un examen non vérifié. C'est une image, pas une signature électronique certifiée. Celui du médecin ajoute l'analyse détaillée (score, fiabilité, répartition par degré) ; celui du patient la remplace par une phrase simple si le résultat est peu fiable. À imprimer ou enregistrer en PDF.
 - **Un seul espace connecté** : passer du patient au médecin ou à l'admin ferme la session et redemande une connexion.

@@ -58,7 +58,7 @@ export default function App() {
       {me && account && <AccountDialog space={page} user={me} tab={account} onTab={setAccount} onClose={() => setAccount(null)} onLogout={() => logout(page)} lang={lang} onLang={changeLang} theme={theme} onTheme={setTheme} />}
       {page === "patient" && <div className="space" lang={code} dir={rtl}><PatientSpace key={rounds.patient} onUser={onUser("patient")} onAccount={setAccount} /></div>}
       {visited.doctor && <div className="space screen-only" lang={code} dir={rtl} style={{ display: page === "doctor" ? "block" : "none" }}><DoctorSpace key={rounds.doctor} active={page === "doctor"} onUser={onUser("doctor")} target={target} /></div>}
-      {visited.admin && <div className="space screen-only" lang={code} dir={rtl} style={{ display: page === "admin" ? "block" : "none" }}><AdminSpace key={rounds.admin} active={page === "admin"} onUser={onUser("admin")} /></div>}
+      {visited.admin && <div className="space screen-only" lang={code} dir={rtl} style={{ display: page === "admin" ? "block" : "none" }}><AdminSpace key={rounds.admin} active={page === "admin"} onUser={onUser("admin")} onAccount={setAccount} /></div>}
       {page === "doctor" && users.doctor && <Assistant key={users.doctor.id} mode="doctor" onLogout={() => end("doctor")} onAccount={setAccount} onOpen={setTarget} />}
     </>
   );

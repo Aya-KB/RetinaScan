@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./shared.js";
 import { LANGS, dir, htmlLang, locale, tr } from "./lang.js";
-import { Icon } from "./ui.jsx";
+import { Icon, profileChanged } from "./ui.jsx";
+import { NO_PRO, ProFields, proError, proOf } from "./Credentials.jsx";
 import { canSpeak } from "./voice.js";
 import { MyData } from "./Privacy.jsx";
 import Signature from "./Signature.jsx";
@@ -41,19 +42,90 @@ export function AccountMenu({ space, user, onOpen, onLogout }) {
   );
 }
 
-function Profile({ space, user }) {
+const send = (url, method, body) => api(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+function EditProfile({ space, user, record, onEnd }) {
+  const patient = space === "patient", doctor = space === "doctor";
+  const [f, setF] = useState({ name: (patient ? record.name : user.name) || "", username: user.username || "", birth_year: record?.birth_year || "", ...NO_PRO, ...(doctor ? proOf(user) : {}) });
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const blank = doctor && !user.order_number && Object.values(proOf(f)).every((v) => !v);      // ancien compte sans informations professionnelles
+  const submit = async (e) => {
+    e.preventDefault(); setErr(null);
+    const bad = doctor && !blank && proError(f);
+    if (bad) return setErr(bad);
+    setBusy(true);
+    try {
+      const r = await (patient ? send("/portal/profile", "PUT", { name: f.name, username: f.username, birth_year: f.birth_year ? Number(f.birth_year) : null })
+        : send(`/auth/profile?space=${space}`, "PUT", { name: f.name, ...(doctor ? proOf(f) : {}) }));
+      profileChanged();
+      onEnd(r.again ? "Vos informations sont enregistrées. Un administrateur va les vérifier de nouveau." : "Vos informations sont enregistrées.");
+    } catch (x) { setErr(x.message); setBusy(false); }
+  };
+  return (
+    <form className="stack" onSubmit={submit}>
+      <h3>Modifier mes informations</h3>
+      <label>Nom complet<input autoFocus required minLength="2" maxLength="80" value={f.name} onChange={set("name")} autoComplete="name" /></label>
+      {patient ? (
+        <>
+          <label>Identifiant<input required maxLength="80" value={f.username} onChange={set("username")} autoComplete="username" dir="ltr" /></label>
+          <label>Année de naissance<input type="number" min="1900" max={new Date().getFullYear()} value={f.birth_year} onChange={set("birth_year")} /></label>
+          <p className="muted small">Votre identifiant sert à vous connecter. Pour le diabète, demandez la correction à votre médecin.</p>
+        </>
+      ) : <p className="muted small">Votre nom sert aussi à vous connecter.</p>}
+      {doctor && <><ProFields f={f} set={set} /><p className="muted small">Si vous changez votre nom, votre spécialité ou votre numéro d'Ordre, un administrateur les vérifiera de nouveau.</p></>}
+      {err && <p className="error" role="alert">{err}</p>}
+      <div className="actions"><button className="primary auto" disabled={busy}>Enregistrer</button><button type="button" className="secondary auto" onClick={() => onEnd()}>Annuler</button></div>
+    </form>
+  );
+}
+
+const LEAVE = {
+  patient: ["Vous ne pourrez plus vous connecter ; vos conversations et vos rendez-vous à venir sont supprimés.", "Si vous avez des examens ou des mesures, votre dossier médical reste archivé. Sinon, il est effacé."],
+  doctor: ["Vous ne pourrez plus vous connecter ; vos rendez-vous à venir sont annulés et les patients sont prévenus.", "Vos patients devront choisir un autre médecin.", "Les comptes rendus que vous avez signés gardent votre nom."],
+  admin: ["Vous ne pourrez plus vous connecter.", "Il doit rester au moins un autre administrateur."],
+};
+function DeleteAccount({ space, onEnd, onGone }) {
+  const [password, setPassword] = useState("");
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault(); setErr(null); setBusy(true);
+    try { await send(space === "patient" ? "/portal/delete" : `/auth/delete?space=${space}`, "POST", { password }); onGone(); } catch (x) { setErr(x.message); setBusy(false); }
+  };
+  return (
+    <form className="leave" onSubmit={submit}>
+      <h3>Supprimer mon compte ?</h3>
+      <ul className="effects">{[...LEAVE[space], "Cette action est définitive."].map((l) => <li key={l}>{l}</li>)}</ul>
+      <label>Votre mot de passe<input autoFocus required type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
+      {err && <p className="error" role="alert">{err}</p>}
+      <div className="actions"><button className="primary auto danger" disabled={busy || !password}>Supprimer définitivement</button><button type="button" className="secondary auto" onClick={onEnd}>Annuler</button></div>
+    </form>
+  );
+}
+
+function Profile({ space, user, onGone }) {
   const [p, setP] = useState(null);
   const [err, setErr] = useState(null);
-  useEffect(() => { if (space === "patient") api("/portal/record").then((r) => setP({ ...r.patient, exams: r.exams.length })).catch((e) => setErr(e.message)); }, []);
+  const [mode, setMode] = useState("view");      // view, edit ou delete
+  const [done, setDone] = useState(null);
+  const load = () => { if (space === "patient") api("/portal/record").then((r) => setP({ ...r.patient, exams: r.exams.length })).catch((e) => setErr(e.message)); };
+  useEffect(load, []);
+  const end = (text) => { setMode("view"); setDone(text || null); load(); };
+  if (mode === "edit") return <EditProfile space={space} user={user} record={p} onEnd={end} />;
+  if (mode === "delete") return <DeleteAccount space={space} onEnd={() => end()} onGone={onGone} />;
   const rows = space === "patient"
     ? [["Nom complet", p?.name], ["Identifiant", user.username], ["Numéro de dossier", p?.code], ["Année de naissance", p?.birth_year], ["Diabète", p?.diabetes && tr(p.diabetes)], ["Diabétique depuis", p?.diabetes_since], ["Examens validés", p?.exams], ["Compte créé le", day(user.created_at)]]
-    : [["Nom complet", user.name], ["Rôle", tr(ROLE[space])], ...(space === "doctor" ? [["Spécialité", user.specialty && tr(user.specialty)], ["Numéro d'Ordre", user.order_number], ["Lieu d'exercice", [user.workplace, user.city].filter(Boolean).join(", ") || null]] : []), ["Compte créé le", day(user.created_at)]];
+    : [["Nom complet", user.name], ["Rôle", tr(ROLE[space])], ...(space === "doctor" ? [["Spécialité", user.specialty && tr(user.specialty)], ["Numéro d'Ordre", user.order_number], ["Lieu d'exercice", [user.workplace, user.city].filter(Boolean).join(", ") || null], ["Contact", user.contact && <bdi dir="ltr">{user.contact}</bdi>]] : []), ["Compte créé le", day(user.created_at)]];
   return (
     <>
+      {done && <p className="notice accepted" role="status">{done}</p>}
       <div className="account-card"><Avatar name={user.name} /><p><b translate="no">{user.name}</b><span>{ROLE[space]}</span></p></div>
+      <div className="actions"><button className="primary auto" disabled={space === "patient" && !p} onClick={() => { setDone(null); setMode("edit"); }}><Icon name="edit" />Modifier mes informations</button>
+        <button className="act danger" onClick={() => { setDone(null); setMode("delete"); }}><Icon name="trash" />Supprimer mon compte</button></div>
       <dl className="account-info">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd translate="no">{v ?? "–"}</dd></div>)}</dl>
       {err && <p className="error" role="alert">{err}</p>}
-      <p className="muted small">{space === "patient" ? "Une information est fausse ? Demandez à votre médecin de la corriger." : "Votre nom sert aussi à vous connecter."}</p>
     </>
   );
 }
@@ -124,7 +196,7 @@ export default function AccountDialog({ space, user, tab, onTab, onClose, onLogo
         <section>
           <header><h2>{tabsOf(space).find(([k]) => k === tab)[1]}</h2><button className="ghost" onClick={() => box.current.close()} title="Fermer" aria-label="Fermer"><Icon name="close" /></button></header>
           <div className="account-body" key={tab}>
-            {tab === "profile" && <Profile space={space} user={user} />}
+            {tab === "profile" && <Profile space={space} user={user} onGone={onLogout} />}
             {tab === "signature" && <Signature />}
             {tab === "settings" && <Preferences space={space} {...prefs} />}
             {tab === "security" && <Password space={space} />}

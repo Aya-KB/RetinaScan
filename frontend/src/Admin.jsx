@@ -2,32 +2,13 @@
 import { useEffect, useRef, useState } from "react";
 import { GRADES, api, pct } from "./shared.js";
 import { AuthForm, DoctorPassword, dFr, dtFr } from "./Doctor.jsx";
-import { Dossier, NO_PRO, ProFields, proError, proOf } from "./Credentials.jsx";
-import { CountUp, Icon, Loading } from "./ui.jsx";
-import { ask, tr } from "./lang.js";
+import { Accounts, Doctors, Head, OFF, OK, State, WAIT, has, json } from "./AdminPeople.jsx";
+import { CountUp, Icon, Loading, useProfile } from "./ui.jsx";
+import { tr } from "./lang.js";
 
-const SECTIONS = [["overview", "Vue d'ensemble", "dashboard"], ["doctors", "Médecins et admins", "patients"], ["accounts", "Accès patients", "key"],
+const SECTIONS = [["overview", "Vue d'ensemble", "dashboard"], ["doctors", "Médecins et admins", "patients"], ["accounts", "Patients", "user"],
   ["alerts", "Notifications", "alerts"], ["journal", "Journal d'activité", "reports"], ["system", "Système et sauvegarde", "system"]];
-const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} Go` : `${(n / 1e6).toFixed(1)} Mo`).replace(".", ",");
-const has = (q, ...v) => v.some((x) => (x || "").toLowerCase().includes(q.trim().toLowerCase()));
-const State = ({ color, children }) => <span className="st-badge" style={{ "--s": color }}>{children}</span>;
-const OK = "#2e8b6a", WAIT = "#d9962b", OFF = "#6b6d8f";
-
-function Head({ title, text, children }) {
-  return <div className="phead"><div><h2>{title}</h2><p className="muted">{text}</p></div>{children}</div>;
-}
-
-// Identifiants provisoires : affichés une seule fois
-function Secret({ value, onClose }) {
-  return (
-    <div className="access" role="status">
-      <p>{value.name ? "Nom" : "Identifiant"} : <code>{value.name || value.username}</code> Mot de passe provisoire : <code>{value.password}</code><br />
-        Notez-le et remettez-le à la personne : il ne sera plus affiché. Elle devra le changer à sa première connexion.</p>
-      <button className="link" onClick={onClose}>C'est noté</button>
-    </div>
-  );
-}
 
 function Lines({ rows }) {
   if (!rows.length) return <p className="empty-state">Aucune activité enregistrée.</p>;
@@ -75,159 +56,6 @@ function Overview({ go, fail }) {
       </div>
       <div className="sec-row"><h3 className="sec">Dernières actions</h3><button className="link" onClick={() => go("journal")}>Tout le journal</button></div>
       <Lines rows={rows} />
-    </>
-  );
-}
-
-function Doctors({ fail }) {
-  const [list, setList] = useState(null);
-  const [form, setForm] = useState(null);      // { name, is_admin }
-  const [secret, setSecret] = useState(null);
-  const [mine, setMine] = useState(false);
-  const [open, setOpen] = useState(null);      // compte dont le dossier est affiché
-  const [err, setErr] = useState(null);
-  const load = () => api("/admin/doctors").then(setList).catch(fail);
-  useEffect(() => { load(); }, []);
-  const run = (question, call) => async () => {
-    if (question && !ask(question)) return;
-    try { const r = await call(); setSecret(r.password ? r : null); load(); } catch (e) { fail(e); }
-  };
-  const create = async (e) => {
-    e.preventDefault(); setErr(null);
-    if (form.name.trim().length < 2) return setErr("Indiquez un nom.");
-    const bad = !form.is_admin && proError(form);
-    if (bad) return setErr(bad);
-    try { setSecret(await api("/admin/doctors", json("POST", form.is_admin ? { name: form.name, is_admin: true } : { name: form.name, ...proOf(form), seen: form.seen }))); setForm(null); load(); } catch (x) { x.status === 401 ? fail(x) : setErr(x.message); }
-  };
-  const rename = (d) => async () => {
-    const name = window.prompt(tr(`Nouveau nom pour ${d.name} (il sert aussi à se connecter) :`), d.name)?.trim();
-    if (name && name !== d.name) run(null, patch(d, { name }))();
-  };
-  const patch = (d, body) => () => api(`/admin/doctors/${d.id}`, json("PATCH", body));
-  const show = (d) => { setOpen(d); setForm(null); setSecret(null); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  if (!list) return <Loading />;
-  return (
-    <>
-      <Head title="Médecins et admins" text="Deux types de comptes séparés : un médecin n'ouvre que l'espace médecin, un administrateur que l'espace admin."><button className="primary auto" onClick={() => { setForm({ name: "", is_admin: false, seen: false, ...NO_PRO }); setSecret(null); setOpen(null); setErr(null); }}>Ajouter un compte</button></Head>
-      {form && (
-        <form className="mini-form" onSubmit={create}>
-          <h3>Nouveau compte</h3>
-          <label>Nom<input autoFocus value={form.name} placeholder={form.is_admin ? "Nom et prénom" : "Dr Martin"} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-          <label>Type de compte<select value={form.is_admin ? "admin" : "doctor"} onChange={(e) => setForm({ ...form, is_admin: e.target.value === "admin" })}><option value="doctor">Médecin</option><option value="admin">Administrateur</option></select></label>
-          {!form.is_admin && <><ProFields f={form} set={(k) => (e) => setForm({ ...form, [k]: e.target.value })} />
-            <label className="check"><input type="checkbox" checked={form.seen} onChange={(e) => setForm({ ...form, seen: e.target.checked })} /> J'ai contrôlé son justificatif (carte, diplôme ou attestation)</label></>}
-          {err && <p className="error" role="alert">{err}</p>}
-          <div className="actions"><button className="primary auto" disabled={!form.is_admin && !form.seen}>Créer le compte</button><button type="button" className="secondary auto" onClick={() => setForm(null)}>Annuler</button></div>
-        </form>
-      )}
-      {secret && <Secret value={secret} onClose={() => setSecret(null)} />}
-      {mine && <div className="mini-form"><DoctorPassword space="admin" onDone={() => { setMine(false); load(); }} onCancel={() => setMine(false)} /></div>}
-      {open && <Dossier key={open.id} d={open} fail={fail} onClose={() => setOpen(null)} onDone={() => { setOpen(null); load(); }} />}
-      <div className="tablewrap">
-        <table className="etable flat acts">
-          <thead><tr><th>Nom</th><th>Type</th><th>Relectures</th><th>Dernière connexion</th><th>État</th><th>Actions</th></tr></thead>
-          <tbody>
-            {list.map((d) => (
-              <tr key={d.id} className={d.active ? "" : "off"}>
-                <td>{d.name}{d.me ? " (vous)" : ""}</td>
-                <td>{d.is_admin ? "Administrateur" : "Médecin"}{!d.is_admin && (d.verified_at ? <small>Vérifié</small> : <small className="unver">Non vérifié</small>)}</td><td className="opt">{d.is_admin ? "–" : d.reviews}</td><td className="opt">{d.last_login ? dFr(d.last_login) : "Jamais"}</td>
-                <td>{d.pending ? <State color={WAIT}>À accepter</State> : !d.active ? <State color={OFF}>Désactivé</State> : d.must_change ? <State color={WAIT}>Provisoire</State> : <State color={OK}>Actif</State>}</td>
-                <td><div className="row-actions">
-                  {!d.pending && !d.is_admin && <button className="link" onClick={() => show(d)}>{d.verified_at ? "Dossier" : "Vérifier"}</button>}
-                  {!d.pending && <button className="link" onClick={rename(d)}>Renommer</button>}
-                  {d.pending ? (
-                    <button className="link" onClick={() => show(d)}>Examiner la demande</button>
-                  ) : d.me ? <button className="link" onClick={() => setMine(true)}>Mon mot de passe</button> : d.active ? (
-                    <>
-                      <button className="link" onClick={run(`Réinitialiser le mot de passe de ${d.name} ? Sa session sera fermée.`, () => api(`/admin/doctors/${d.id}/reset`, { method: "POST" }))}>Nouveau mot de passe</button>
-                      <button className="link danger" onClick={run(`Désactiver le compte de ${d.name} ? Ses relectures sont conservées.`, patch(d, { active: false }))}>Désactiver</button>
-                    </>
-                  ) : <button className="link" onClick={run(null, patch(d, { active: true }))}>Réactiver</button>}
-                </div></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="muted small">« À accepter » : demande faite depuis l'écran de connexion. « Non vérifié » : médecin accepté avant la demande de preuves, son justificatif reste à contrôler. « Provisoire » : la personne n'a pas encore choisi son mot de passe. Un compte se désactive mais ne se supprime pas : les validations signées par ce médecin restent ainsi traçables.</p>
-    </>
-  );
-}
-
-function Accounts({ fail }) {
-  const [list, setList] = useState(null);
-  const [q, setQ] = useState("");
-  const [secret, setSecret] = useState(null);
-  const [form, setForm] = useState(null);      // nouveau patient { code, name } ou modification { id, code, name }
-  const [err, setErr] = useState(null);
-  const [doctors, setDoctors] = useState([]);
-  const load = () => api("/admin/accounts").then(setList).catch(fail);
-  useEffect(() => { load(); api("/admin/doctors").then((r) => setDoctors(r.filter((d) => !d.is_admin && d.active))).catch(fail); }, []);
-  const assign = async (a, id) => {
-    const d = doctors.find((x) => String(x.id) === id);
-    if (!d || !ask(a.doctor ? `Confier ${a.code} à ${d.name} ? ${a.doctor} ne verra plus ce dossier.` : `Confier ${a.code} à ${d.name} ?`)) return;
-    try { await api(`/admin/patients/${a.id}/doctor`, json("PUT", { doctor_id: d.id })); load(); } catch (e) { fail(e); }
-  };
-  const act = async (a, method, question) => {
-    if (question && !ask(question)) return;
-    try { const r = await api(`/admin/patients/${a.id}/access`, { method }); setSecret(r.password ? r : null); load(); } catch (e) { fail(e); }
-  };
-  const toggle = async (a) => {
-    if (a.active && !ask(`Désactiver l'accès de ${a.code} ? Le patient ne pourra plus se connecter ; son dossier est conservé.`)) return;
-    try { await api(`/admin/accounts/${a.id}`, json("PATCH", { active: !a.active })); load(); } catch (e) { fail(e); }
-  };
-  const save = async (e) => {
-    e.preventDefault(); setErr(null);
-    const body = { code: form.code.trim(), name: form.name.trim() || null };
-    try {
-      if (form.id) await api(`/admin/patients/${form.id}`, json("PATCH", body));
-      else setSecret(await api("/admin/patients", json("POST", body)));
-      setForm(null); load();
-    } catch (x) { x.status === 401 ? fail(x) : setErr(x.message.includes("pattern") ? "Identifiant : lettres, chiffres, espace, point, tiret ou souligné." : x.message); }
-  };
-  if (!list) return <Loading />;
-  const rows = list.filter((a) => has(q, a.code, a.name, a.doctor)), alone = list.filter((a) => !a.doctor_active).length;
-  return (
-    <>
-      <Head title="Accès patients" text="Créer, modifier, activer ou désactiver les comptes des patients."><button className="primary auto" onClick={() => { setForm({ code: "", name: "" }); setSecret(null); setErr(null); }}>Ajouter un patient</button></Head>
-      {form && (
-        <form className="mini-form" onSubmit={save}>
-          <h3>{form.id ? "Modifier le patient" : "Nouveau patient"}</h3>
-          <label>Identifiant<input autoFocus required maxLength="40" value={form.code} placeholder="ex. P-0042" onChange={(e) => setForm({ ...form, code: e.target.value })} /></label>
-          <label>Nom (facultatif)<input maxLength="80" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-          {err && <p className="error" role="alert">{err}</p>}
-          <div className="actions"><button className="primary auto">{form.id ? "Enregistrer" : "Créer le compte"}</button><button type="button" className="secondary auto" onClick={() => setForm(null)}>Annuler</button></div>
-        </form>
-      )}
-      <input className="search" placeholder="Rechercher par identifiant ou nom" aria-label="Rechercher un patient" value={q} onChange={(e) => setQ(e.target.value)} />
-      {secret && <Secret value={secret} onClose={() => setSecret(null)} />}
-      {alone > 0 && <p className="notice">{tr("Patients sans médecin : {a}. Aucun médecin ne voit leur dossier. Choisissez-en un, ou attendez que le patient le fasse à sa prochaine connexion.", { a: alone })}</p>}
-      {!rows.length ? <p className="empty-state">{list.length ? "Aucun patient ne correspond." : "Aucun patient enregistré."}</p> : (
-        <div className="tablewrap">
-          <table className="etable flat acts">
-            <thead><tr><th>Patient</th><th>Médecin</th><th>Accès créé le</th><th>État</th><th>Actions</th></tr></thead>
-            <tbody>
-              {rows.map((a) => (
-                <tr key={a.id}>
-                  <td>{a.code}{a.name && <small>{a.name}</small>}{a.username && a.username !== a.code && <small>Connexion : {a.username}</small>}</td>
-                  <td data-l="Médecin"><select className={`pick-doc ${a.doctor_active ? "" : "none"}`} aria-label="Médecin du patient" value={a.doctor_active ? a.doctor_id : ""} onChange={(e) => assign(a, e.target.value)}>{!a.doctor_active && <option value="">Sans médecin</option>}{doctors.map((d) => <option key={d.id} value={d.id} translate="no">{d.name}</option>)}</select></td><td className="opt">{dFr(a.created_at)}</td>
-                  <td>{!a.username ? <State color={OFF}>Aucun accès</State> : !a.active ? <State color={OFF}>Désactivé</State> : a.must_change ? <State color={WAIT}>Provisoire</State> : <State color={OK}>Actif</State>}</td>
-                  <td><div className="row-actions">
-                    <button className="link" onClick={() => { setForm({ id: a.id, code: a.code, name: a.name || "" }); setErr(null); window.scrollTo(0, 0); }}>Modifier</button>
-                    {a.username ? (
-                      <>
-                        <button className="link" onClick={() => toggle(a)}>{a.active ? "Désactiver" : "Réactiver"}</button>
-                        <button className="link" onClick={() => act(a, "POST", `Réinitialiser le mot de passe de ${a.code} ?`)}>Nouveau mot de passe</button>
-                        <button className="link danger" onClick={() => act(a, "DELETE", `Retirer l'accès de ${a.code} ? Son dossier est conservé.`)}>Retirer l'accès</button>
-                      </>
-                    ) : <button className="link" onClick={() => act(a, "POST")}>Créer l'accès</button>}
-                  </div></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
     </>
   );
 }
@@ -336,7 +164,7 @@ function System({ fail, onRestored }) {
   );
 }
 
-function AdminWorkspace({ onLogout }) {
+function AdminWorkspace({ onLogout, onAccount }) {
   const [section, setSection] = useState("overview");
   const [err, setErr] = useState(null);
   const fail = (e) => (e.status === 401 || e.status === 403 ? onLogout(true) : setErr(e.message));
@@ -353,22 +181,23 @@ function AdminWorkspace({ onLogout }) {
       </aside>
       <section className="pmain" key={section}>
         {err && <p className="error" role="alert">{err}</p>}
-        <View go={go} fail={fail} onCount={setCount} onRestored={() => onLogout(true)} />
+        <View go={go} fail={fail} onCount={setCount} onAccount={onAccount} onRestored={() => onLogout(true)} />
       </section>
     </div>
   );
 }
 
-export default function AdminSpace({ active, onUser }) {
+export default function AdminSpace({ active, onUser, onAccount }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
   const load = () => api("/auth/status?space=admin").then((s) => { setStatus(s); onUser(s.user && !s.user.must_change ? s.user : null); setError(null); }).catch(() => setError("L'API ne répond pas. Relancez l'application."));
   useEffect(() => { if (active) load(); }, [active]);
+  useProfile(load);
   const logout = async (expired) => { if (!expired) await api("/auth/logout?space=admin", { method: "POST" }).catch(() => {}); load(); };
   if (error) return <p className="error doc-msg">{error}</p>;
   if (!status) return <Loading />;
   const u = status.user;
   if (!u) return <AuthForm status={status} onDone={load} active={active} admin />;
   if (u.must_change) return <div className="gate"><div className="mini-form"><DoctorPassword space="admin" forced onDone={load} onCancel={() => logout(false)} /></div></div>;
-  return <AdminWorkspace key={u.id} onLogout={logout} />;
+  return <AdminWorkspace onAccount={onAccount} key={u.id} onLogout={logout} />;
 }
