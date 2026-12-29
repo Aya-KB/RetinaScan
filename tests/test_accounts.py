@@ -41,6 +41,24 @@ def patient(email, doctor=None):
     return p, rows("SELECT patient_id FROM patient_accounts WHERE username = ?", email)[0][0]
 
 
+def test_doctor_username_is_not_his_name(client):
+    """L'identifiant sert à se connecter ; seul le nom est affiché."""
+    from api.clinic import DB, apply_schemas
+    d, did = staff(client, "Dr Ident Un", "IDE-101")
+    ask = dict(PRO, name="Dr Ident Deux", username="ident.un@gmail.com", order_number="IDE-102", password=PW)
+    send = lambda **k: browser().post("/api/auth/register", data=dict(ask, **k), files=dict(proof=("c.png", png(fake_fundus(1)), "image/png"))).status_code
+    assert send() == 409 and send(username="ident") == 400 and send(username="") == 400 and send(name="ident@gmail.com", username="ident.deux@gmail.com") == 400
+    me = d.get("/api/auth/status").json()["user"]
+    assert (me["name"], me["username"]) == ("Dr Ident Un", "ident.un@gmail.com")
+    assert d.put("/api/auth/profile", json=dict(PRO, name="Dr Ident Un", username="Autre.Un@gmail.com", order_number="IDE-101")).json()["user"]["username"] == "autre.un@gmail.com"
+    log = lambda who: browser().post("/api/auth/login", json=dict(name=who, password=PW)).status_code
+    assert log("autre.un@gmail.com") == 200 and log("ident.un@gmail.com") == 401
+    con = sqlite3.connect(DB)      # ancien compte : adresse écrite à la place du nom
+    con.execute("UPDATE doctors SET name = 'ancien@gmail.com', username = 'ancien@gmail.com' WHERE id = ?", (did,)); con.commit(); con.close()
+    apply_schemas()
+    assert (find(client, "Ancien") or {}).get("username") == "ancien@gmail.com" and log("ancien@gmail.com") == 200
+
+
 def exam(d, pid):
     return d.post(f"/api/patients/{pid}/exams", files=dict(file=("i.png", png(fake_fundus(3, 2)), "image/png")), data=dict(eye="Œil droit")).json()["id"]
 
@@ -88,7 +106,7 @@ def test_signed_reports_survive_their_doctor(client):
     assert p.get("/api/portal/record").json()["exams"][0]["reviewed_by"] == "Dr Parti"      # le compte rendu garde son nom
     assert rows("SELECT state FROM appointments WHERE patient_id = ?", pid) == [("cancelled",)]
     assert p.get("/api/portal/status").json()["user"]["choose"]                              # le patient choisit un autre médecin
-    from api.clinic import apply_schemas
+    from api.clinic import DB, apply_schemas
     apply_schemas()      # au redémarrage, le dossier ne revient à personne
     assert rows("SELECT doctor_id FROM patients WHERE id = ?", pid) == [(None,)]
     assert client.delete(f"/api/admin/doctors/{did}").status_code == 404
@@ -106,7 +124,7 @@ def test_only_one_admin(client):
     assert client.delete(f"/api/admin/doctors/{admins()[0]['id']}").status_code == 400
     assert client.post("/api/auth/delete?space=admin", json=dict(password="motdepasse")).status_code == 400
     with db() as c:      # deuxième compte ouvert avec une ancienne version : il peut être supprimé
-        old = _create_doctor(c, SetupIn(name="Admin Ancien", password=PW), True)["id"]
+        old = _create_doctor(c, SetupIn(name="Admin Ancien", username="admin.ancien@gmail.com", password=PW), True)["id"]
     assert client.delete(f"/api/admin/doctors/{old}").status_code == 200 and len(admins()) == 1
 
 

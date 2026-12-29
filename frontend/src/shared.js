@@ -26,6 +26,9 @@ export const NEXT = [
 export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 // Espace insécable avant la ponctuation double : jamais de « ? » ou de « : » seul en début de ligne
 export const fr = (s) => s.replace(/ ([?!:;»])/g, "\u00a0$1").replace(/« /g, "«\u00a0");
+// Forme de l'identifiant choisi à l'inscription, comme dans api/clinic.py
+export const isGmail = (v) => /^[a-z0-9](\.?[a-z0-9_+-])*@gmail\.com$/i.test(v.trim());
+export const NEED_GMAIL = "L'identifiant doit être une adresse Gmail, par exemple nom@gmail.com.";
 export const pct = (x, d = 1) => (x == null || Number.isNaN(x) ? "–" : getLang() === "fr" ? `${(x * 100).toFixed(d).replace(".", ",")}\u00a0%` : `${(x * 100).toFixed(d)}%`);
 
 // Combine le verdict binaire (malade ou non) et le stade (0 à 4)

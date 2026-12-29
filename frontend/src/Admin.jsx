@@ -61,10 +61,11 @@ function Overview({ go, fail }) {
 }
 
 const LISTS = [["", "Tout"], ["patient", "Patients"], ["doctor", "Médecins"], ["admin", "Administrateur"], ["chat", "Assistant"]];
-function Journal({ fail, person, go }) {      // person : { role, id, name }, opérations d'une seule personne
+function Journal({ fail, person: from, go }) {      // from : { role, id, name }, opérations d'une seule personne, ou { q }, texte à rechercher
+  const person = from?.id ? from : null;
   const [rows, setRows] = useState(null);
   const [list, setList] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(from?.q || "");
   const key = person ? `role=${person.role}&person=${person.id}` : list === "chat" ? "topic=chat" : list ? `role=${list}` : "";
   useEffect(() => { let live = true; setRows(null); api(`/admin/journal?${key}`).then((r) => live && setRows(r)).catch(fail); return () => { live = false; }; }, [key]);
   return (
@@ -113,7 +114,9 @@ function Use({ fail, go }) {
   );
 }
 
-function Notices({ fail, onCount }) {
+// Chaque notification ouvre la page qui la concerne
+const PLACES = { doctors: ["Voir le médecin", "patients"], accounts: ["Voir le patient", "user"], journal: ["Voir l'historique", "reports"], system: ["Voir le système", "system"] };
+function Notices({ fail, onCount, go }) {
   const [rows, setRows] = useState(null);
   const load = () => api("/admin/alerts").then((r) => { setRows(r); onCount(r.length); }).catch(fail);
   useEffect(() => { load(); }, []);
@@ -121,8 +124,16 @@ function Notices({ fail, onCount }) {
   if (!rows) return <Loading />;
   return (
     <>
-      <Head title="Notifications" text="Erreurs techniques, connexions bloquées après plusieurs échecs et restaurations.">{rows.some((r) => r.id) && <button className="secondary auto" onClick={clear}>Tout marquer comme lu</button>}</Head>
-      {rows.length ? <Lines rows={rows} /> : <p className="empty-state">Rien à signaler.</p>}
+      <Head title="Notifications" text="Demandes des médecins, connexions bloquées, erreurs techniques et restaurations. Cliquez sur une notification pour ouvrir la page concernée.">{rows.some((r) => r.id) && <button className="secondary auto" onClick={clear}>Tout marquer comme lu</button>}</Head>
+      {!rows.length ? <p className="empty-state">Rien à signaler.</p> : (
+        <ul className="notices">{rows.map((r) => (
+          <li key={r.id || r.detail}><button onClick={() => go(r.to, { open: r.open, q: r.q })}>
+            <i><Icon name={PLACES[r.to][1]} /></i>
+            <span className="n-text"><b>{r.action}</b>{r.detail && <span><bdi>{r.detail}</bdi></span>}<small>{dtFr(r.at)}</small></span>
+            <span className="n-go">{PLACES[r.to][0]}<Icon name="down" /></span>
+          </button></li>
+        ))}</ul>
+      )}
     </>
   );
 }
@@ -209,7 +220,7 @@ function AdminWorkspace({ onLogout }) {
   const fail = (e) => (e.status === 401 || e.status === 403 ? onLogout(true) : setErr(e.message));
   const [count, setCount] = useState(0);      // notifications non lues
   useEffect(() => { api("/admin/alerts").then((r) => setCount(r.length)).catch(() => {}); }, [section]);
-  const [person, setPerson] = useState(null);      // historique d'une seule personne
+  const [person, setPerson] = useState(null);      // personne, dossier ou recherche à ouvrir dans la page
   const go = (k, who = null) => { setErr(null); setPerson(who); setSection(k); };
   const View = { overview: Overview, doctors: Doctors, accounts: Accounts, use: Use, alerts: Notices, journal: Journal, system: System }[section];
   return (

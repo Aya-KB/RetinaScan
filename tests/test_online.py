@@ -9,7 +9,7 @@ from api.main import app
 c = TestClient(app, base_url="https://test")
 r = c.get("/api/auth/status")
 assert r.json()["first"] is True and r.headers["cache-control"] == "no-store"      # base vide : aucun compte créé d'avance
-r = c.post("/api/auth/setup", json=dict(name="Admin Essai", password="motdepasse"))
+r = c.post("/api/auth/setup", json=dict(name="Admin Essai", username="admin.essai@gmail.com", password="motdepasse"))
 assert r.status_code == 200 and "secure" in r.headers["set-cookie"].lower()
 r = c.post("/api/portal/register", json=dict(username="essai@gmail.com", password="motdepasse", name="Essai"))
 assert r.status_code == 200 and "secure" in r.headers["set-cookie"].lower(), r.text

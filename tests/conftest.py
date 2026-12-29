@@ -83,13 +83,19 @@ def client(models):
 PRO = dict(specialty="Ophtalmologie", workplace="Clinique Test", city="Rabat", contact="05 00 00 00 00")
 
 
+def gmail(name):
+    """Identifiant de test tiré du nom : « Dr Nadia Élan » donne nadia.elan@gmail.com."""
+    from api.clinic import name_key
+    return name_key(name).replace(" ", ".") + "@gmail.com"
+
+
 def open_doctor(admin, browser, name, number, password):
     """Le médecin demande son compte avec un justificatif, l'administrateur l'accepte, puis le médecin se connecte."""
-    data = dict(PRO, name=name, order_number=number, password=password)
+    data = dict(PRO, name=name, username=gmail(name), order_number=number, password=password)
     assert browser.post("/api/auth/register", data=data, files=dict(proof=("carte.png", png(fake_fundus(1)), "image/png"))).status_code == 200
     did = next(d["id"] for d in admin.get("/api/admin/doctors").json() if d["name"] == name)
     assert admin.post(f"/api/admin/doctors/{did}/accept", json=dict(name_ok=True, order_ok=True, document_ok=True)).status_code == 200
-    assert browser.post("/api/auth/login", json=dict(name=name, password=password)).status_code == 200
+    assert browser.post("/api/auth/login", json=dict(name=gmail(name), password=password)).status_code == 200
     return did
 
 
@@ -101,7 +107,7 @@ def agree(p, doctor="Dr Test"):
 
 def login_both(c):
     boss, doc = dict(name="Admin Test", password="motdepasse"), dict(name="Dr Test", password="motdepasse")
-    if c.post("/api/auth/setup", json=boss).status_code == 200:
+    if c.post("/api/auth/setup", json=dict(boss, username=gmail(boss["name"]))).status_code == 200:
         open_doctor(c, c, doc["name"], "TEST-0001", doc["password"])
     else:
         assert c.post("/api/auth/login?space=admin", json=boss).status_code == 200 and c.post("/api/auth/login", json=doc).status_code == 200

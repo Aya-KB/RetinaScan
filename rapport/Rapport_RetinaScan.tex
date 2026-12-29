@@ -243,7 +243,7 @@ FastAPI expose les modèles et les données sous forme d'une API REST en Python.
 \subsection{React et Vite}
 React, associé à l'outil Vite, permet de construire les trois espaces de l'application avec des composants réutilisables.
 \subsection{Kaggle, Git et tests automatisés}
-Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 79 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
+Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 81 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
 
 \section*{Conclusion}
 Ce chapitre a présenté les notions et les outils à la base de RetinaScan. Le chapitre suivant précise les besoins auxquels la solution doit répondre.
@@ -439,6 +439,7 @@ Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossi
 \item Un compte est bloqué une minute après cinq échecs de connexion.
 \item Les comptes médecin et administrateur sont séparés : chacun n'ouvre que son propre espace. Changer d'espace ferme la session et redemande une connexion.
 \item L'application n'a qu'un seul administrateur, créé au premier lancement. L'API refuse d'en créer un deuxième.
+\item Le médecin et l'administrateur se connectent avec un identifiant en forme d'adresse Gmail. L'application affiche leur nom, jamais cet identifiant, aux patients.
 \item Un compte de médecin demandé depuis l'écran de connexion reste fermé jusqu'à l'accord de l'administrateur.
 \item La réponse à une demande de compte s'affiche seulement dans le navigateur qui l'a envoyée.
 \item Un dossier qui contient des examens ou des mesures n'est jamais supprimé : il est archivé avec ses images. Le patient d'un dossier archivé ne peut plus se connecter.
@@ -506,7 +507,7 @@ Les dossiers et examens archivés restent disponibles. Le médecin peut les rest
 \renewcommand{\hautcap}{0.3}\capture{ui_comptes.png}{Comptes des médecins}
 L'administrateur peut voir et supprimer un compte, mais pas l'ajouter ni le modifier : c'est le médecin qui demande son compte et corrige ses informations. Une suppression est expliquée avant d'être confirmée. Les demandes à examiner apparaissent en haut de la page.
 \renewcommand{\hautcap}{0.42}\capture{ui_preuves.png}{Contrôle du justificatif d'un médecin}
-L'administrateur compare le document aux informations déclarées. Le bouton d'acceptation reste inactif tant que les trois points ne sont pas cochés. Le document affiché ici est fictif.
+L'administrateur ouvre cette demande depuis sa notification, puis compare le document aux informations déclarées. Le bouton d'acceptation reste inactif tant que les trois points ne sont pas cochés. Le document affiché ici est fictif.
 \renewcommand{\hautcap}{0.3}\capture{ui_acces.png}{Comptes des patients}
 L'administrateur voit et supprime les comptes des patients, et peut restaurer un dossier archivé. Il ne voit ni les images ni les résultats.
 \renewcommand{\hautcap}{0.28}\capture{ui_usage.png}{Utilisation de l'assistant}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, reducedMotion } from "./shared.js";
+import { NEED_GMAIL, isGmail, api, reducedMotion } from "./shared.js";
 import { dFr, finalOf } from "./Doctor.jsx";
 import { ExamCard, hasResult, loadRecord, verdictOf } from "./PatientCards.jsx";
 import { buildReport, downloadReport } from "./report.js";
@@ -30,7 +30,7 @@ function Login({ onDone, register }) {
   const submit = async (e) => {
     e.preventDefault(); setErr(null);
     if (signup) {
-      if (!/^[a-z0-9](\.?[a-z0-9_+-])*@gmail\.com$/i.test(f.username.trim())) return setErr("L'identifiant doit être une adresse Gmail, par exemple nom@gmail.com.");
+      if (!isGmail(f.username)) return setErr(NEED_GMAIL);
       if (f.name.trim().length < 2) return setErr("Indiquez votre nom.");
       if (f.password.length < 8) return setErr("Mot de passe : 8 caractères minimum.");
       if (f.password !== f.confirm) return setErr("Les deux mots de passe ne correspondent pas.");

@@ -22,8 +22,8 @@ def other():
 
 def ask_account(c, name, number="", space="doctor", password="monmotdepasse", proof=None, **changes):
     """Demande de compte : un médecin joint ses preuves, un administrateur non."""
-    from tests.conftest import fake_fundus, png
-    data, files = dict(name=name, password=password), None
+    from tests.conftest import fake_fundus, gmail, png
+    data, files = dict(name=name, username=gmail(name), password=password), None
     if space == "doctor":
         data.update(dict(PRO, order_number=number), **changes)
         files = dict(proof=("carte.png", png(fake_fundus(1)) if proof is None else proof))

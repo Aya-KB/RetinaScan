@@ -20,7 +20,7 @@ export function Head({ title, text, children }) {
 function Secret({ value, onClose }) {
   return (
     <div className="access" role="status">
-      <p>{value.name ? "Nom" : "Identifiant"} : <code>{value.name || value.username}</code> Mot de passe provisoire : <code>{value.password}</code><br />
+      <p>{value.username ? "Identifiant" : "Nom"} : <code>{value.username || value.name}</code> Mot de passe provisoire : <code>{value.password}</code><br />
         Notez-le et remettez-le à la personne : il ne sera plus affiché. Elle devra le changer à sa première connexion.</p>
       <button className="link" onClick={onClose}>C'est noté</button>
     </div>
@@ -61,15 +61,15 @@ function DeleteSheet({ title, lines, send, onClose, onDone, fail }) {
   );
 }
 
-export function Doctors({ fail, go }) {
+export function Doctors({ fail, go, person }) {      // person : { open, q }, dossier ou recherche demandés par une notification
   const [list, setList] = useState(null);
   const [tab, setTab] = useState("doctors");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(person?.q || "");
   const [secret, setSecret] = useState(null);
   const [sheet, setSheet] = useState(null);      // [nom de la fenêtre, compte]
   const [open, setOpen] = useState(null);      // compte dont le dossier est affiché
-  const load = () => api("/admin/doctors").then(setList).catch(fail);
-  useEffect(() => { load(); }, []);
+  const load = () => api("/admin/doctors").then((r) => { setList(r); return r; }).catch(fail);
+  useEffect(() => { load().then((r) => person?.open && setOpen(r?.find((d) => d.id === person.open) || null)); }, []);
   useProfile(load);
   const run = (question, call) => async () => {
     if (question && !ask(question)) return;
@@ -124,11 +124,11 @@ export function Doctors({ fail, go }) {
   );
 }
 
-export function Accounts({ fail, go }) {
+export function Accounts({ fail, go, person }) {
   const [list, setList] = useState(null);
   const [old, setOld] = useState([]);      // dossiers archivés
   const [tab, setTab] = useState("all");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(person?.q || "");
   const [secret, setSecret] = useState(null);
   const [note, setNote] = useState(null);
   const [sheet, setSheet] = useState(null);

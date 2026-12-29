@@ -4,7 +4,6 @@ qu'il envoie, puis demande s'il le veut la vérification du médecin. Un examen 
 import hashlib
 import hmac
 import json
-import re
 import secrets
 import sqlite3
 import time
@@ -16,10 +15,9 @@ from pydantic import BaseModel, Field
 
 from api import insight
 from api.followup import patient_followup
-from api.clinic import FAILS, FILES, ONLINE, VIEWED, _hash, create_exam, current_doctor, db, log, next_code, now, schema, settings, signed
+from api.clinic import GMAIL, FAILS, FILES, ONLINE, VIEWED, _hash, create_exam, current_doctor, db, log, next_code, now, schema, settings, signed
 
 router = APIRouter(prefix="/api")
-GMAIL = re.compile(r"[a-z0-9](\.?[a-z0-9_+-])*@gmail\.com")      # forme de l'identifiant choisi par un patient ; l'adresse elle-même n'est pas vérifiée
 COOKIE = "pfa_patient"
 VISIBLE = "(status != 'pending' OR created_by IS NULL)"      # résultat connu du patient : avis du médecin, ou image envoyée par le patient
 

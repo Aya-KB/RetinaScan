@@ -59,7 +59,7 @@ function EditProfile({ space, user, record, onEnd }) {
     setBusy(true);
     try {
       const r = await (patient ? send("/portal/profile", "PUT", { name: f.name, username: f.username, ...healthOf(f) })
-        : send(`/auth/profile?space=${space}`, "PUT", { name: f.name, ...(doctor ? proOf(f) : {}) }));
+        : send(`/auth/profile?space=${space}`, "PUT", { name: f.name, username: f.username, ...(doctor ? proOf(f) : {}) }));
       profileChanged();
       onEnd(r.again ? "Vos informations sont enregistrées. Un administrateur va les vérifier de nouveau." : "Vos informations sont enregistrées.");
     } catch (x) { setErr(x.message); setBusy(false); }
@@ -68,13 +68,13 @@ function EditProfile({ space, user, record, onEnd }) {
     <form className="stack" onSubmit={submit}>
       <h3>Modifier mes informations</h3>
       <label>Nom complet<input autoFocus required minLength="2" maxLength="80" value={f.name} onChange={set("name")} autoComplete="name" /></label>
+      <label>Identifiant<input required={patient || !!user.username} maxLength="80" value={f.username} onChange={set("username")} placeholder="nom@gmail.com" autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck="false" dir="ltr" /></label>
       {patient ? (
         <>
-          <label>Identifiant<input required maxLength="80" value={f.username} onChange={set("username")} autoComplete="username" dir="ltr" /></label>
           <HealthFields f={f} set={set} record={record} />
           <p className="muted small">{record.diabetes ? "Votre identifiant sert à vous connecter. Pour le diabète, demandez la correction à votre médecin." : "Complétez votre diabète si vous le connaissez. Ensuite, seul votre médecin pourra le corriger."}</p>
         </>
-      ) : <p className="muted small">Votre nom sert aussi à vous connecter.</p>}
+      ) : <p className="muted small">{user.username ? "Votre identifiant sert à vous connecter." : "Vous vous connectez avec votre nom. Vous pouvez ajouter ici un identifiant."}</p>}
       {doctor && <><ProFields f={f} set={set} /><p className="muted small">Si vous changez votre nom, votre spécialité ou votre numéro d'Ordre, un administrateur les vérifiera de nouveau.</p></>}
       {err && <p className="error" role="alert">{err}</p>}
       <div className="actions"><button className="primary auto" disabled={busy}>Enregistrer</button><button type="button" className="secondary auto" onClick={() => onEnd()}>Annuler</button></div>
@@ -117,7 +117,7 @@ function Profile({ space, user, onGone }) {
   if (mode === "delete") return <DeleteAccount space={space} onEnd={() => end()} onGone={onGone} />;
   const rows = space === "patient"
     ? [["Nom complet", p?.name], ["Identifiant", user.username], ["Numéro de dossier", p?.code], ["Année de naissance", p?.birth_year], ["Diabète", p?.diabetes && tr(p.diabetes)], ["Diabétique depuis", p?.diabetes_since], ["Examens validés", p?.exams], ["Compte créé le", day(user.created_at)]]
-    : [["Nom complet", user.name], ["Rôle", tr(ROLE[space])], ...(space === "doctor" ? [["Spécialité", user.specialty && tr(user.specialty)], ["Numéro d'Ordre", user.order_number], ["Lieu d'exercice", [user.workplace, user.city].filter(Boolean).join(", ") || null], ["Contact", user.contact && <bdi dir="ltr">{user.contact}</bdi>]] : []), ["Compte créé le", day(user.created_at)]];
+    : [["Nom complet", user.name], ["Identifiant", user.username], ["Rôle", tr(ROLE[space])], ...(space === "doctor" ? [["Spécialité", user.specialty && tr(user.specialty)], ["Numéro d'Ordre", user.order_number], ["Lieu d'exercice", [user.workplace, user.city].filter(Boolean).join(", ") || null], ["Contact", user.contact && <bdi dir="ltr">{user.contact}</bdi>]] : []), ["Compte créé le", day(user.created_at)]];
   return (
     <>
       {done && <p className="notice accepted" role="status">{done}</p>}

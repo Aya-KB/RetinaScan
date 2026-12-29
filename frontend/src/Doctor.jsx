@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { GRADES, pct, summarize, cautionsOf, api } from "./shared.js";
+import { NEED_GMAIL, isGmail, GRADES, pct, summarize, cautionsOf, api } from "./shared.js";
 import { LesionsImage, LesionsControls } from "./Lesions.jsx";
 import { FollowupCard } from "./Followup.jsx";
 import { Gauge, Severity, Loading, FilePick, Grade, EyeThumb, useProfile } from "./ui.jsx";
@@ -80,7 +80,7 @@ export function AuthForm({ status, onDone, admin = false, active = true }) {
   const [asking, setAsking] = useState(false);      // demande de compte, à accepter par un administrateur
   const [req, setReq] = useState(status.request);      // suite donnée à la demande faite depuis ce navigateur
   const setup = admin && status.first, create = setup || asking, space = admin ? "admin" : "doctor";      // le premier compte est toujours un administrateur
-  const [f, setF] = useState({ name: status.request?.state === "accepted" ? status.request.name : "", password: "", confirm: "", ...NO_PRO });
+  const [f, setF] = useState({ name: "", username: "", password: "", confirm: "", ...NO_PRO });
   const [proof, setProof] = useState(null);      // justificatif joint par un médecin
   const pro = asking;      // seul un médecin peut demander un compte : l'administrateur est unique, créé au premier lancement
   const [err, setErr] = useState(null);
@@ -88,7 +88,8 @@ export function AuthForm({ status, onDone, admin = false, active = true }) {
   const submit = async (e) => {
     e.preventDefault(); setErr(null);
     if (create) {
-      if (f.name.trim().length < 2) return setErr("Indiquez votre nom.");
+      if (f.name.trim().length < 2 || f.name.includes("@")) return setErr("Indiquez votre nom.");
+      if (!isGmail(f.username)) return setErr(NEED_GMAIL);
       if (f.password.length < 8) return setErr("Mot de passe : 8 caractères minimum.");
       if (f.password !== f.confirm) return setErr("Les deux mots de passe ne correspondent pas.");
     }
@@ -98,7 +99,7 @@ export function AuthForm({ status, onDone, admin = false, active = true }) {
     }
     setBusy(true);
     try {
-      const who = { name: f.name.trim(), password: f.password };
+      const id = f.username.trim(), who = create ? { name: f.name.trim(), username: id, password: f.password } : { name: id, password: f.password };
       if (asking) {
         const form = new FormData();
         Object.entries(pro ? { ...who, ...proOf(f) } : who).forEach(([k, v]) => form.append(k, v));
@@ -106,7 +107,7 @@ export function AuthForm({ status, onDone, admin = false, active = true }) {
         await api(`/auth/register?space=${space}`, { method: "POST", body: form });
       } else await api(setup ? "/auth/setup" : `/auth/login?space=${space}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(who) });
       if (!asking) return onDone();
-      setAsking(false); setReq({ name: f.name.trim(), state: "pending" }); setF({ ...NO_PRO, name: f.name, password: "", confirm: "" }); setProof(null);
+      setAsking(false); setReq({ name: f.name.trim(), state: "pending" }); setF({ ...NO_PRO, name: f.name, username: id, password: "", confirm: "" }); setProof(null);
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -116,7 +117,6 @@ export function AuthForm({ status, onDone, admin = false, active = true }) {
     const t = setInterval(() => api(`/auth/status?space=${space}`).then((s) => {
       if (!s.request || s.request.state === "pending") return;
       setReq(s.request); setErr(null);
-      if (s.request.state === "accepted") setF((v) => ({ ...v, name: v.name || s.request.name }));
     }).catch(() => {}), 5000);
     return () => clearInterval(t);
   }, [waiting, space]);
@@ -145,7 +145,8 @@ export function AuthForm({ status, onDone, admin = false, active = true }) {
           {req.state === "refused" && <button type="button" className="link" onClick={() => { forget(); setAsking(true); setErr(null); setF({ ...f, name: req.name }); }}>Refaire une demande</button>}
         </div>
       )}
-      <label>Nom<input value={f.name} onChange={set("name")} placeholder={admin ? "Votre nom" : "Dr Martin"} autoComplete="username" /></label>
+      {create && <label>Nom complet<input value={f.name} onChange={set("name")} placeholder={admin ? "Votre nom" : "Dr Martin"} maxLength="80" autoComplete="name" /></label>}
+      <label>{create ? "Identifiant (adresse Gmail)" : "Identifiant"}<input value={f.username} onChange={set("username")} placeholder="nom@gmail.com" maxLength="80" autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck="false" /></label>
       <label>Mot de passe<input type="password" value={f.password} onChange={set("password")} autoComplete={create ? "new-password" : "current-password"} /></label>
       {create && <label>Confirmer le mot de passe<input type="password" value={f.confirm} onChange={set("confirm")} autoComplete="new-password" /></label>}
       {pro && <><h3>Votre activité</h3><ProFields f={f} set={set} />

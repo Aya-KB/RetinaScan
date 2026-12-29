@@ -19,7 +19,7 @@ from starlette.background import BackgroundTask
 
 from api import vault
 from api.accounts import delete_doctor, delete_patient, erase_proof
-from api.clinic import BASE, CHAT, DB, FILES, PROOFS, VIEWED, _hash, apply_schemas, close_request, current_admin, db, log, now, settings
+from api.clinic import BASE, CHAT, DB, FILES, PROOFS, VIEWED, _by_name, _hash, apply_schemas, close_request, current_admin, db, log, login_of, now, settings
 from api.portal import create_access
 from api.proof import TYPES
 
@@ -66,9 +66,9 @@ def overview(doc=Depends(current_admin)):
 @router.get("/doctors")
 def list_doctors(doc=Depends(current_admin)):
     with db() as c:
-        rows = c.execute("SELECT id, name, is_admin, active, pending, must_change, last_login, created_at, specialty, order_number, workplace, city, contact, proof, verified_at, verified_by, "
+        rows = c.execute("SELECT id, name, username, is_admin, active, pending, must_change, last_login, created_at, specialty, order_number, workplace, city, contact, proof, verified_at, verified_by, "
                          "(SELECT COUNT(*) FROM reviews r WHERE r.doctor_id = d.id) AS reviews, (SELECT COUNT(*) FROM patients p WHERE p.doctor_id = d.id) AS patients FROM doctors d WHERE closed_at IS NULL ORDER BY pending DESC, active DESC, name").fetchall()
-    return [dict(r, is_admin=bool(r["is_admin"]), active=bool(r["active"]), pending=bool(r["pending"]), must_change=bool(r["must_change"]), me=r["id"] == doc["id"],
+    return [dict(r, username=login_of(r), is_admin=bool(r["is_admin"]), active=bool(r["active"]), pending=bool(r["pending"]), must_change=bool(r["must_change"]), me=r["id"] == doc["id"],
                  proof=r["proof"] and r["proof"].rsplit(".", 1)[-1]) for r in rows]
 
 
@@ -98,7 +98,7 @@ def reset_doctor(did: int, doc=Depends(current_admin)):
         c.execute("UPDATE doctors SET salt = ?, pw_hash = ?, must_change = 1 WHERE id = ?", (salt, _hash(password, salt), did))
         c.execute("DELETE FROM sessions WHERE doctor_id = ?", (did,))
         log(c, doc["name"], "Mot de passe réinitialisé", row["name"])
-    return dict(name=row["name"], password=password)
+    return dict(name=row["name"], username=login_of(row), password=password)
 
 
 @router.delete("/doctors/{did}")
@@ -168,6 +168,7 @@ def refuse_doctor(did: int, body: Refusal, doc=Depends(current_admin)):
         if not row["pending"]:
             raise HTTPException(400, "Ce compte a déjà été accepté : vous pouvez seulement le supprimer.")
         close_request(c, did, "refused", reason)
+        c.execute("UPDATE journal SET person = NULL WHERE person = ? AND role IN ('doctor', 'admin')", (did,))      # le numéro interne peut resservir
         c.execute("DELETE FROM doctors WHERE id = ?", (did,))
         log(c, doc["name"], "Demande de compte refusée", f"{row['name']} : {reason}")
     if row["proof"]:
@@ -346,13 +347,33 @@ def restore(file: UploadFile = File(...), password: str = Form("", max_length=12
 
 
 # ----------------------------------------------------------------------------- notifications, réglages, modèles
+def _target(c, r):
+    """Page ouverte par une notification : (section, dossier de médecin à ouvrir, texte à rechercher)."""
+    action, detail = r["action"], r["detail"]
+    if action in ("Demande de compte médecin", "Compte modifié"):      # la date écarte un numéro interne repris par un compte plus récent
+        if c.execute("SELECT 1 FROM doctors WHERE id = ? AND closed_at IS NULL AND created_at <= ?", (r["person"], r["at"])).fetchone():
+            return "doctors", r["person"], None
+        return "journal", None, r["actor"]
+    if action == "Connexion bloquée après 5 échecs":
+        patient = c.execute("SELECT p.code FROM live_patients p JOIN patient_accounts a ON a.patient_id = p.id WHERE a.username = ?", (detail,)).fetchone()
+        if patient:
+            return "accounts", None, patient["code"]
+        doctor = next((d for d in _by_name(c, detail) if not d["is_admin"] and not d["pending"] and not d["closed_at"]), None)
+        if doctor:
+            return "doctors", None, doctor["name"]
+    if action == "Sauvegarde restaurée":
+        return "system", None, None
+    return "journal", None, detail
+
+
 @router.get("/alerts")
 def alerts(doc=Depends(current_admin)):
-    """À signaler : erreurs techniques, connexions bloquées, restaurations."""
+    """À signaler : demandes des médecins, erreurs techniques, connexions bloquées, restaurations. Chacune indique la page qui la concerne."""
     from api import main as M
-    out = [dict(id=0, at=now(), action="Modèle absent", detail=t, actor="Système") for t in ("binary", "multiclass") if t not in M.MODELS]
+    out = [dict(id=0, at=now(), action="Modèle absent", detail=t, actor="Système", to="system", open=None, q=None) for t in ("binary", "multiclass") if t not in M.MODELS]
     with db() as c:
-        return out + [dict(r) for r in c.execute("SELECT id, at, actor, action, detail FROM journal WHERE alert = 1 ORDER BY id DESC LIMIT 100")]
+        rows = c.execute("SELECT id, at, actor, action, detail, person FROM journal WHERE alert = 1 ORDER BY id DESC LIMIT 100").fetchall()
+        return out + [dict({k: r[k] for k in ("id", "at", "actor", "action", "detail")}, **dict(zip(("to", "open", "q"), _target(c, r)))) for r in rows]
 
 
 @router.delete("/alerts")

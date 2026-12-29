@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from api.clinic import COOKIES, PROOFS, Space, _by_name, _hash, _public, _ready, db, log, name_key, notify, now, save_pro, session_user
+from api.clinic import COOKIES, PROOFS, Space, _by_name, _hash, _public, _ready, check_name, db, log, login_of, name_key, new_username, notify, now, save_pro, session_user
 from api.portal import COOKIE, GMAIL, Health, check_health, current_patient
 from api.proof import check_order, clean, order_key
 
@@ -21,6 +21,7 @@ KEEP = "SELECT signature_id FROM exams WHERE signature_id IS NOT NULL UNION SELE
 # ----------------------------------------------------------------------------- médecins et administrateurs
 class Identity(BaseModel):
     name: str = Field(min_length=2, max_length=80)
+    username: str = Field(default="", max_length=80)      # vide : inchangé
     specialty: str = Field(default="", max_length=60)
     order_number: str = Field(default="", max_length=40)
     workplace: str = Field(default="", max_length=130)
@@ -31,8 +32,8 @@ class Identity(BaseModel):
 def edit_doctor(c, row, body: Identity, actor):
     """Un médecin qui change de nom, de spécialité ou de numéro d'Ordre est à vérifier de nouveau."""
     did, name = row["id"], " ".join(body.name.split())
-    if len(name_key(name)) < 2:
-        raise HTTPException(400, "Indiquez un nom complet.")
+    check_name(name)
+    username = new_username(c, body.username, did) if body.username.strip() else login_of(row) or name_key(name)
     if any(r["id"] != did for r in _by_name(c, name)):
         raise HTTPException(409, "Un compte porte déjà ce nom : ajoutez le prénom.")
     key = name_key(name) != name_key(row["name"])
@@ -41,7 +42,7 @@ def edit_doctor(c, row, body: Identity, actor):
         check_order(c, pro["order_number"], did)
         key = key or pro["specialty"] != row["specialty"] or order_key(pro["order_number"]) != order_key(row["order_number"])
         save_pro(c, did, pro)
-    c.execute("UPDATE doctors SET name = ?, username = ? WHERE id = ?", (name, name_key(name), did))
+    c.execute("UPDATE doctors SET name = ?, username = ? WHERE id = ?", (name, username, did))
     again = bool(not row["is_admin"] and key and row["verified_at"])
     if again:
         c.execute("UPDATE doctors SET verified_at = NULL, verified_by = NULL WHERE id = ?", (did,))

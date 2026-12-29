@@ -123,6 +123,9 @@ schema("""UPDATE patients SET doctor_id = COALESCE((SELECT id FROM doctors WHERE
   (SELECT reviewed_by FROM exams WHERE patient_id = patients.id AND reviewed_by IS NOT NULL ORDER BY reviewed_at DESC LIMIT 1))
   WHERE doctor_id IS NULL AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'doctor_link');
 INSERT OR IGNORE INTO settings VALUES ('doctor_link', 'true');""")
+# comptes créés quand le nom servait d'identifiant : une adresse écrite à la place du nom devient l'identifiant, et le nom en est tiré (« Salma »)
+schema("""UPDATE doctors SET username = lower(name), name = upper(substr(name, 1, 1)) || substr(name, 2, instr(name, '@') - 2)
+  WHERE closed_at IS NULL AND name LIKE '__%@gmail.com' AND NOT EXISTS (SELECT 1 FROM doctors o WHERE o.closed_at IS NULL AND lower(o.name) = lower(substr(doctors.name, 1, instr(doctors.name, '@') - 1)));""")
 
 
 def now():
@@ -171,8 +174,16 @@ def _hash(password, salt):
     return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 200_000).hex()
 
 
+GMAIL = re.compile(r"[a-z0-9](\.?[a-z0-9_+-])*@gmail\.com")      # forme de l'identifiant choisi à l'inscription ; l'adresse elle-même n'est pas vérifiée
+
+
+def login_of(row):
+    """Identifiant d'un médecin ou de l'administrateur ; None pour un ancien compte, qui se connecte avec son nom."""
+    return row["username"] if "@" in row["username"] else None
+
+
 def _public(row):
-    return dict(id=row["id"], name=row["name"], is_admin=bool(row["is_admin"]), must_change=bool(row["must_change"]), created_at=row["created_at"],
+    return dict(id=row["id"], name=row["name"], username=login_of(row), is_admin=bool(row["is_admin"]), must_change=bool(row["must_change"]), created_at=row["created_at"],
                 specialty=row["specialty"], order_number=row["order_number"], workplace=row["workplace"], city=row["city"],
                 contact=row["contact"], verified=bool(row["verified_at"]))
 
@@ -217,11 +228,12 @@ def _open_session(response: Response, row):
 
 class SetupIn(BaseModel):
     name: str = Field(min_length=2, max_length=80)
+    username: str = Field(default="", max_length=80)
     password: str = Field(min_length=8, max_length=128)
 
 
 class LoginIn(BaseModel):
-    name: str = Field(max_length=80)
+    name: str = Field(max_length=80)      # identifiant, ou nom
     password: str = Field(max_length=128)
 
 
@@ -240,22 +252,37 @@ def name_key(name):
 
 
 def _by_name(c, name):
-    """Comptes qui portent ce nom (les anciens comptes gardent aussi leur identifiant). La création interdit les homonymes."""
+    """Comptes qui ont ce nom ou cet identifiant. La création interdit les doublons."""
     k = name_key(name)
     return [r for r in c.execute("SELECT * FROM doctors WHERE closed_at IS NULL ORDER BY id").fetchall() if k in (name_key(r["name"]), name_key(r["username"]))]
 
 
+def check_name(name):
+    if len(name_key(name)) < 2 or "@" in name:
+        raise HTTPException(400, "Indiquez un nom complet.")
+
+
+def new_username(c, username, did=None):
+    """Identifiant contrôlé : une adresse Gmail, libre."""
+    new = username.strip().lower()
+    if not GMAIL.fullmatch(new):
+        raise HTTPException(400, "L'identifiant doit être une adresse Gmail, par exemple nom@gmail.com.")
+    if any(r["id"] != did for r in _by_name(c, new)):
+        raise HTTPException(409, "Cet identifiant est déjà utilisé.")
+    return new
+
+
 def _create_doctor(c, body: SetupIn, admin: bool):
     salt, name = secrets.token_bytes(16), " ".join(body.name.split())
-    if len(name_key(name)) < 2:
-        raise HTTPException(400, "Indiquez un nom complet.")
+    check_name(name)
+    username = new_username(c, body.username)
     if _by_name(c, name):
         raise HTTPException(409, "Un compte porte déjà ce nom : ajoutez le prénom.")
     try:
         cur = c.execute("INSERT INTO doctors(username, name, salt, pw_hash, is_admin, created_at) VALUES (?,?,?,?,?,?)",
-                        (name_key(name), name, salt, _hash(body.password, salt), int(admin), now()))
+                        (username, name, salt, _hash(body.password, salt), int(admin), now()))
     except sqlite3.IntegrityError:
-        raise HTTPException(409, "Un compte porte déjà ce nom : ajoutez le prénom.")
+        raise HTTPException(409, "Cet identifiant est déjà utilisé.")
     return c.execute("SELECT * FROM doctors WHERE id = ?", (cur.lastrowid,)).fetchone()
 
 
@@ -303,7 +330,7 @@ def auth_setup(body: SetupIn, response: Response):
 
 
 @router.post("/auth/register")
-def auth_register(response: Response, space: Space = "doctor", name: str = Form(..., min_length=2, max_length=80), password: str = Form(..., min_length=8, max_length=128),
+def auth_register(response: Response, space: Space = "doctor", name: str = Form(..., min_length=2, max_length=80), username: str = Form("", max_length=80), password: str = Form(..., min_length=8, max_length=128),
                   specialty: str = Form(""), order_number: str = Form(""), workplace: str = Form(""), city: str = Form(""), contact: str = Form(""),
                   proof: Optional[UploadFile] = File(None)):
     """Demande de compte depuis l'écran de connexion. Le compte reste fermé tant qu'un administrateur ne l'a pas accepté.
@@ -322,7 +349,7 @@ def auth_register(response: Response, space: Space = "doctor", name: str = Form(
         if c.execute("SELECT COUNT(*) FROM doctors WHERE pending = 1").fetchone()[0] >= 20:
             raise HTTPException(429, "Trop de demandes en attente : contactez l'administrateur.")
         check_order(c, pro["order_number"])
-        row = _create_doctor(c, SetupIn(name=name, password=password), False)
+        row = _create_doctor(c, SetupIn(name=name, username=username, password=password), False)
         c.execute("UPDATE doctors SET active = 0, pending = 1 WHERE id = ?", (row["id"],))
         save_pro(c, row["id"], pro)
         PROOFS.mkdir(parents=True, exist_ok=True)
@@ -361,7 +388,7 @@ def auth_login(body: LoginIn, request: Request, response: Response, space: Space
         if count == 5:
             with db() as c:
                 log(c, "Inconnu", "Connexion bloquée après 5 échecs", body.name, alert=True)
-        raise HTTPException(401, "Nom ou mot de passe incorrect.")
+        raise HTTPException(401, "Identifiant ou mot de passe incorrect.")
     FAILS.pop(key, None)
     if row["pending"]:
         raise HTTPException(403, "Votre compte attend l'accord d'un administrateur.")

@@ -220,6 +220,31 @@ def test_admin_supervision(client, case):
     assert client.get("/api/admin/alerts").json() == []
 
 
+def test_notifications_lead_to_their_page(client):
+    from api.main import app
+    from api.clinic import FAILS
+    from tests.conftest import PRO
+    where = lambda: next((a["to"], a["open"], a["q"]) for a in client.get("/api/admin/alerts").json() if a["id"])
+    p = TestClient(app)
+    ask = dict(PRO, name="Dr Notif Un", username="notif.un@gmail.com", order_number="NOT-101", password="motdepasse")
+    assert p.post("/api/auth/register", data=ask, files=dict(proof=("carte.png", png(fake_fundus(3, 2)), "image/png"))).status_code == 200
+    did = next(d["id"] for d in client.get("/api/admin/doctors").json() if d["name"] == "Dr Notif Un")
+    assert where() == ("doctors", did, None)
+    assert client.post(f"/api/admin/doctors/{did}/refuse", json=dict(reason="Document illisible")).status_code == 200
+    assert where() == ("journal", None, "Dr Notif Un")                    # le compte n'existe plus : son histoire reste
+    assert p.post("/api/portal/register", json=dict(name="Notif", username="notif1@gmail.com", password="motdepasse")).status_code == 200
+    code = next(a["code"] for a in client.get("/api/admin/accounts").json() if a["username"] == "notif1@gmail.com")
+    for typed, page in (("notif1@gmail.com", ("accounts", None, code)), ("inconnu9", ("journal", None, "inconnu9"))):
+        for _ in range(5):
+            p.post("/api/portal/login", json=dict(username=typed, password="x"))
+        assert where() == page
+    for _ in range(5):
+        p.post("/api/auth/login", json=dict(name="Dr Test", password="faux"))
+    assert where() == ("doctors", None, "Dr Test")
+    FAILS.clear()                                                         # les tests suivants se connectent avec ce compte
+    client.delete("/api/admin/alerts")
+
+
 def test_technical_error_is_reported(client, monkeypatch):
     from api import smart
     from api.main import app

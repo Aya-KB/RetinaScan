@@ -61,7 +61,7 @@ export function Dossier({ d, onDone, onClose, fail }) {
   };
   const doctor = !d.is_admin, incomplete = doctor && d.pending && !d.proof, check = doctor && !d.pending && !d.verified_at, blank = check && !(d.specialty && d.order_number);
   const ready = doctor && (!incomplete && CHECKS.every(([k]) => ok[k]));
-  const rows = [["Spécialité", d.specialty && tr(d.specialty)], ["Numéro d'Ordre", d.order_number], ["Lieu d'exercice", d.workplace], ["Ville", d.city], ["Contact", d.contact && <bdi dir="ltr">{d.contact}</bdi>], [d.pending ? "Demande faite le" : "Compte créé le", dFr(d.created_at)]];
+  const rows = [["Identifiant", d.username && <bdi dir="ltr">{d.username}</bdi>], ["Spécialité", d.specialty && tr(d.specialty)], ["Numéro d'Ordre", d.order_number], ["Lieu d'exercice", d.workplace], ["Ville", d.city], ["Contact", d.contact && <bdi dir="ltr">{d.contact}</bdi>], [d.pending ? "Demande faite le" : "Compte créé le", dFr(d.created_at)]];
   return (
     <section className="card dossier" aria-label="Dossier du compte">
       <div className="concl-head"><h3><span translate="no">{d.name}</span></h3><button className="link" onClick={onClose}>Fermer</button></div>
