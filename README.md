@@ -109,6 +109,17 @@ cd frontend && npm install && npm run dev      # http://localhost:5173
 ```
 Choisir les modèles servis : variables `PFA_BINARY_RUN` et `PFA_MULTICLASS_RUN` (nom du run), sinon celui qui a le meilleur score de validation.
 
+### Mise en ligne (démonstration)
+Le site est hébergé par Vercel. L'API reste sur ce PC, derrière un tunnel Cloudflare : Vercel ne peut héberger ni PyTorch à cette taille, ni une base SQLite.
+```powershell
+winget install --id Cloudflare.cloudflared      # une seule fois
+.\mettre_en_ligne.ps1                           # la première fois, demande la connexion à Vercel
+```
+- L'adresse du tunnel change à chaque lancement : le script renvoie alors le site, et l'adresse Vercel reste la même.
+- Le PC doit rester allumé, fenêtre ouverte. `Ctrl+C` coupe l'accès : le site s'affiche encore, mais ne répond plus.
+- La base est séparée (`outputs/clinic_demo`), avec des patients fictifs. Les comptes sont dans `outputs/clinic_demo/comptes.txt`. **Ne pas y mettre de vrais patients.**
+- `-SansVercel` ouvre seulement le tunnel.
+
 ## Fonctions de l'application
 - **Interface** : rétine animée qui illustre les cinq stades, balayage pendant l'analyse, jauge du score, cartes d'explication.
   Les animations se coupent si le système demande moins de mouvement ; la police est incluse, sans connexion nécessaire.

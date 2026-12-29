@@ -20,7 +20,7 @@ from src.metrics import apply_temperature
 from src.model import target_layer
 from src.quality import quality
 from src.utils import get_device, load_run
-from api.clinic import current_doctor, router as clinic_router
+from api.clinic import ONLINE, current_doctor, router as clinic_router
 
 
 
@@ -30,8 +30,19 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="RetinaScan - dépistage de la rétinopathie diabétique (prototype)", lifespan=lifespan)
+app = FastAPI(title="RetinaScan - dépistage de la rétinopathie diabétique (prototype)", lifespan=lifespan,
+              **(dict(docs_url=None, redoc_url=None, openapi_url=None) if ONLINE else {}))      # en ligne, la liste des adresses n'est pas publiée
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"], allow_headers=["*"])
+
+
+@app.middleware("http")
+async def no_cache(request: Request, call_next):
+    """Aucune réponse de l'API n'est gardée par le navigateur ni par l'hébergeur du site : elles contiennent des données de patients."""
+    response = await call_next(request)
+    response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
 device = get_device()
 MODELS = {}
 LOCK = threading.Lock()      # les hooks Grad-CAM modifient le modèle : une requête à la fois

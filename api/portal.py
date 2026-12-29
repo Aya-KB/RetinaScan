@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from api import insight
 from api.followup import patient_followup
-from api.clinic import FAILS, FILES, VIEWED, _hash, create_exam, current_doctor, db, log, now, schema, settings, signed
+from api.clinic import FAILS, FILES, ONLINE, VIEWED, _hash, create_exam, current_doctor, db, log, now, schema, settings, signed
 
 router = APIRouter(prefix="/api")
 COOKIE = "pfa_patient"
@@ -37,7 +37,7 @@ def _open(response, c, pid):
     token, hours = secrets.token_urlsafe(32), settings()["session_hours"]
     c.execute("DELETE FROM patient_sessions WHERE expires_at < ?", (time.time(),))
     c.execute("INSERT INTO patient_sessions VALUES (?,?,?)", (_digest(token), pid, time.time() + hours * 3600))
-    response.set_cookie(COOKIE, token, max_age=hours * 3600, httponly=True, samesite="lax", path="/")
+    response.set_cookie(COOKIE, token, max_age=hours * 3600, httponly=True, secure=ONLINE, samesite="lax", path="/")
 
 
 def current_patient(request: Request):

@@ -28,6 +28,7 @@ from api import lesions as L
 from api.images import read_image
 from api.proof import check_order, clean, read_proof
 
+ONLINE = os.getenv("PFA_ONLINE") == "1"      # application ouverte sur Internet (mettre_en_ligne.ps1) : cookies réservés au HTTPS
 BASE = Path(os.getenv("PFA_CLINIC_DIR", Path(__file__).resolve().parents[1] / "outputs" / "clinic"))
 FILES, DB = BASE / "files", BASE / "clinic.db"
 PROOFS = FILES / "proofs"      # justificatifs des médecins, lus par l'administrateur seulement
@@ -196,7 +197,7 @@ def _open_session(response: Response, row):
         c.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
         c.execute("UPDATE doctors SET last_login = ? WHERE id = ?", (now(), row["id"]))
         c.execute("INSERT INTO sessions VALUES (?, ?, ?)", (hashlib.sha256(token.encode()).hexdigest(), row["id"], time.time() + hours * 3600))
-    response.set_cookie(COOKIES["admin" if row["is_admin"] else "doctor"], token, max_age=hours * 3600, httponly=True, samesite="lax", path="/")
+    response.set_cookie(COOKIES["admin" if row["is_admin"] else "doctor"], token, max_age=hours * 3600, httponly=True, secure=ONLINE, samesite="lax", path="/")
 
 
 class SetupIn(BaseModel):
@@ -316,7 +317,7 @@ def auth_register(response: Response, space: Space = "doctor", name: str = Form(
         c.execute("DELETE FROM account_requests WHERE created_at < ?", ((dt.datetime.now() - dt.timedelta(days=REQUEST_DAYS)).isoformat(),))
         c.execute("INSERT INTO account_requests(token_hash, doctor_id, name, is_admin, created_at) VALUES (?,?,?,?,?)",
                   (hashlib.sha256(token.encode()).hexdigest(), row["id"], row["name"], row["is_admin"], now()))
-    response.set_cookie(REQUEST_COOKIES[space], token, max_age=REQUEST_DAYS * 86400, httponly=True, samesite="lax", path="/")
+    response.set_cookie(REQUEST_COOKIES[space], token, max_age=REQUEST_DAYS * 86400, httponly=True, secure=ONLINE, samesite="lax", path="/")
     return dict(pending=True)
 
 
