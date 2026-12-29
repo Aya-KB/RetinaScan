@@ -138,7 +138,6 @@ function Record({ onLogout, go }) {
     <div className="portal">
       <header className="hero-band">
         <div>
-          <p>{[tr("Dossier {c}", { c: p.code }), p.birth_year && tr("né(e) en {y}", { y: p.birth_year }), p.diabetes && tr("diabète : {d}", { d: tr(p.diabetes) })].filter(Boolean).join(", ")}</p>
           <h2>{tr("Bonjour {n}", { n: p.name || p.code })}</h2>
           <p className="lead">{main && hasResult(main) ? tr("Dernier résultat : examen du {d}.", { d: dFr(exams.find(hasResult).exam_date) }) : "Envoyez une image de votre rétine pour recevoir un premier résultat."}</p>
         </div>

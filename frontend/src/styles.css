@@ -133,7 +133,7 @@ form label:not(.filepick, .check), .pick, .notes, .cmp-pick label, .patient labe
 /* Bandeau d'accueil */
 .hero-band { position: relative; overflow: hidden; background: var(--field); color: #fff; border-radius: 20px; min-height: 252px; padding: 30px 36px; display: flex; align-items: center; }
 .hero-band > div:first-child { position: relative; z-index: 1; max-width: 56%; }
-.hero-band p { color: var(--on-field); } .hero-band h2 { font-size: clamp(1.9rem, 3vw, 2.6rem); margin-top: 6px; }
+.hero-band p { color: var(--on-field); } .hero-band h2 { font-size: clamp(1.9rem, 3vw, 2.6rem); }
 .hero-band .lead { margin-top: 8px; font-size: 1.12rem; color: #fff; } .hero-band .actions { margin-top: 20px; }
 .hero-band .eye { position: absolute; width: 520px; right: -50px; top: 50%; margin-top: -260px; } .hero-band .eye::before { content: ""; position: absolute; inset: -25%; background: radial-gradient(closest-side, #e0692f 45%, transparent); opacity: .4; }
 

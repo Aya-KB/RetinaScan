@@ -7,7 +7,7 @@ import { Icon, CountUp, Donut, Grade, EyeThumb } from "./ui.jsx";
 import { Alerts, ClinicalCard, EXAMPLES, FOLLOW, Library, PriorityBadge, change } from "./Insight.jsx";
 import Retina from "./Retina.jsx";
 import { buildReport, downloadReport } from "./report.js";
-import { ask, getLang, tr, wordLocale } from "./lang.js";
+import { ask, getLang, tr } from "./lang.js";
 
 const SECTIONS = [["dashboard", "Tableau de bord"], ["patients", "Gestion des patients"], ["records", "Dossiers médicaux"],
   ["exams", "Examens"], ["alerts", "Alertes"], ["visits", "Rendez-vous"], ["followups", "Suivi des contrôles"], ["reports", "Comptes rendus"], ["library", "Bibliothèque"], ["archives", "Archives"]];
@@ -61,7 +61,6 @@ function Dashboard({ user, patients, exams, overdue, alerts, asked, onExam, go }
     <>
       <header className="hero-band">
         <div>
-          <p>{new Date().toLocaleDateString(wordLocale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
           <h2>Bonjour {user.name}</h2>
           <p className="lead">{pending.length === 0 ? "Aucun examen n'attend votre avis." : pending.length === 1 ? "Un examen attend votre avis." : `${pending.length} examens attendent votre avis.`}</p>
           <div className="actions">
