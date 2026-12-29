@@ -36,12 +36,15 @@ try {
         if ($log -match "Registered tunnel connection" -and $log -match "https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com") { $url = $Matches[0]; break }
     }
     if (-not $url) { Get-Content $journal -Tail 8 -ErrorAction SilentlyContinue; Stop-Launch "Le tunnel ne s'est pas ouvert. Vérifiez la connexion Internet, puis relancez." }
-    $ok = $false
-    for ($i = 0; $i -lt 12 -and -not $ok; $i++) {      # la nouvelle adresse met quelques secondes à exister
+    # Cloudflare met de quelques secondes à plusieurs minutes à publier la nouvelle adresse : avant, le site afficherait « ne répond pas »
+    $name = ([Uri]$url).Host; $ok = $false; $end = (Get-Date).AddMinutes(30); $told = $false
+    while (-not $ok -and (Get-Date) -lt $end -and -not $tunnel.HasExited -and -not $api.HasExited) {
         Start-Sleep 5
-        try { $ok = (Invoke-RestMethod "$url/api/health" -TimeoutSec 10).status -eq "ok" } catch { }
+        try { $ok = @((Invoke-RestMethod "https://dns.google/resolve?name=$name&type=A" -TimeoutSec 10).Answer | Where-Object { $_ }).Count -gt 0 } catch { }
+        if (-not $ok) { try { $ok = (Invoke-RestMethod "$url/api/health" -TimeoutSec 10).status -eq "ok" } catch { } }
+        if (-not $ok -and -not $told) { Write-Host "Cloudflare prépare l'adresse. Cela peut prendre plusieurs minutes, laissez la fenêtre ouverte..." -ForegroundColor Yellow; $told = $true }
     }
-    if (-not $ok) { Write-Host "Le tunnel est ouvert, mais ce PC ne voit pas encore son adresse. La mise en ligne continue." -ForegroundColor Yellow }
+    if (-not $ok) { Stop-Launch "Cloudflare n'a pas publié l'adresse du tunnel. Relancez .\mettre_en_ligne.ps1 dans quelques minutes." }
     Write-Host "Tunnel ouvert : $url"
 
     if (-not $SansVercel) {

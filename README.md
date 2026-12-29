@@ -119,6 +119,7 @@ winget install --id Cloudflare.cloudflared      # une seule fois
 - L'adresse du tunnel change à chaque lancement : le script renvoie alors le site, et l'adresse Vercel reste la même.
 - Le PC doit rester allumé, fenêtre ouverte. `Ctrl+C` coupe l'accès : le site s'affiche encore, mais ne répond plus.
 - La base est séparée (`outputs/clinic_demo`) et vide au départ. Créez le compte administrateur dès la première mise en ligne : le premier visiteur qui le fait devient administrateur. **Ne pas y mettre de vrais patients.**
+- Cloudflare met parfois plusieurs minutes à publier cette adresse : le script l'attend avant d'envoyer le site.
 - `-SansVercel` ouvre seulement le tunnel.
 
 ## Fonctions de l'application
