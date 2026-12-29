@@ -7,7 +7,7 @@ import sys
 import zipfile
 
 import pytest
-from tests.conftest import PRO
+from tests.conftest import PRO, open_doctor
 from fastapi.testclient import TestClient
 
 @pytest.fixture
@@ -38,10 +38,12 @@ def account(admin, name):
 
 
 def test_doctor_life_cycle(admin):
-    login = admin.post("/api/admin/doctors", json=dict(PRO, name="Dr Nadia Élan", order_number="NAD-100", seen=True)).json()
-    assert admin.post("/api/admin/doctors", json=dict(PRO, name="nadia  ELAN", order_number="NAD-101", seen=True)).status_code == 409
-    did = account(admin, "Dr Nadia Élan")["id"]
     d = other()
+    did = open_doctor(admin, d, "Dr Nadia Élan", "NAD-100", "monmotdepasse")
+    assert ask_account(other(), "nadia  ELAN", "NAD-101").status_code == 409
+    login = admin.post(f"/api/admin/doctors/{did}/reset").json()               # mot de passe oublié
+    assert d.get("/api/patients").status_code == 401                        # session fermée tout de suite
+    assert d.post("/api/auth/login", json=dict(name="Dr Nadia Élan", password="monmotdepasse")).status_code == 401
     assert d.post("/api/auth/login", json=login).json()["must_change"]
     assert d.get("/api/patients").status_code == 403                        # mot de passe provisoire à changer
     assert d.post("/api/auth/password", json=dict(current="faux", new="nouveaumotdepasse")).status_code == 400
@@ -51,17 +53,11 @@ def test_doctor_life_cycle(admin):
         assert d.get(f"/api/admin/{url}").status_code == 401
         assert other().get(f"/api/admin/{url}").status_code == 401
     assert d.post("/api/admin/backup", json=dict(password="motdepasse-long")).status_code == 401
-    assert d.patch(f"/api/admin/doctors/{did}", json=dict(name="Pirate")).status_code == 401
-    admin.patch(f"/api/admin/doctors/{did}", json=dict(active=False))
-    assert d.get("/api/patients").status_code == 401                        # session fermée tout de suite
+    assert d.delete(f"/api/admin/doctors/{did}").status_code == 401
     new = dict(name="nadia elan", password="nouveaumotdepasse")
-    assert d.post("/api/auth/login", json=new).status_code == 403
-    admin.patch(f"/api/admin/doctors/{did}", json=dict(active=True))
     assert d.post("/api/auth/login", json=new).status_code == 200 and d.get("/api/patients").status_code == 200
-    reset = admin.post(f"/api/admin/doctors/{did}/reset").json()
-    assert d.get("/api/patients").status_code == 401
-    assert d.post("/api/auth/login", json=new).status_code == 401
-    assert d.post("/api/auth/login", json=reset).status_code == 200
+    assert admin.delete(f"/api/admin/doctors/{did}").status_code == 200
+    assert d.get("/api/patients").status_code == 401 and d.post("/api/auth/login", json=new).status_code == 401
 
 
 def test_doctor_and_admin_are_separate(admin):
@@ -74,9 +70,6 @@ def test_doctor_and_admin_are_separate(admin):
     for url in ("patients", "exams", "alerts", "learning", "library"):       # l'administrateur ne lit aucun dossier
         assert c.get(f"/api/{url}").status_code == 401
     assert c.get("/api/auth/status").json()["user"] is None and c.get("/api/auth/status?space=admin").json()["user"]["name"] == "Admin Test"
-    new = c.post("/api/admin/patients", json=dict(code="ADMIN-2")).json()     # il crée un accès sans ouvrir le dossier
-    assert new["username"] == "ADMIN-2" and new["password"]
-    assert c.post("/api/admin/patients", json=dict(code="ADMIN-3", diabetes="Type 2")).status_code == 422      # ni saisir une donnée médicale
     assert c.post("/api/auth/login", json=doc).status_code == 200 and c.get("/api/patients").status_code == 200
     c.post("/api/auth/logout")
     assert c.get("/api/patients").status_code == 401 and c.get("/api/admin/overview").status_code == 200
@@ -93,12 +86,12 @@ def test_account_requests(admin):
         assert r.status_code == 403 and "attend" in r.json()["detail"] and c.get(f"/api/{page}").status_code == 401
         row = account(admin, name)
         assert row["pending"] and not row["active"] and not row["is_admin"]
-        assert c.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=True)).status_code == 401      # il ne s'accepte pas lui-même
-        assert admin.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=True)).status_code == 400      # pas sans contrôle
+        assert c.post(f"/api/admin/doctors/{row['id']}/accept", json=CHECKED).status_code == 401      # il ne s'accepte pas lui-même
+        assert admin.post(f"/api/admin/doctors/{row['id']}/accept", json={}).status_code == 400      # pas sans contrôle
         assert admin.post(f"/api/admin/doctors/{row['id']}/accept", json=CHECKED).status_code == 200
         assert c.post(f"/api/auth/login?space={space}", json=me).status_code == 200 and c.get(f"/api/{page}").status_code == 200
         assert admin.post(f"/api/admin/doctors/{row['id']}/refuse", json=dict(reason="Trop tard")).status_code == 400      # accepté : ne se supprime plus
-        admin.patch(f"/api/admin/doctors/{row['id']}", json=dict(active=False))
+        admin.delete(f"/api/admin/doctors/{row['id']}")
     ask_account(other(), "Dr Refus", "REF-300")
     assert admin.post(f"/api/admin/doctors/{account(admin, 'Dr Refus')['id']}/refuse", json=dict(reason="Document illisible")).status_code == 200
     assert other().post("/api/auth/login", json=dict(name="Dr Refus", password="monmotdepasse")).status_code == 401
@@ -162,19 +155,19 @@ def test_old_doctor_can_be_verified(admin):
     did = account(admin, "Dr Test")["id"]
     with db() as c:
         c.execute("UPDATE doctors SET order_number = NULL, verified_at = NULL, verified_by = NULL WHERE id = ?", (did,))
-    pro = dict(PRO, order_number="OLD-700")
     assert admin.get("/api/patients").status_code == 200
-    assert admin.put(f"/api/admin/doctors/{did}/pro", json=pro).status_code == 400      # justificatif non contrôlé
-    assert admin.put(f"/api/admin/doctors/{did}/pro", json=dict(pro, seen=True)).status_code == 200
+    assert admin.put(f"/api/admin/doctors/{did}/pro", json=dict(seen=True)).status_code == 400      # le médecin complète d'abord ses informations
+    assert admin.put("/api/auth/profile", json=dict(PRO, name="Dr Test", order_number="OLD-700")).status_code == 200
+    assert admin.put(f"/api/admin/doctors/{did}/pro", json={}).status_code == 400      # justificatif non contrôlé
+    assert admin.put(f"/api/admin/doctors/{did}/pro", json=dict(seen=True)).status_code == 200
     assert account(admin, "Dr Test")["verified_by"] == "Admin Test"
-    assert admin.post("/api/admin/doctors", json=dict(name="Dr Sans Preuve")).status_code == 400
 
 
 def test_admin_cannot_lock_himself_out(admin):
     me = account(admin, "Admin Test")["id"]
-    assert admin.patch(f"/api/admin/doctors/{me}", json=dict(active=False)).status_code == 400
+    assert admin.delete(f"/api/admin/doctors/{me}").status_code == 400
     assert admin.post(f"/api/admin/doctors/{me}/reset").status_code == 400
-    assert admin.patch("/api/admin/doctors/9999", json=dict(active=False)).status_code == 404
+    assert admin.delete("/api/admin/doctors/9999").status_code == 404
 
 
 def test_accounts_journal_overview(admin):

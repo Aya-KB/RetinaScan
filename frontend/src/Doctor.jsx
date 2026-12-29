@@ -130,11 +130,11 @@ export function AuthForm({ status, onDone, admin = false, active = true }) {
   const swap = () => { setAsking(!asking); setErr(null); setF({ ...f, password: "", confirm: "" }); };
   return (
     <div className={`login ${pro ? "long" : ""}`}>
-    {admin ? <RetinaStages title="Gérer les accès en toute clarté." text="Créez les comptes, suivez l'activité et sauvegardez les données de l'application." />
+    {admin ? <RetinaStages title="Gérer les accès en toute clarté." text="Vérifiez les médecins, suivez l'activité et sauvegardez les données de l'application." />
       : <RetinaStages title="L'IA propose, le médecin décide." text="Relisez les images, validez ou corrigez chaque résultat, puis programmez le prochain contrôle." />}
     <form onSubmit={submit}>
       <h2>{setup ? "Créer le compte administrateur" : asking ? "Créer un compte médecin" : admin ? "Espace admin" : "Espace médecin"}</h2>
-      <p className="muted">{setup ? "Premier lancement : ce compte gère l'application et permet de créer les comptes des médecins." : pro ? "Un administrateur vérifie votre identité et votre numéro d'Ordre avant d'ouvrir le compte." : admin ? "Accès réservé à l'administrateur." : "Accès réservé aux médecins autorisés."}</p>
+      <p className="muted">{setup ? "Premier lancement : ce compte gère l'application et examine les demandes des médecins." : pro ? "Un administrateur vérifie votre identité et votre numéro d'Ordre avant d'ouvrir le compte." : admin ? "Accès réservé à l'administrateur." : "Accès réservé aux médecins autorisés."}</p>
       {!admin && status.first && <p className="notice">Commencez par créer le compte administrateur dans l'espace admin.</p>}
       {req && !asking && (
         <div className={`notice req ${req.state}`} role="status">

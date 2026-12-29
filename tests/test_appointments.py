@@ -4,7 +4,7 @@ import datetime as dt
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import PRO, agree
+from tests.conftest import agree, open_doctor
 
 
 def join(client, code, doctor="Dr Test"):
@@ -84,10 +84,8 @@ def test_ask_confirm_refuse_cancel(client, case):
 
 def test_other_doctor_and_change(client, case):
     from api.main import app
-    first = client.post("/api/admin/doctors", json=dict(PRO, name="Dr Agenda", order_number="AGE-123", seen=True)).json()
     other = TestClient(app)
-    other.post("/api/auth/login", json=first)
-    other.post("/api/auth/password", json=dict(current=first["password"], new="motdepasse3"))
+    open_doctor(client, other, "Dr Agenda", "AGE-123", "motdepasse3")
     pa, day = case["pa"], case["day"]
     aid = ask(pa, f"{day}T09:00").json()["items"][0]["id"]
     assert other.post(f"/api/appointments/{aid}/answer", json=dict(action="confirm")).status_code == 404 and other.get("/api/appointments").json()["items"] == []

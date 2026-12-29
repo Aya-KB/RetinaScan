@@ -1,5 +1,5 @@
-"""Espace administrateur : comptes des médecins, accès des patients, journal d'activité, sauvegarde.
-Il ne lit et ne modifie aucune donnée médicale : identité et accès seulement. La sauvegarde contient tout, mais elle est chiffrée."""
+"""Espace administrateur : voir et supprimer les comptes, examiner les demandes des médecins, journal d'activité, sauvegarde.
+Il n'ajoute et ne modifie aucun compte, et ne lit aucune donnée médicale. La sauvegarde contient tout, mais elle est chiffrée."""
 import datetime as dt
 import hashlib
 import json
@@ -18,26 +18,12 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from api import vault
-from api.accounts import Identity, delete_doctor, delete_patient, edit_doctor, edit_login, erase_proof
-from api.clinic import BASE, CHAT, DB, FILES, PROOFS, VIEWED, PatientIn, SetupIn, _by_name, _create_doctor, _hash, apply_schemas, close_request, create_patient, current_admin, db, log, name_key, now, save_pro, settings
-from api.portal import create_access, remove_access, set_doctor
-from api.proof import TYPES, check_order, clean
+from api.accounts import delete_doctor, delete_patient, erase_proof
+from api.clinic import BASE, CHAT, DB, FILES, PROOFS, VIEWED, _hash, apply_schemas, close_request, current_admin, db, log, now, settings
+from api.portal import create_access
+from api.proof import TYPES
 
 router = APIRouter(prefix="/api/admin")
-
-
-class ProIn(BaseModel):
-    """Informations professionnelles saisies par l'administrateur, justificatif contrôlé en main propre (seen)."""
-    specialty: str = Field(default="", max_length=60)
-    order_number: str = Field(default="", max_length=40)
-    workplace: str = Field(default="", max_length=130)
-    city: str = Field(default="", max_length=70)
-    contact: str = Field(default="", max_length=130)
-    seen: bool = False
-
-
-class DoctorIn(ProIn):
-    name: str = Field(min_length=2, max_length=80)
 
 
 class Checks(BaseModel):      # les trois points contrôlés avant d'accepter un médecin
@@ -46,13 +32,12 @@ class Checks(BaseModel):      # les trois points contrôlés avant d'accepter un
     document_ok: bool = False
 
 
+class Seen(BaseModel):
+    seen: bool = False      # justificatif contrôlé
+
+
 class Refusal(BaseModel):
     reason: str = Field(max_length=300)
-
-
-class DoctorPatch(BaseModel):      # le type de compte (médecin ou admin) ne change jamais
-    name: Optional[str] = Field(default=None, min_length=2, max_length=80)
-    active: Optional[bool] = None
 
 
 @router.get("/overview")
@@ -87,27 +72,6 @@ def list_doctors(doc=Depends(current_admin)):
                  proof=r["proof"] and r["proof"].rsplit(".", 1)[-1]) for r in rows]
 
 
-@router.post("/doctors")
-def create_doctor(body: DoctorIn, doc=Depends(current_admin)):
-    """Le mot de passe provisoire n'est renvoyé qu'une fois ; le médecin le change à sa première connexion."""
-    password, pro = secrets.token_urlsafe(9), _seen(body)
-    with db() as c:
-        check_order(c, pro["order_number"])
-        row = _create_doctor(c, SetupIn(name=body.name, password=password), False)
-        c.execute("UPDATE doctors SET must_change = 1 WHERE id = ?", (row["id"],))
-        save_pro(c, row["id"], pro)
-        _verified(c, row["id"], doc)
-        log(c, doc["name"], "Compte médecin créé", row["name"])
-    return dict(name=row["name"], password=password)
-
-
-def _seen(body: ProIn):
-    pro = clean(body.specialty, body.order_number, body.workplace, body.city, body.contact)
-    if not body.seen:
-        raise HTTPException(400, "Contrôlez d'abord le justificatif du médecin.")
-    return pro
-
-
 def _verified(c, did, doc):
     c.execute("UPDATE doctors SET verified_at = ?, verified_by = ? WHERE id = ?", (now(), doc["name"], did))
 
@@ -135,48 +99,6 @@ def reset_doctor(did: int, doc=Depends(current_admin)):
         c.execute("DELETE FROM sessions WHERE doctor_id = ?", (did,))
         log(c, doc["name"], "Mot de passe réinitialisé", row["name"])
     return dict(name=row["name"], password=password)
-
-
-@router.patch("/doctors/{did}")
-def update_doctor(did: int, body: DoctorPatch, doc=Depends(current_admin)):
-    """Renommer, désactiver ou réactiver : une désactivation se défait, contrairement à une suppression."""
-    with db() as c:
-        if body.name is not None:                 # le nom seul peut être modifié sur son propre compte
-            row, name = _account(c, did), " ".join(body.name.split())
-            if len(name_key(name)) < 2:
-                raise HTTPException(400, "Indiquez un nom complet.")
-            if any(r["id"] != did for r in _by_name(c, name)):
-                raise HTTPException(409, "Un compte porte déjà ce nom : ajoutez le prénom.")
-            c.execute("UPDATE doctors SET name = ?, username = ? WHERE id = ?", (name, name_key(name), did))
-            log(c, doc["name"], "Compte renommé", f"{row['name']} devient {name}")
-        if body.active is None:
-            return dict(ok=True)
-        row = _other(c, did, doc)
-        if row["is_admin"] and body.active:      # ancien compte en trop : il peut être désactivé ou supprimé, pas rouvert
-            raise HTTPException(400, "L'application a déjà son administrateur : il ne peut y en avoir qu'un seul.")
-        if row["pending"] and not row["is_admin"]:
-            raise HTTPException(400, "Examinez d'abord la demande de ce médecin.")
-        if body.active != bool(row["active"]):
-            c.execute("UPDATE doctors SET active = ?, pending = 0 WHERE id = ?", (int(body.active), did))
-            close_request(c, did, "accepted" if body.active else "refused")
-            if not body.active:
-                c.execute("DELETE FROM sessions WHERE doctor_id = ?", (did,))
-            log(c, doc["name"], "Compte désactivé" if not body.active else "Demande de compte acceptée" if row["pending"] else "Compte réactivé", row["name"])
-    return dict(ok=True)
-
-
-class IdentityBy(Identity):
-    seen: bool = False      # justificatif contrôlé par l'administrateur pour ces changements
-
-
-@router.put("/doctors/{did}")
-def edit_account(did: int, body: IdentityBy, doc=Depends(current_admin)):
-    """Nom et informations professionnelles, y compris sur son propre compte."""
-    with db() as c:
-        row = _account(c, did)
-        if row["pending"]:
-            raise HTTPException(400, "Examinez d'abord cette demande de compte.")
-        return dict(again=edit_doctor(c, row, body, doc["name"], body.seen))
 
 
 @router.delete("/doctors/{did}")
@@ -220,15 +142,16 @@ def accept_doctor(did: int, body: Checks, doc=Depends(current_admin)):
 
 
 @router.put("/doctors/{did}/pro")
-def verify_doctor(did: int, body: ProIn, doc=Depends(current_admin)):
-    """Compte ouvert avant la demande de preuves : l'administrateur complète les informations et note son contrôle."""
-    pro = _seen(body)
+def verify_doctor(did: int, body: Seen, doc=Depends(current_admin)):
+    """Médecin à vérifier : l'administrateur note son contrôle, sans changer les informations écrites par le médecin."""
+    if not body.seen:
+        raise HTTPException(400, "Contrôlez d'abord le justificatif du médecin.")
     with db() as c:
         row = _other(c, did, doc)
         if row["is_admin"] or row["pending"]:
             raise HTTPException(400, "Ce compte ne se vérifie pas ici.")
-        check_order(c, pro["order_number"], did)
-        save_pro(c, did, pro)
+        if not (row["specialty"] and row["order_number"]):
+            raise HTTPException(400, "Ce médecin doit d'abord compléter ses informations dans « Mon compte ».")
         _verified(c, did, doc)
         log(c, doc["name"], "Médecin vérifié", row["name"])
     return dict(ok=True)
@@ -243,7 +166,7 @@ def refuse_doctor(did: int, body: Refusal, doc=Depends(current_admin)):
     with db() as c:
         row = _other(c, did, doc)
         if not row["pending"]:
-            raise HTTPException(400, "Ce compte a déjà été accepté : désactivez-le.")
+            raise HTTPException(400, "Ce compte a déjà été accepté : vous pouvez seulement le supprimer.")
         close_request(c, did, "refused", reason)
         c.execute("DELETE FROM doctors WHERE id = ?", (did,))
         log(c, doc["name"], "Demande de compte refusée", f"{row['name']} : {reason}")
@@ -261,55 +184,13 @@ def list_accounts(doc=Depends(current_admin)):
     return [dict(r, must_change=bool(r["must_change"]), active=bool(r["active"]), doctor_active=bool(r["doctor_active"])) for r in rows]
 
 
-class DoctorOf(BaseModel):
-    doctor_id: int
-
-
-@router.put("/patients/{pid}/doctor")
-def assign_doctor(pid: int, body: DoctorOf, doc=Depends(current_admin)):
-    """L'administrateur confie un patient à un médecin, sans ouvrir le dossier."""
-    with db() as c:
-        return dict(name=set_doctor(c, pid, body.doctor_id, doc["name"])["name"])
-
-
-class NewPatient(BaseModel):      # identité seulement : le diabète et les mesures sont saisis par le médecin
-    model_config = dict(extra="forbid")
-    code: Optional[str] = Field(default=None, min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.\- ]+$")
-    name: Optional[str] = Field(default=None, max_length=80)
-    birth_year: Optional[int] = Field(default=None, ge=1900, le=2100)
-
-
-@router.post("/patients")
-def add_patient(body: NewPatient, doc=Depends(current_admin)):
-    p = create_patient(PatientIn(**body.model_dump()), doc)
-    return create_access(p["id"], doc)
-
-
 @router.post("/patients/{pid}/access")
-def open_access(pid: int, doc=Depends(current_admin)):
-    return create_access(pid, doc)
-
-
-@router.delete("/patients/{pid}/access")
-def close_access(pid: int, doc=Depends(current_admin)):
-    return remove_access(pid, doc)
-
-
-class AccountPatch(BaseModel):
-    active: bool
-
-
-@router.patch("/accounts/{pid}")
-def update_account(pid: int, body: AccountPatch, doc=Depends(current_admin)):
+def reset_access(pid: int, doc=Depends(current_admin)):
+    """Mot de passe oublié. Un premier accès est créé par le médecin ou par le patient lui-même."""
     with db() as c:
-        a = c.execute("SELECT username FROM patient_accounts WHERE patient_id = ?", (pid,)).fetchone()
-        if a is None:
+        if c.execute("SELECT 1 FROM patient_accounts WHERE patient_id = ?", (pid,)).fetchone() is None:
             raise HTTPException(404, "Ce patient n'a pas d'accès.")
-        c.execute("UPDATE patient_accounts SET active = ? WHERE patient_id = ?", (int(body.active), pid))
-        if not body.active:
-            c.execute("DELETE FROM patient_sessions WHERE patient_id = ?", (pid,))
-        log(c, doc["name"], "Accès patient réactivé" if body.active else "Accès patient désactivé", a["username"])
-    return dict(ok=True)
+    return create_access(pid, doc)
 
 
 @router.delete("/patients/{pid}")
@@ -333,31 +214,6 @@ def restore(pid: int, doc=Depends(current_admin)):
             raise HTTPException(404, "Dossier archivé introuvable.")
         c.execute("UPDATE patients SET archived_at = NULL, archived_by = NULL WHERE id = ?", (pid,))
         log(c, doc["name"], "Dossier restauré", p["code"])
-    return dict(ok=True)
-
-
-class PatientPatch(BaseModel):
-    code: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.\- ]+$")
-    name: Optional[str] = Field(default=None, max_length=80)
-    username: Optional[str] = Field(default=None, max_length=80)
-
-
-@router.patch("/patients/{pid}")
-def update_patient(pid: int, body: PatientPatch, doc=Depends(current_admin)):
-    """Identité et identifiant de connexion seulement."""
-    with db() as c:
-        p, code = c.execute("SELECT code FROM live_patients WHERE id = ?", (pid,)).fetchone(), body.code.strip()
-        if p is None:
-            raise HTTPException(404, "Patient introuvable.")
-        if not code:
-            raise HTTPException(400, "L'identifiant est obligatoire.")
-        try:
-            c.execute("UPDATE patients SET code = ?, name = ? WHERE id = ?", (code, (body.name or "").strip() or None, pid))
-        except sqlite3.IntegrityError:
-            raise HTTPException(409, "Un patient porte déjà cet identifiant.")
-        if body.username:
-            edit_login(c, pid, body.username)
-        log(c, doc["name"], "Patient modifié", p["code"] if p["code"] == code else f"{p['code']} devient {code}")
     return dict(ok=True)
 
 

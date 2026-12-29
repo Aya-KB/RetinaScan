@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import PRO, agree, fake_fundus, png
+from tests.conftest import agree, fake_fundus, open_doctor, png
 
 
 def browser():
@@ -22,10 +22,8 @@ def image():
 @pytest.fixture(scope="module")
 def second(client):
     """Un autre médecin, connecté dans son propre navigateur."""
-    first = client.post("/api/admin/doctors", json=dict(PRO, name="Dr Second", order_number="SEC-900", seen=True)).json()
     d = browser()
-    assert d.post("/api/auth/login", json=first).status_code == 200
-    assert d.post("/api/auth/password", json=dict(current=first["password"], new="motdepasse2")).status_code == 200
+    open_doctor(client, d, "Dr Second", "SEC-900", "motdepasse2")
     return d
 
 
@@ -122,16 +120,19 @@ def test_views_and_change_of_doctor(client, second, case):
     assert client.get(f"/api/exams/{case['eid']}/image/original").status_code == 404
     assert [v["doctor"] for v in p.get("/api/portal/views").json()] == ["Dr Second", "Dr Test"]
     boss = next(d["id"] for d in client.get("/api/admin/doctors").json() if d["is_admin"])
+    assert p.post("/api/portal/doctor", json=dict(doctor_id=boss)).status_code == 400      # un administrateur ne suit pas de patient
     test = next(d["id"] for d in client.get("/api/admin/doctors").json() if d["name"] == "Dr Test")
-    assert client.put(f"/api/admin/patients/{pid}/doctor", json=dict(doctor_id=boss)).status_code == 400      # un administrateur ne suit pas de patient
-    assert second.put(f"/api/admin/patients/{pid}/doctor", json=dict(doctor_id=did)).status_code == 401
-    assert client.put(f"/api/admin/patients/{pid}/doctor", json=dict(doctor_id=test)).json() == dict(name="Dr Test")
+    assert p.post("/api/portal/doctor", json=dict(doctor_id=test)).status_code == 200
     assert client.get(f"/api/patients/{pid}").status_code == 200 and second.get(f"/api/patients/{pid}").status_code == 404
     p.post("/api/portal/doctor", json=dict(doctor_id=did))
-    client.patch(f"/api/admin/doctors/{did}", json=dict(active=False))      # compte fermé : le patient doit choisir un autre médecin
+    from api.clinic import db
+    def active(on):
+        with db() as c:
+            c.execute("UPDATE doctors SET active = ? WHERE id = ?", (on, did))
+    active(0)      # compte fermé : le patient doit choisir un autre médecin
     user = p.get("/api/portal/status").json()["user"]
     assert user["doctor"] is None and user["choose"]
-    client.patch(f"/api/admin/doctors/{did}", json=dict(active=True))
+    active(1)
 
 
 # ------------------------------------------------------------------ signature et cachet du médecin
@@ -200,7 +201,7 @@ def test_signature_is_private(client, second, case):
     with db() as c:      # les images inutilisées sont effacées
         unused = c.execute("SELECT COUNT(*) FROM signatures WHERE active = 0 AND id NOT IN (SELECT signature_id FROM exams WHERE signature_id IS NOT NULL)").fetchone()[0]
     assert unused == 0
-    assert '"png"' not in client.get("/api/admin/doctors").text and "data:image" not in client.get("/api/admin/doctors").text
+    assert '"signature' not in client.get("/api/admin/doctors").text and "data:image" not in client.get("/api/admin/doctors").text
 
 
 def test_patient_signs_up_with_gmail(client):

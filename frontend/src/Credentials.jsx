@@ -47,63 +47,56 @@ function Proof({ d }) {
   );
 }
 
-// Dossier d'un compte : demande à examiner, médecin non vérifié à compléter, ou simple consultation
+// Dossier d'un compte : demande à examiner, médecin à vérifier, ou simple consultation. Rien ne se modifie ici.
 export function Dossier({ d, onDone, onClose, fail }) {
   const [ok, setOk] = useState({});
   const [refusing, setRefusing] = useState(false);
   const [reason, setReason] = useState("");
-  const [f, setF] = useState({ ...NO_PRO, ...proOf(d), seen: false });
+  const [seen, setSeen] = useState(false);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const send = async (path, opts) => {
     setBusy(true); setErr(null);
     try { await api(`/admin/doctors/${d.id}${path}`, opts); onDone(); } catch (e) { e.status === 401 ? fail(e) : setErr(e.message); setBusy(false); }
   };
-  const doctor = !d.is_admin, incomplete = doctor && d.pending && !d.proof, complete = doctor && !d.pending && !d.verified_at;
+  const doctor = !d.is_admin, incomplete = doctor && d.pending && !d.proof, check = doctor && !d.pending && !d.verified_at, blank = check && !(d.specialty && d.order_number);
   const ready = doctor && (!incomplete && CHECKS.every(([k]) => ok[k]));
-  const save = (e) => { e.preventDefault(); const bad = proError(f); if (bad) return setErr(bad); send("/pro", json("PUT", { ...proOf(f), seen: f.seen })); };
   const rows = [["Spécialité", d.specialty && tr(d.specialty)], ["Numéro d'Ordre", d.order_number], ["Lieu d'exercice", d.workplace], ["Ville", d.city], ["Contact", d.contact && <bdi dir="ltr">{d.contact}</bdi>], [d.pending ? "Demande faite le" : "Compte créé le", dFr(d.created_at)]];
   return (
     <section className="card dossier" aria-label="Dossier du compte">
       <div className="concl-head"><h3><span translate="no">{d.name}</span></h3><button className="link" onClick={onClose}>Fermer</button></div>
-      {complete ? (
-        <form onSubmit={save}>
-          <p className="muted">Ce médecin est à vérifier : son compte a été ouvert sans preuve, ou ses informations ont changé. Demandez-lui son justificatif, puis contrôlez ces informations.</p>
-          <ProFields f={f} set={(k) => (e) => setF({ ...f, [k]: e.target.value })} />
-          <label className="check"><input type="checkbox" checked={f.seen} onChange={(e) => setF({ ...f, seen: e.target.checked })} /> J'ai contrôlé son justificatif (carte, diplôme ou attestation)</label>
+      <div className={doctor ? "dossier-grid" : ""}>
+        {doctor && <Proof d={d} />}
+        <div className="dossier-info">
+          {doctor ? <dl className="account-info">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd translate="no">{v || "–"}</dd></div>)}</dl>
+            : <p>Demande de compte administrateur : refusez-la, car il ne peut y avoir qu'un seul administrateur.</p>}
+          {d.verified_at && <p className="notice accepted">{tr("Vérifié par {a} le {b}.", { a: d.verified_by, b: dFr(d.verified_at) })}</p>}
+          {check && <p className="muted">Ce médecin est à vérifier : son compte a été ouvert sans preuve, ou ses informations ont changé. Demandez-lui son justificatif, puis contrôlez ces informations.</p>}
+          {blank && <p className="notice">Ce médecin doit d'abord compléter ses informations dans « Mon compte ».</p>}
+          {check && !blank && <label className="check"><input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} /> J'ai contrôlé son justificatif (carte, diplôme ou attestation)</label>}
+          {incomplete && <p className="notice refused">Demande sans justificatif : refusez-la, le médecin pourra en refaire une complète.</p>}
+          {d.pending && doctor && !incomplete && !refusing && (
+            <fieldset className="checks"><legend>À contrôler sur le justificatif</legend>
+              {CHECKS.map(([k, label]) => <label className="check" key={k}><input type="checkbox" checked={!!ok[k]} onChange={(e) => setOk({ ...ok, [k]: e.target.checked })} /> {label}</label>)}
+              <p className="muted small">L'application ne peut pas confirmer seule un numéro d'Ordre : en cas de doute, contactez l'Ordre des médecins.</p>
+            </fieldset>
+          )}
+          {refusing && (
+            <div className="checks">
+              <label className="notes">Motif du refus<textarea rows="2" maxLength="300" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+              {doctor && <div className="chips-r">{REASONS.map((r) => <button type="button" key={r} onClick={() => setReason(tr(r))}>{r}</button>)}</div>}
+              <p className="muted small">Le demandeur verra ce motif. Sa demande et son justificatif seront effacés.</p>
+            </div>
+          )}
           {err && <p className="error" role="alert">{err}</p>}
-          <div className="actions"><button className="primary auto" disabled={busy || !f.seen}>Marquer comme vérifié</button></div>
-        </form>
-      ) : (
-        <div className={doctor ? "dossier-grid" : ""}>
-          {doctor && <Proof d={d} />}
-          <div className="dossier-info">
-            {doctor ? <dl className="account-info">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd translate="no">{v || "–"}</dd></div>)}</dl>
-              : <p>Demande de compte administrateur : refusez-la, car il ne peut y avoir qu'un seul administrateur.</p>}
-            {d.verified_at && <p className="notice accepted">{tr("Vérifié par {a} le {b}.", { a: d.verified_by, b: dFr(d.verified_at) })}</p>}
-            {incomplete && <p className="notice refused">Demande sans justificatif : refusez-la, le médecin pourra en refaire une complète.</p>}
-            {d.pending && doctor && !incomplete && !refusing && (
-              <fieldset className="checks"><legend>À contrôler sur le justificatif</legend>
-                {CHECKS.map(([k, label]) => <label className="check" key={k}><input type="checkbox" checked={!!ok[k]} onChange={(e) => setOk({ ...ok, [k]: e.target.checked })} /> {label}</label>)}
-                <p className="muted small">L'application ne peut pas confirmer seule un numéro d'Ordre : en cas de doute, contactez l'Ordre des médecins.</p>
-              </fieldset>
-            )}
-            {refusing && (
-              <div className="checks">
-                <label className="notes">Motif du refus<textarea rows="2" maxLength="300" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-                {doctor && <div className="chips-r">{REASONS.map((r) => <button type="button" key={r} onClick={() => setReason(tr(r))}>{r}</button>)}</div>}
-                <p className="muted small">Le demandeur verra ce motif. Sa demande et son justificatif seront effacés.</p>
-              </div>
-            )}
-            {err && <p className="error" role="alert">{err}</p>}
-            {d.pending && (refusing ? (
-              <div className="actions"><button className="primary auto danger" disabled={busy || reason.trim().length < 5} onClick={() => send("/refuse", json("POST", { reason }))}>Confirmer le refus</button><button className="secondary auto" onClick={() => { setRefusing(false); setErr(null); }}>Annuler</button></div>
-            ) : (
-              <div className="actions"><button className="primary auto" disabled={busy || !ready} onClick={() => (doctor ? send("/accept", json("POST", ok)) : send("", json("PATCH", { active: true })))}>{doctor ? "Accepter ce médecin" : "Accepter cet administrateur"}</button><button className="secondary auto" onClick={() => setRefusing(true)}>Refuser</button></div>
-            ))}
-          </div>
+          {check && !blank && <div className="actions"><button className="primary auto" disabled={busy || !seen} onClick={() => send("/pro", json("PUT", { seen }))}>Marquer comme vérifié</button></div>}
+          {d.pending && (refusing ? (
+            <div className="actions"><button className="primary auto danger" disabled={busy || reason.trim().length < 5} onClick={() => send("/refuse", json("POST", { reason }))}>Confirmer le refus</button><button className="secondary auto" onClick={() => { setRefusing(false); setErr(null); }}>Annuler</button></div>
+          ) : (
+            <div className="actions">{doctor && <button className="primary auto" disabled={busy || !ready} onClick={() => send("/accept", json("POST", ok))}>Accepter ce médecin</button>}<button className="secondary auto" onClick={() => setRefusing(true)}>Refuser</button></div>
+          ))}
         </div>
-      )}
+      </div>
     </section>
   );
 }

@@ -259,7 +259,7 @@ Le patient choisit son médecin, envoie une image et reçoit aussitôt le résul
 \subsection{Médecin}
 Le médecin suit uniquement les patients qu'il a ajoutés ou qui l'ont choisi. Il gère leurs dossiers et leurs archives, ajoute des images, relit la proposition de l'IA, puis la valide ou la corrige. Il fixe ses horaires et répond aux demandes de rendez-vous. Il a besoin de comprendre la décision du modèle et de repérer rapidement les cas prioritaires. Sa décision remplace toujours celle de l'IA.
 \subsection{Administrateur}
-L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur compte, gère les accès des patients, suit l'activité, règle l'application et gère les sauvegardes. Son compte est distinct de celui d'un médecin et n'ouvre aucun dossier médical : il gère l'identité et les accès, et ses statistiques sont des totaux anonymes.
+L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur compte, voit et supprime les comptes, suit l'activité, règle l'application et gère les sauvegardes. Son compte est distinct de celui d'un médecin et n'ouvre aucun dossier médical : il voit l'identité et les accès, et ses statistiques sont des totaux anonymes.
 
 \section{Besoins fonctionnels}
 \begin{itemize}
@@ -285,7 +285,7 @@ L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur com
 \item Donner au patient un accès personnel à ses résultats et à ses rappels.
 \item Proposer au patient et au médecin un assistant qui conserve leurs conversations.
 \item Permettre à un médecin de demander un compte, ouvert seulement après l'accord de l'administrateur et sur justificatif.
-\item Permettre à chaque personne de modifier ses informations et de supprimer son compte, et à l'administrateur de le faire pour elle.
+\item Permettre à chaque personne de modifier ses informations et de supprimer son compte. L'administrateur peut voir et supprimer les comptes, sans les modifier.
 \item Montrer à l'administrateur le nombre de conversations et d'avis par patient et par médecin, sans le contenu des échanges.
 \item Fournir à l'administrateur les comptes, l'historique des opérations, la sauvegarde chiffrée et la restauration.
 \end{itemize}
@@ -444,7 +444,7 @@ Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossi
 \item Un dossier qui contient des examens ou des mesures n'est jamais supprimé : il est archivé avec ses images. Le patient d'un dossier archivé ne peut plus se connecter.
 \item Supprimer son propre compte demande le mot de passe. L'accès est effacé, mais les comptes rendus déjà signés gardent le nom du médecin. Le compte de l'administrateur ne peut pas être supprimé.
 \item Un médecin qui change de nom, de spécialité ou de numéro d'Ordre doit être vérifié de nouveau par l'administrateur.
-\item L'administrateur peut modifier l'identité et les accès d'un patient, mais aucune donnée médicale.
+\item L'administrateur ne peut ni ajouter ni modifier un compte. Il peut le voir, le supprimer ou remplacer un mot de passe oublié. Il ne voit aucune donnée médicale.
 \item Les sauvegardes sont chiffrées avec AES-256-GCM. La clé est dérivée par scrypt d'un mot de passe choisi par l'administrateur, qui n'est enregistré nulle part. Un fichier modifié ou incomplet est refusé.
 \item Les connexions, validations, archivages et modifications de comptes sont inscrites dans un journal. Il peut être filtré par type de compte ou par personne.
 \end{itemize}
@@ -453,7 +453,7 @@ Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossi
 Un nom ne suffit pas pour ouvrir des dossiers médicaux. Le médecin qui demande un compte indique donc sa spécialité, son numéro d'Ordre, son lieu d'exercice et un contact, puis joint un justificatif (photo ou PDF). L'administrateur doit confirmer trois points avant d'accepter : le nom, le numéro d'Ordre et la validité du document. Un refus est motivé, et le demandeur peut lire ce motif. L'application ne contrôle pas elle-même le numéro auprès de l'Ordre des médecins : cette vérification reste humaine.
 
 \subsection*{Un patient, un médecin}
-Chaque patient est rattaché à un seul médecin. Les autres ne voient ni son dossier ni ses images, y compris dans la recherche, les alertes, l'assistant, les statistiques, les exports et les archives. La restriction est appliquée par l'API et non par la seule interface. Le patient peut changer de médecin, et l'administrateur peut lui en attribuer un sans ouvrir son dossier.
+Chaque patient est rattaché à un seul médecin. Les autres ne voient ni son dossier ni ses images, y compris dans la recherche, les alertes, l'assistant, les statistiques, les exports et les archives. La restriction est appliquée par l'API et non par la seule interface. Le patient choisit son médecin et peut en changer.
 
 \subsection*{Accord du patient et suivi des consultations}
 À la première connexion, le patient lit ce qui est enregistré, qui peut le voir et à quoi cela sert. Sans son accord, aucune image n'est analysée. Il peut le retirer à tout moment ; son dossier médical reste alors conservé par son médecin. Chaque ouverture d'un dossier par un médecin est enregistrée, au plus une fois par heure, et le patient en voit la liste. Pour un patient sans compte, l'accord doit être recueilli par le médecin, hors de l'application.
@@ -504,11 +504,11 @@ Les dossiers et examens archivés restent disponibles. Le médecin peut les rest
 
 \subsection{Espace administrateur}
 \renewcommand{\hautcap}{0.3}\capture{ui_comptes.png}{Comptes des médecins}
-Chaque ligne permet de modifier ou de supprimer un compte. Une suppression est expliquée avant d'être confirmée. Les demandes à examiner apparaissent en haut de la page.
+L'administrateur peut voir et supprimer un compte, mais pas l'ajouter ni le modifier : c'est le médecin qui demande son compte et corrige ses informations. Une suppression est expliquée avant d'être confirmée. Les demandes à examiner apparaissent en haut de la page.
 \renewcommand{\hautcap}{0.42}\capture{ui_preuves.png}{Contrôle du justificatif d'un médecin}
 L'administrateur compare le document aux informations déclarées. Le bouton d'acceptation reste inactif tant que les trois points ne sont pas cochés. Le document affiché ici est fictif.
-\renewcommand{\hautcap}{0.3}\capture{ui_acces.png}{Comptes des patients et médecin attribué}
-L'administrateur modifie ou supprime les comptes des patients, restaure un dossier archivé et peut attribuer un médecin à un patient, sans voir ses images ni ses résultats.
+\renewcommand{\hautcap}{0.3}\capture{ui_acces.png}{Comptes des patients}
+L'administrateur voit et supprime les comptes des patients, et peut restaurer un dossier archivé. Il ne voit ni les images ni les résultats.
 \renewcommand{\hautcap}{0.28}\capture{ui_usage.png}{Utilisation de l'assistant}
 L'administrateur suit le nombre de conversations, de questions et d'avis de chaque personne. Il ne peut pas lire les échanges.
 \renewcommand{\hautcap}{0.42}\capture{ui_journal.png}{Historique des opérations}

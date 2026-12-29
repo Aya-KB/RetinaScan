@@ -1,4 +1,4 @@
-"""Modifier et supprimer un compte : par la personne elle-même (Mon compte) ou par l'administrateur (api/admin.py).
+"""Modifier et supprimer son compte (Mon compte). L'administrateur peut seulement supprimer (api/admin.py).
 Un compte sans trace médicale est effacé. Sinon il est fermé pour toujours : accès et coordonnées effacés, mais les comptes rendus
 déjà signés gardent le nom de leur médecin, et le dossier d'un patient part dans les archives."""
 import hmac
@@ -28,8 +28,8 @@ class Identity(BaseModel):
     contact: str = Field(default="", max_length=130)
 
 
-def edit_doctor(c, row, body: Identity, actor, seen=False):
-    """Un médecin qui change de nom, de spécialité ou de numéro d'Ordre est à vérifier de nouveau, sauf si l'administrateur a vu le justificatif (seen)."""
+def edit_doctor(c, row, body: Identity, actor):
+    """Un médecin qui change de nom, de spécialité ou de numéro d'Ordre est à vérifier de nouveau."""
     did, name = row["id"], " ".join(body.name.split())
     if len(name_key(name)) < 2:
         raise HTTPException(400, "Indiquez un nom complet.")
@@ -41,10 +41,8 @@ def edit_doctor(c, row, body: Identity, actor, seen=False):
         check_order(c, pro["order_number"], did)
         key = key or pro["specialty"] != row["specialty"] or order_key(pro["order_number"]) != order_key(row["order_number"])
         save_pro(c, did, pro)
-        if seen:
-            c.execute("UPDATE doctors SET verified_at = ?, verified_by = ? WHERE id = ?", (now(), actor, did))
     c.execute("UPDATE doctors SET name = ?, username = ? WHERE id = ?", (name, name_key(name), did))
-    again = bool(not row["is_admin"] and key and not seen and row["verified_at"])
+    again = bool(not row["is_admin"] and key and row["verified_at"])
     if again:
         c.execute("UPDATE doctors SET verified_at = NULL, verified_by = NULL WHERE id = ?", (did,))
     detail = name if name == row["name"] else f"{row['name']} devient {name}"

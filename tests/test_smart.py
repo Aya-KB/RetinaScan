@@ -211,11 +211,8 @@ def test_admin_supervision(client, case):
     client.put("/api/admin/settings", json=dict(clinic_name="", session_hours=8, allow_register=True))
     assert p.post("/api/portal/register", json=new).status_code == 200
     pid = next(a["id"] for a in client.get("/api/admin/accounts").json() if a["username"] == "nouveau1@gmail.com")
-    assert client.patch(f"/api/admin/patients/{pid}", json=dict(code="SMART-1")).status_code == 409
-    assert client.patch(f"/api/admin/patients/{pid}", json=dict(code="N-1", name="Renommé")).status_code == 200
-    assert p.patch(f"/api/admin/patients/{pid}", json=dict(code="X")).status_code == 401
-    client.patch(f"/api/admin/accounts/{pid}", json=dict(active=False))
-    assert p.get("/api/portal/record").status_code == 401 and p.post("/api/portal/login", json=new).status_code == 403
+    assert p.delete(f"/api/admin/patients/{pid}").status_code == 401 and client.delete(f"/api/admin/patients/{pid}").status_code == 200
+    assert p.get("/api/portal/record").status_code == 401 and p.post("/api/portal/login", json=new).status_code == 401
     for _ in range(5):
         p.post("/api/portal/login", json=dict(username="fantome", password="x"))
     assert any("bloquée" in a["action"] and a["detail"] == "fantome" for a in client.get("/api/admin/alerts").json())
