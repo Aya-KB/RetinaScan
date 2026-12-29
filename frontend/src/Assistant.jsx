@@ -2,7 +2,7 @@
 // mode : "patient" ou "doctor". Il n'existe qu'une fois connecté.
 import { useEffect, useState } from "react";
 import { api } from "./shared.js";
-import { ask, dir, htmlLang, locale, tr } from "./lang.js";
+import { ask, dir, htmlLang, tr } from "./lang.js";
 import { Avatar } from "./Account.jsx";
 import { loadRecord } from "./PatientCards.jsx";
 import Talk from "./Talk.jsx";
@@ -19,40 +19,66 @@ async function loadData(mode) {
   return { name: record.patient.name || record.patient.code, record, measures, exams };
 }
 
-// Heure si la conversation est du jour, date sinon
-const when = (iso) => { const d = new Date(iso), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString(locale(), { day: "2-digit", month: "2-digit" }); };
+// Conversations rangées par date, comme dans une messagerie
+const PERIODS = ["Aujourd'hui", "Hier", "7 derniers jours", "Plus anciennes"];
+const period = (iso) => {
+  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()), n = Math.round((day(new Date()) - day(new Date(iso))) / 864e5);
+  return PERIODS[n <= 0 ? 0 : n === 1 ? 1 : n <= 7 ? 2 : 3];
+};
+const nameOf = (c) => c.title || tr("Image envoyée");
 
-function ChatRow({ c, on, onOpen, onChange, onDelete }) {
-  const [edit, setEdit] = useState(null);
+// Bouton qui ouvre le menu d'une conversation : épingler, renommer, supprimer
+function Options({ c, onChange, onRename, onDelete, children, ...button }) {
   const [menu, setMenu] = useState(null);      // position du menu à l'écran
-  const name = c.title || tr("Image envoyée");
   useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(null), key = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
     window.addEventListener("click", close); window.addEventListener("keydown", key, true); window.addEventListener("resize", close);
     return () => { window.removeEventListener("click", close); window.removeEventListener("keydown", key, true); window.removeEventListener("resize", close); };
   }, [menu]);
-  const save = () => { const t = edit?.trim(); setEdit(null); if (t && t !== c.title) onChange({ title: t }); };
-  if (edit !== null) return <li><input autoFocus aria-label="Nom de la conversation" maxLength="80" value={edit} onFocus={(e) => e.target.select()} onChange={(e) => setEdit(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") { e.stopPropagation(); setEdit(null); } }} /></li>;
   const toggle = (e) => {
     e.stopPropagation();
     if (menu) return setMenu(null);
     const b = e.currentTarget.getBoundingClientRect(), up = b.bottom + 150 > window.innerHeight;
-    setMenu({ top: up ? b.top - 146 : b.bottom + 4, left: Math.max(10, Math.min(b.right - 40, window.innerWidth - 190)) });
+    setMenu({ top: up ? b.top - 146 : b.bottom + 4, left: Math.max(10, Math.min(b.width < 60 ? b.right - 40 : dir() === "rtl" ? b.right - 180 : b.left, window.innerWidth - 190)) });
   };
   return (
-    <li className={on ? "on" : ""}>
-      <button className="name" dir="auto" translate="no" title={name} aria-current={on ? "true" : undefined} onClick={onOpen}><Icon name={c.pinned ? "pin" : "chat"} /><span>{name}</span><time>{when(c.updated_at)}</time></button>
-      <button className="mini" title="Options" aria-label="Options" aria-haspopup="menu" aria-expanded={!!menu} onClick={toggle}><Icon name="more" /></button>
+    <>
+      <button {...button} aria-haspopup="menu" aria-expanded={!!menu} onClick={toggle}>{children}</button>
       {menu && (
         <div className="popmenu" role="menu" style={menu}>
           <button role="menuitem" onClick={() => onChange({ pinned: !c.pinned })}><Icon name="pin" />{c.pinned ? "Désépingler" : "Épingler"}</button>
-          <button role="menuitem" onClick={() => setEdit(name)}><Icon name="edit" />Renommer</button>
+          <button role="menuitem" onClick={onRename}><Icon name="edit" />Renommer</button>
           <button role="menuitem" className="danger" onClick={onDelete}><Icon name="trash" />Supprimer</button>
         </div>
       )}
+    </>
+  );
+}
+
+function Rename({ c, onChange, onEnd }) {
+  const [edit, setEdit] = useState(nameOf(c));
+  const save = () => { const t = edit.trim(); onEnd(); if (t && t !== c.title) onChange({ title: t }); };
+  return <input className="rename" autoFocus aria-label="Nom de la conversation" maxLength="80" value={edit} onFocus={(e) => e.target.select()} onChange={(e) => setEdit(e.target.value)} onBlur={save}
+    onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") { e.stopPropagation(); onEnd(); } }} />;
+}
+
+function ChatRow({ c, on, onOpen, ...act }) {
+  const [edit, setEdit] = useState(false);
+  if (edit) return <li><Rename c={c} onChange={act.onChange} onEnd={() => setEdit(false)} /></li>;
+  return (
+    <li className={on ? "on" : ""}>
+      <button className="name" dir="auto" translate="no" title={nameOf(c)} aria-current={on ? "true" : undefined} onClick={onOpen}>{nameOf(c)}</button>
+      <Options c={c} {...act} onRename={() => setEdit(true)} className="mini" title="Options" aria-label="Options"><Icon name="more" /></Options>
     </li>
   );
+}
+
+// Titre de la conversation ouverte, avec le même menu
+function Title({ c, ...act }) {
+  const [edit, setEdit] = useState(false);
+  if (edit) return <Rename c={c} onChange={act.onChange} onEnd={() => setEdit(false)} />;
+  return <Options c={c} {...act} onRename={() => setEdit(true)} className="chat-title" title="Options"><span dir="auto" translate="no">{nameOf(c)}</span><Icon name="down" /></Options>;
 }
 
 const ABOUT = {
@@ -113,8 +139,9 @@ export default function Assistant({ mode, onLogout, onSent, onOpen, onAccount })
     try { await api(`${BASE[mode]}/${c.id}`, { method: "DELETE" }); if (cur.id === c.id) show(null); loadChats(); } catch (e) { fail(e); }
   };
   const flat = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const shown = chats.filter((c) => flat(c.title || tr("Image envoyée")).includes(flat(q.trim()))), current = chats.find((c) => c.id === cur.id);
-  const group = (title, list) => list.length > 0 && <><h3>{title}</h3><ul>{list.map((c) => <ChatRow key={c.id} c={c} on={cur.id === c.id && !about} onOpen={() => show(c.id)} onChange={(b) => change(c, b)} onDelete={() => remove(c)} />)}</ul></>;
+  const shown = chats.filter((c) => flat(nameOf(c)).includes(flat(q.trim()))), current = chats.find((c) => c.id === cur.id);
+  const acts = (c) => ({ onChange: (b) => change(c, b), onDelete: () => remove(c) });
+  const group = (title, list) => list.length > 0 && <section key={title}><h3>{title}</h3><ul>{list.map((c) => <ChatRow key={c.id} c={c} on={cur.id === c.id && !about} onOpen={() => show(c.id)} {...acts(c)} />)}</ul></section>;
   const grow = () => { setFull(!full); localStorage.setItem("assistant-grand", full ? "0" : "1"); };
   return (
     <div className={`chat screen-only ${open ? "is-open" : ""}`} lang={htmlLang()} dir={dir()}>
@@ -123,11 +150,11 @@ export default function Assistant({ mode, onLogout, onSent, onOpen, onAccount })
           {side && (
             <aside className="pside">
               <div className="side-top"><Logo /><b>Assistant</b><button className="ghost" onClick={() => setSide(false)} title="Masquer l'historique" aria-label="Masquer l'historique"><Icon name="side" /></button></div>
-              <button className="newchat" onClick={() => show(null)}><Icon name="plus" />Nouvelle conversation</button>
+              <button className="newchat" onClick={() => show(null)}><i><Icon name="plus" /></i>Nouvelle conversation</button>
               {chats.length > 4 && <input type="search" placeholder="Rechercher" aria-label="Rechercher une conversation" value={q} onChange={(e) => setQ(e.target.value)} />}
               <div className="pchats">
                 {group("Épinglées", shown.filter((c) => c.pinned))}
-                {group("Récentes", shown.filter((c) => !c.pinned))}
+                {PERIODS.map((p) => group(p, shown.filter((c) => !c.pinned && period(c.updated_at) === p)))}
                 {!shown.length && <p>{chats.length ? "Aucune conversation trouvée." : "Vos conversations apparaîtront ici."}</p>}
               </div>
               <div className="side-foot">
@@ -139,7 +166,8 @@ export default function Assistant({ mode, onLogout, onSent, onOpen, onAccount })
           <div className="pchat">
             <div className="chat-top">
               {!side && <button className="ghost" onClick={() => setSide(true)} title="Afficher l'historique" aria-label="Afficher l'historique"><Icon name="side" /></button>}
-              <b dir="auto" translate={current?.title ? "no" : undefined}>{about ? "À propos" : current?.title || (cur.id ? "Image envoyée" : "Nouvelle conversation")}</b>
+              {!side && <button className="ghost" onClick={() => show(null)} title="Nouvelle conversation" aria-label="Nouvelle conversation"><Icon name="plus" /></button>}
+              <div className="chat-name">{about ? <b>À propos</b> : current && <Title key={current.id} c={current} {...acts(current)} />}</div>
               {canSpeak && <button className={`ghost ${autoRead ? "on" : ""}`} aria-pressed={autoRead} onClick={() => { hush(); setAuto(!autoRead); localStorage.setItem("lecture", autoRead ? "0" : "1"); }} title="Lire les réponses à voix haute" aria-label="Lire les réponses à voix haute"><Icon name="sound" /></button>}
               <button className="ghost grow" onClick={grow} title={full ? "Réduire" : "Agrandir"} aria-label={full ? "Réduire" : "Agrandir"}><Icon name={full ? "shrink" : "grow"} /></button>
               <button className="ghost" onClick={close} title="Fermer l'assistant" aria-label="Fermer l'assistant"><Icon name="close" /></button>
@@ -153,7 +181,7 @@ export default function Assistant({ mode, onLogout, onSent, onOpen, onAccount })
           </div>
         </div>
       )}
-      <button className="chat-fab" onClick={() => (open ? close() : setOpen(true))} aria-expanded={open}>{open ? <Icon name="close" /> : <Logo />}{open ? "Fermer" : "Assistant"}</button>
+      {!open && <button className="chat-fab" onClick={() => setOpen(true)} aria-haspopup="dialog"><Logo />Assistant</button>}
     </div>
   );
 }

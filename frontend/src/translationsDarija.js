@@ -43,7 +43,7 @@ export const DARIJA = {
   "Rechercher": "قلب",
   "Rechercher une conversation": "قلب على هضرة",
   "Épinglées": "المثبتين",
-  "Récentes": "الأخيرين",
+  "Aujourd'hui": "اليوم", "Hier": "البارح", "7 derniers jours": "آخر 7 أيام", "Plus anciennes": "القدام",
   "Aucune conversation trouvée.": "ما لقينا حتى هضرة.",
   "Épingler": "ثبت",
   "Désépingler": "حيد التثبيت",

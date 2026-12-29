@@ -4,7 +4,6 @@ import { api } from "./shared.js";
 import { ask, getLang, tr } from "./lang.js";
 import { AddImage } from "./PatientEvolution.jsx";
 import Reply from "./Replies.jsx";
-import Retina from "./Retina.jsx";
 import { FilePick, Icon, Loading, Logo } from "./ui.jsx";
 import { canListen, canSpeak, hush, listen, speak } from "./voice.js";
 
@@ -140,7 +139,7 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
   return (
     <div className={`talk ${empty ? "empty" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }} onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files[0]); }}>
       <div className="talk-log" ref={log} aria-live="polite">
-        {empty && <div className="talk-hello"><div><h2>{data.name ? tr("Bonjour {n}", { n: data.name }) : "Bonjour"}</h2><p>{INTRO[mode]}</p></div><div className="eye"><Retina /></div></div>}
+        {empty && <div className="talk-hello"><Logo /><h2>{data.name ? tr("Bonjour {n}", { n: data.name }) : "Bonjour"}</h2><p>{INTRO[mode]}</p></div>}
         {msgs.map((m) => m.me ? (
           <div key={m.id} className="turn me">
             {m.kind === "image" && <img src={picture(m.data.exam)} alt={tr("Image envoyée")} />}
@@ -152,9 +151,9 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
             <Logo />
             <div>
               <div id={`${mode}${m.id}`} className="turn-body"><Reply m={m} mode={mode} data={data} onAttach={attach} onOpen={onOpen} onChange={onData} /></div>
-              <div className="tools">
-                <button className="tool" onClick={() => copy(m.id)}><Icon name={copied === m.id ? "check" : "copy"} />{copied === m.id ? "Copié" : "Copier"}</button>
-                {canSpeak && <button className="tool" onClick={() => aloud(m.id)} aria-pressed={reading === m.id}><Icon name={reading === m.id ? "stop" : "sound"} />{reading === m.id ? "Arrêter" : "Écouter"}</button>}
+              <div className="acts">
+                <button className="tool" onClick={() => copy(m.id)} title={copied === m.id ? "Copié" : "Copier"} aria-label={copied === m.id ? "Copié" : "Copier"}><Icon name={copied === m.id ? "check" : "copy"} /></button>
+                {canSpeak && <button className="tool" onClick={() => aloud(m.id)} aria-pressed={reading === m.id} title={reading === m.id ? "Arrêter" : "Écouter"} aria-label={reading === m.id ? "Arrêter" : "Écouter"}><Icon name={reading === m.id ? "stop" : "sound"} /></button>}
               </div>
             </div>
           </div>

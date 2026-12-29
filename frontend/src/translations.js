@@ -189,7 +189,7 @@ export const WORDS = {
   "Rechercher": ["Search", "بحث"],
   "Rechercher une conversation": ["Search a conversation", "البحث عن محادثة"],
   "Épinglées": ["Pinned", "المثبتة"],
-  "Récentes": ["Recent", "الأخيرة"],
+  "Aujourd'hui": ["Today", "اليوم"], "Hier": ["Yesterday", "أمس"], "7 derniers jours": ["Last 7 days", "آخر 7 أيام"], "Plus anciennes": ["Older", "أقدم"],
   "Aucune conversation trouvée.": ["No conversation found.", "لم يتم العثور على محادثة."],
   "Options": ["Options", "خيارات"],
   "Épingler": ["Pin", "تثبيت"],
