@@ -7,7 +7,7 @@ import { Avatar } from "./Account.jsx";
 import { loadRecord } from "./PatientCards.jsx";
 import Talk from "./Talk.jsx";
 import { Icon, Loading, Logo } from "./ui.jsx";
-import { canSpeak, hush } from "./voice.js";
+import { hush } from "./voice.js";
 
 const BASE = { patient: "/portal/chats", doctor: "/chats" };
 const small = () => window.innerWidth <= 720;
@@ -94,14 +94,13 @@ export default function Assistant({ mode, onLogout, onSent, onOpen, onAccount })
   const [about, setAbout] = useState(false);
   const [q, setQ] = useState("");
   const [err, setErr] = useState(null);
-  const [autoRead, setAuto] = useState(() => localStorage.getItem("lecture") === "1");
   const fail = (e) => (e.status === 401 && onLogout ? onLogout() : setErr(e.message));
   const refresh = () => loadData(mode).then((d) => { setErr(null); setData(d); }).catch(fail);
   const loadChats = () => api(BASE[mode]).then(setChats).catch(fail);
   const close = () => { hush(); setOpen(false); if (small()) setSide(false); };
   useEffect(() => {
     if (!open) return;
-    setAuto(localStorage.getItem("lecture") === "1"); setFull(localStorage.getItem("assistant-grand") === "1");      // réglages de « Mon compte »
+    setFull(localStorage.getItem("assistant-grand") === "1");      // réglage de « Mon compte »
     setUsed(true); refresh(); loadChats();
     const t = mode === "patient" && setInterval(refresh, 20000), esc = (e) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) close(); };
     window.addEventListener("keydown", esc);
@@ -141,14 +140,13 @@ export default function Assistant({ mode, onLogout, onSent, onOpen, onAccount })
             <div className="chat-top">
               {!side && <button className="ghost" onClick={() => setSide(true)} title="Afficher l'historique" aria-label="Afficher l'historique"><Icon name="side" /></button>}
               <b dir="auto" translate={current?.title ? "no" : undefined}>{about ? "À propos" : current?.title || (cur.id ? "Image envoyée" : "Nouvelle conversation")}</b>
-              {canSpeak && <button className={`ghost ${autoRead ? "on" : ""}`} aria-pressed={autoRead} onClick={() => { hush(); setAuto(!autoRead); localStorage.setItem("lecture", autoRead ? "0" : "1"); }} title="Lire les réponses à voix haute" aria-label="Lire les réponses à voix haute"><Icon name="sound" /></button>}
               <button className="ghost grow" onClick={grow} title={full ? "Réduire" : "Agrandir"} aria-label={full ? "Réduire" : "Agrandir"}><Icon name={full ? "shrink" : "grow"} /></button>
               <button className="ghost" onClick={close} title="Fermer l'assistant" aria-label="Fermer l'assistant"><Icon name="close" /></button>
             </div>
             {err && <p className="error" role="alert">{err}</p>}
             {about && <About mode={mode} onBack={() => setAbout(false)} />}
             <div className="talk-box" hidden={about}>
-              {data ? <Talk key={cur.key} mode={mode} base={BASE[mode]} chat={cur.id} data={data} autoRead={autoRead} onLogout={onLogout} onData={async () => { await refresh(); onSent?.(); }}
+              {data ? <Talk key={cur.key} mode={mode} base={BASE[mode]} chat={cur.id} data={data} onLogout={onLogout} onData={async () => { await refresh(); onSent?.(); }}
                 onOpen={(t) => { close(); onOpen(t); }} onChat={(c, live) => { loadChats(); if (live) setCur((o) => ({ ...o, id: c.id })); }} /> : !err && <Loading />}
             </div>
           </div>

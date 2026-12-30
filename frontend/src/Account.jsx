@@ -4,7 +4,6 @@ import { api } from "./shared.js";
 import { LANGS, dir, htmlLang, locale, tr } from "./lang.js";
 import { Icon, profileChanged } from "./ui.jsx";
 import { NO_PRO, ProFields, proError, proOf } from "./Credentials.jsx";
-import { canSpeak } from "./voice.js";
 import { MyData } from "./Privacy.jsx";
 import { HealthFields, healthError, healthOf } from "./PatientFields.jsx";
 import Signature from "./Signature.jsx";
@@ -147,7 +146,6 @@ function Preferences({ space, lang, onLang, theme, onTheme }) {
       {space !== "admin" && (
         <>
           <h3>Assistant</h3>
-          {canSpeak && <Toggle name="lecture" title="Lire les réponses à voix haute" text="Chaque nouvelle réponse est lue automatiquement." />}
           <Toggle name="assistant-grand" title="Ouvrir en grand écran" text="L'assistant occupe toute la fenêtre." />
         </>
       )}
