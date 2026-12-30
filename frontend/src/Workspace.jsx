@@ -63,9 +63,7 @@ function Dashboard({ user, patients, exams, overdue, alerts, asked, onExam, go }
         <div>
           <h2>Bonjour {user.name}</h2>
           <p className="lead">{pending.length === 0 ? "Aucun examen n'attend votre avis." : pending.length === 1 ? "Un examen attend votre avis." : `${pending.length} examens attendent votre avis.`}</p>
-          <div className="actions">
-            <button className="light" onClick={() => go("exams")}>{pending.length ? "Commencer la relecture" : "Nouvel examen"}</button>
-          </div>
+          {pending.length > 0 && <div className="actions"><button className="light" onClick={() => go("exams")}>Commencer la relecture</button></div>}
         </div>
         <div className="eye"><Retina /></div>
       </header>
