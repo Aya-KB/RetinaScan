@@ -374,4 +374,5 @@ export const PRO = {
   "Bonjour. Je cherche dans les sources cliniques, ou dans les dossiers si vous parlez de patients.": ["Hello. I search the clinical sources, or the records if you ask about patients.", "مرحبا. أبحث في المصادر السريرية، أو في الملفات إذا سألت عن المرضى."],
   "Je n'ai rien trouvé dans les sources. Reformulez votre question.": ["I found nothing in the sources. Please rephrase your question.", "لم أجد شيئا في المصادر. أعد صياغة سؤالك."],
   "Cherchez un patient ou une source, ou importez une image.": ["Search for a patient or a source, or import an image.", "ابحث عن مريض أو مصدر، أو أضف صورة."],
+  "Il faut deux examens du même œil pour comparer.": ["Two examinations of the same eye are needed to compare.", "يلزم فحصان للعين نفسها للمقارنة."],
 };

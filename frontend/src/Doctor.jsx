@@ -260,22 +260,25 @@ export function ExamTable({ exams, selected, onOpen }) {
 // ------------------------------------------------------------------ comparaison de deux dates
 const KINDS = [["original", "Image analysée"], ["gradcam", "Grad-CAM"], ["occlusion", "Occlusion"], ["raw", "Image d'origine"]];
 
+// Un œil ne se compare qu'avec lui-même ; un examen dont l'œil n'est pas précisé n'est donc pas proposé
 export function CompareExams({ exams }) {
-  const sameEye = exams.filter((e) => e.eye === exams[exams.length - 1].eye);
-  const base = sameEye.length >= 2 ? sameEye : exams;
-  const [ia, setIa] = useState(base[base.length - 2].id);
-  const [ib, setIb] = useState(base[base.length - 1].id);
+  const of = (eye) => exams.filter((e) => e.eye === eye), eyes = EYES.slice(1).filter((eye) => of(eye).length >= 2);
+  const [eye, setEye] = useState(() => (eyes.includes(exams[exams.length - 1].eye) ? exams[exams.length - 1].eye : eyes[0]));
+  const list = of(eye), last = (l) => [l[l.length - 2]?.id, l[l.length - 1]?.id];
+  const [[ia, ib], setPair] = useState(() => last(list));
   const [kind, setKind] = useState("original");
-  const [a, b] = [exams.find((e) => e.id === ia), exams.find((e) => e.id === ib)];
-  if (!a || !b) return null;
+  const [a, b] = [list.find((e) => e.id === ia), list.find((e) => e.id === ib)];
+  if (!a || !b) return <p className="empty-state">Il faut deux examens du même œil pour comparer.</p>;
+  const pick = (x) => { setEye(x); setPair(last(of(x))); };
   const [old, recent] = [a, b].sort((p, q) => (p.exam_date + String(p.id).padStart(8, "0")).localeCompare(q.exam_date + String(q.id).padStart(8, "0")));
   const ev = evolution(old, recent);
-  const opt = (e) => <option key={e.id} value={e.id}>{dFr(e.exam_date)} · {e.eye}</option>;
+  const opt = (e) => <option key={e.id} value={e.id}>{dFr(e.exam_date)}</option>;
   return (
     <div className="compare">
       <div className="cmp-pick">
-        <label>Examen A<select value={ia} onChange={(e) => setIa(Number(e.target.value))}>{exams.map(opt)}</select></label>
-        <label>Examen B<select value={ib} onChange={(e) => setIb(Number(e.target.value))}>{exams.map(opt)}</select></label>
+        {eyes.length > 1 ? <label>Œil<select value={eye} onChange={(e) => pick(e.target.value)}>{eyes.map((x) => <option key={x}>{x}</option>)}</select></label> : <b>{eye}</b>}
+        <label>Examen A<select value={ia} onChange={(e) => setPair([Number(e.target.value), ib])}>{list.map(opt)}</select></label>
+        <label>Examen B<select value={ib} onChange={(e) => setPair([ia, Number(e.target.value)])}>{list.map(opt)}</select></label>
         <div className="tabs-l" role="tablist">{KINDS.map(([k, l]) => <button key={k} className={kind === k ? "active" : ""} onClick={() => setKind(k)}>{l}</button>)}</div>
       </div>
       <p className={`evo-banner ${ev.tone}`}>{ia === ib ? "Choisissez deux examens différents." : `${ev.text} (du ${dFr(old.exam_date)} au ${dFr(recent.exam_date)})`}</p>
