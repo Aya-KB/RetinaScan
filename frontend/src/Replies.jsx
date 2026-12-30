@@ -1,8 +1,8 @@
 // Réponses de l'assistant : passages avec leur source, et éléments du dossier dessinés à partir des données à jour.
 import { useEffect, useState } from "react";
 import { api, pct, summarize } from "./shared.js";
-import { StatusBadge, dFr, finalOf } from "./Doctor.jsx";
-import { EvolutionCard, ExamCard, NextVisit, PairCard, Summary } from "./PatientCards.jsx";
+import { StatusBadge, dFr, evolution, finalOf } from "./Doctor.jsx";
+import { ADVICE, EvolutionCard, ExamCard, NextVisit, PairCard, Summary, hasResult, verdictOf } from "./PatientCards.jsx";
 import { tr } from "./lang.js";
 import { Grade, Icon, Loading, Severity } from "./ui.jsx";
 
@@ -15,7 +15,12 @@ function Sources({ part }) {
   );
 }
 
+// Les n premières phrases d'un texte ; « 7.5 % » n'est pas une fin de phrase
+const cut = (text, n) => (text.length <= 140 ? text : text.split(/(?<=[.!?؟])\s+/).slice(0, n).join(" "));
+const brief = (d, n) => (d.text ? cut(d.text, n) : d.parts[0].short || cut(d.parts[0].text, n));
+
 function Passages({ d, urgent }) {
+  if (d.short && !urgent) return <><p>{brief(d, 2)}</p><Sources part={d.parts[0]} /></>;
   const [first, ...rest] = d.parts;
   return (
     <>
@@ -38,6 +43,38 @@ function Records({ d, onOpen }) {
       {d.rows.length > 12 && <p className="src">Les 12 premiers sont affichés. Liste complète dans « Gestion des patients ».</p>}
     </>
   );
+}
+
+// « Résume-moi ça » : la réponse précédente en bref. Un résultat garde toujours sa mention « pas encore vérifiée ».
+function BriefExam({ e }) {
+  const f = finalOf(e);
+  return <p><b>{verdictOf(e)}</b> ({tr(e.eye)}, {dFr(e.exam_date)}). {f.reviewed ? "Vérifié par le médecin." : "Analyse automatique, pas encore vérifiée par un médecin."}</p>;
+}
+function BriefDoctorExam({ id }) {
+  const [e, setE] = useState(null);
+  useEffect(() => { let on = true; api(`/exams/${id}`).then((x) => on && setE(x)).catch(() => on && setE(false)); return () => { on = false; }; }, [id]);
+  if (!e) return e === false ? <p className="muted">Cet examen n'est plus disponible.</p> : <Loading />;
+  return <BriefExam e={{ ...e, ai_discordant: summarize({ probability: e.ai.probability, threshold: e.ai.threshold, stage: e.ai.stage }).discordant }} />;
+}
+function Brief({ m, mode, data, ...more }) {
+  const d = m.data, exams = data.exams || [];
+  const lastByEye = () => { const done = exams.filter(hasResult); return [...new Set(done.map((e) => e.eye))].map((eye) => done.filter((e) => e.eye === eye).at(-1)); };
+  const visit = () => { const f = data.record.followup; return <p>{f ? <>{tr("Prochain contrôle")} : {dFr(f.due_date)}</> : "Aucun contrôle n'est programmé pour le moment."}</p>; };
+  switch (d.of) {
+    case "answer": return <><p>{brief(d, d.n)}</p><Sources part={d.parts[0]} /></>;
+    case "next": return visit();
+    case "sent": case "result": { const e = exams.find((x) => x.id === d.exam); return e && hasResult(e) ? <BriefExam e={e} /> : <p className="muted">Cet examen n'est plus disponible dans votre dossier.</p>; }
+    case "compare": return d.pairs.map((p) => {
+      const [a, b] = p.map((id) => exams.find((x) => x.id === id && hasResult(x)));
+      if (!a || !b) return <p key={p.join()} className="muted">Cette comparaison n'est plus disponible.</p>;
+      const ev = evolution(a, b);
+      return <p key={p.join()}><b>{tr(b.eye)}</b> : {tr(ev.text)}. {tr(ADVICE[ev.tone])}</p>;
+    });
+    case "evolution": return lastByEye().map((e) => <BriefExam key={e.id} e={e} />);
+    case "summary": return <>{lastByEye().map((e) => <BriefExam key={e.id} e={e} />)}{!exams.some(hasResult) && <p>Aucun résultat pour le moment.</p>}{visit()}</>;
+    case "exam": return <BriefDoctorExam id={d.exam} />;
+    default: return <Reply m={{ ...m, kind: d.of }} mode={mode} data={data} {...more} />;      // déjà courte
+  }
 }
 
 // Examen analysé depuis la conversation du médecin
@@ -66,14 +103,36 @@ function DoctorExam({ id, onOpen }) {
   );
 }
 
+const SMALL = {      // politesse et limites, mêmes phrases dans les deux espaces
+  how: "Ça va bien, merci ! Et vous ? Posez-moi votre question quand vous voulez.",
+  good: "Tant mieux ! Comment puis-je vous aider ?",
+  thanks: "Avec plaisir ! Avez-vous une autre question ?",
+  bye: "Au revoir et prenez soin de vous !",
+  ok: "Très bien. Avez-vous une autre question ?",
+  ask: "Pouvez-vous écrire votre question en entier ?",
+  nobrief: "Il n'y a pas encore de réponse à résumer. Posez d'abord une question.",
+  off: "Je suis spécialisé dans la rétinopathie diabétique et la santé des yeux. Je ne peux pas répondre à cette question.",
+};
+const BAD = {
+  patient: "Je suis désolé de l'apprendre. Si votre vue a changé ou si vous vous sentez mal, contactez vite un médecin. Voulez-vous me poser une question sur vos yeux ?",
+  doctor: "Je suis désolé de l'apprendre. Je reste disponible pour vos recherches.",
+};
+const WHO = {
+  patient: "Je suis RetinaIA, une IA spécialisée dans la rétinopathie diabétique. Je peux expliquer votre résultat, comparer vos examens, résumer votre dossier et répondre à vos questions sur vos yeux. Je ne remplace pas votre médecin.",
+  doctor: "Je suis RetinaIA, une IA spécialisée dans la rétinopathie diabétique. Je cherche dans vos dossiers et dans les sources cliniques, et je peux analyser une image. Je ne remplace pas votre avis.",
+};
 const HELLO = {
   patient: "Bonjour ! Je peux expliquer un résultat, comparer vos examens ou résumer votre dossier. Que voulez-vous savoir ?",
   doctor: "Bonjour. Je cherche dans les sources cliniques, ou dans les dossiers si vous parlez de patients.",
 };
 export default function Reply({ m, mode, data, onAttach, onOpen, onChange }) {
   const d = m.data, parts = d.parts || [];
+  if (Object.hasOwn(SMALL, m.kind)) return <p>{SMALL[m.kind]}</p>;
   switch (m.kind) {
     case "hello": return <p>{HELLO[mode]}</p>;
+    case "bad": return <p>{BAD[mode]}</p>;
+    case "who": return <p>{WHO[mode]}</p>;
+    case "brief": return <Brief m={m} mode={mode} data={data} onAttach={onAttach} onOpen={onOpen} onChange={onChange} />;
     case "records": return <Records d={d} onOpen={onOpen} />;
     case "exam": return <><p>L'image est analysée et enregistrée dans le dossier.</p><DoctorExam id={d.exam} onOpen={onOpen} /></>;
     case "send": return <><p>Importez une photo de votre rétine. Le résultat s'affiche tout de suite. Vous pourrez ensuite demander la vérification du médecin.</p><button className="primary auto" onClick={onAttach}><Icon name="upload" />Importer une image</button></>;
@@ -86,6 +145,6 @@ export default function Reply({ m, mode, data, onAttach, onOpen, onChange }) {
     case "summary": return <><p>Voici le résumé de votre dossier.</p><Summary data={data} /></>;
     case "next": return <><NextVisit next={data.record.followup} />{parts.map((p) => <div key={p.id}><p>{p.text}</p><Sources part={p} /></div>)}</>;
     case "answer": case "urgent": return <Passages d={d} urgent={m.kind === "urgent"} />;
-    default: return <p>{mode === "doctor" ? "Je n'ai rien trouvé dans les sources. Reformulez votre question." : "Je n'ai pas trouvé de réponse fiable à cette question. Demandez à votre médecin."}</p>;
+    default: return <p>{mode === "doctor" ? "Je n'ai pas cette information dans mes sources." : "Je n'ai pas cette information. Demandez à votre médecin."}</p>;
   }
 }

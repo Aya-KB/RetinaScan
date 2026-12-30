@@ -53,7 +53,7 @@ export function AskDoctor({ e, onChange }) {
       {e.asked ? (
         <><p><Icon name="check" /><b>Demande envoyée au médecin</b></p><p className="muted small">Son avis s'affichera ici dès qu'il aura répondu.</p><button className="link" disabled={busy} onClick={() => send(false)}>Annuler la demande</button></>
       ) : (
-        <><button className="primary auto" disabled={busy} onClick={() => send(true)}>Demander la vérification du médecin</button><p className="muted small">C'est facultatif. Votre médecin voit aussi cette image dans votre dossier, mais il ne la vérifie que si vous le demandez.</p></>
+        <button className="primary auto" disabled={busy} onClick={() => send(true)}>Demander la vérification du médecin</button>
       )}
       {err && <p className="error" role="alert">{err}</p>}
     </div>
@@ -108,7 +108,7 @@ export function ExamCard({ id, data, onChange }) {
   );
 }
 
-const ADVICE = { worse: "Parlez-en rapidement à votre médecin.", better: "Poursuivez le suivi prévu avec votre médecin.",
+export const ADVICE = { worse: "Parlez-en rapidement à votre médecin.", better: "Poursuivez le suivi prévu avec votre médecin.",
   same: "Poursuivez le suivi prévu avec votre médecin.", unknown: "Demandez l'avis de votre médecin." };
 export function PairCard({ pair, data }) {
   const [a, b] = pair.map((id) => data.exams.find((x) => x.id === id && hasResult(x)));

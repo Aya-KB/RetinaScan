@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from api.clinic import AUTHOR, CHAT, FILES, current_doctor, db, log, now, schema
 from api.portal import VISIBLE, ready_patient
+from api.smalltalk import BRIEF, SHORT, bare, limit, polite
 from api.smart import RECORDS, URGENT, fold, search, sources_for
 
 router = APIRouter(prefix="/api")
@@ -43,18 +44,50 @@ INTENTS = [(kind, re.compile(fold(rx)), mine) for kind, rx, mine in [
     ("send", r"(analys|examin|envo|import|regard|verifi|check|send|upload|look at)\w*.*(image|photo|retin|oeil|yeux|fond|eye|picture|scan)|حلل|تحليل صورة|صيفط|شوف.*(تصويرة|صورة)|ارسل.*صورة", False),
     ("result", r"resultat|degre|dernier examen|grad-?cam|\bresult|\bgrade\b|last exam|نتيج|نتائج|درجت|فحصي|natija", True),
 ]]
-HELLO = re.compile(fold(r"^(bonjour|salut|bonsoir|hello|hi|hey|salam|slm|merci|thanks|thank you|السلام|سلام|مرحبا|شكرا)\b"))
+TALK = ("hello", "how", "good", "bad", "thanks", "bye", "who", "ok", "ask", "nobrief", "off", "unknown")      # réponses sans contenu à résumer
+SELF = re.compile(r"\b(mon|ma|mes|my)\b|ي\b|ديالي|dyali")
+SUMUP = re.compile(fold(r"resum|summar|لخص"))
+RECORD = re.compile(fold(r"dossier|record|\bfile\b|ملف|دوسي"))
 
 
 def intent(q):
     t = fold(q)
     if URGENT.search(t) or URGENT.search(q):
         return "urgent"
+    small = polite(q)
+    if small:
+        return small
+    if BRIEF.search(t):
+        return "brief"
     mine = bool(re.search(fold(MY), t))
     for kind, rx, need in INTENTS:
+        if kind == "summary" and not SELF.search(t):
+            if RECORD.search(t) and SUMUP.search(t):
+                return kind
+            continue                                 # « résume-moi la maladie » : une question, pas le dossier
         if rx.search(t) and (mine or not need):
             return kind
-    return "hello" if len(t.split()) <= 4 and HELLO.search(t) else "answer"
+    return "answer"
+
+
+def brief(c, messages, cid):
+    """« Résume-moi ça » : la dernière vraie réponse, en deux phrases, puis en une si on le redemande. L'interface la raccourcit."""
+    last = c.execute(f"SELECT kind, data FROM {messages} WHERE chat_id = ? AND me = 0 AND kind NOT IN ({','.join('?' * len(TALK))}) ORDER BY id DESC LIMIT 1", (cid, *TALK)).fetchone() if cid else None
+    if last is None:
+        return "nobrief", {}
+    data = json.loads(last["data"] or "{}")
+    if last["kind"] == "brief":
+        return "brief", dict(data, n=1)
+    return "brief", dict(data, of=last["kind"], n=1 if data.get("short") else 2)
+
+
+def look(role, q, lang):
+    """Fiches trouvées, ou la raison de ne pas répondre : hors du domaine, ou information absente."""
+    stop = limit(q, role)
+    if stop:
+        return stop, {}
+    parts, text = sources_for(role, bare(q), lang)
+    return ("answer", dict(parts=parts, text=text, short=bool(SHORT.search(fold(q))))) if parts else ("unknown", {})
 
 
 def _known(c, pid):
@@ -62,9 +95,13 @@ def _known(c, pid):
     return [dict(r) for r in c.execute(f"SELECT id, eye FROM live_exams WHERE patient_id = ? AND {VISIBLE} ORDER BY exam_date DESC, id DESC", (pid,))]
 
 
-def reply(c, pid, q, lang):
+def reply(c, pid, q, lang, cid=None):
     """Type de réponse et numéros utiles à l'interface. Aucun diagnostic n'est calculé ici."""
     kind = intent(q)
+    if kind in TALK:
+        return kind, {}
+    if kind == "brief":
+        return brief(c, "chat_messages", cid)
     if kind in ("result", "report"):
         done = _known(c, pid)
         return ("result", dict(exam=done[0]["id"])) if done else ("noresult", {})
@@ -80,21 +117,24 @@ def reply(c, pid, q, lang):
     if kind == "next":
         parts, _ = sources_for("patient", "fréquence contrôle dépistage", lang, only="screening")
         return "next", dict(parts=parts)
-    if kind in ("summary", "send", "hello"):
+    if kind in ("summary", "send"):
         return kind, {}
-    parts, text = sources_for("patient", q, lang, only="urgent" if kind == "urgent" else None)
-    return (kind, dict(parts=parts, text=text)) if parts else ("unknown", {})
+    if kind == "urgent":
+        return kind, dict(parts=sources_for("patient", q, lang, only="urgent")[0], text=None)
+    return look("patient", q, lang)
 
 
-def reply_doctor(q, lang, doc):
+def reply_doctor(c, q, lang, doc, cid=None):
     """Recherche dans les dossiers, ou passages des sources cliniques."""
     t = fold(q)
-    if len(t.split()) <= 4 and HELLO.search(t):
-        return "hello", {}
+    small = polite(q)
+    if small:
+        return small, {}
+    if BRIEF.search(t):
+        return brief(c, "doctor_chat_messages", cid)
     if RECORDS.search(t) and search(q, doc):
         return "records", dict(q=q)                  # la recherche est refaite à chaque lecture : la liste reste à jour
-    parts, text = sources_for("doctor", q, lang)
-    return ("answer", dict(parts=parts, text=text)) if parts else ("unknown", {})
+    return look("doctor", q, lang)
 
 
 class ChatIn(BaseModel):
@@ -126,7 +166,7 @@ class Space:
 
     def message(self, r, who):
         data = json.loads(r["data"]) if r["data"] else {}
-        if r["kind"] == "records":
+        if r["kind"] == "records" or data.get("of") == "records":
             data = dict(data, **(search(data["q"], dict(id=who, is_admin=0)) or dict(filters=[], rows=[])))
         return dict(id=r["id"], me=bool(r["me"]), text=r["text"], kind=r["kind"], data=data, vote=r["vote"], created_at=r["created_at"])
 
@@ -237,7 +277,7 @@ def patient_message(body: MessageIn, a=Depends(ready_patient)):
                 raise HTTPException(404, "Examen introuvable.")
             kind, data = "sent", dict(exam=body.exam)
         else:
-            kind, data = reply(c, pid, text, body.lang)
+            kind, data = reply(c, pid, text, body.lang, body.chat)
     return PATIENT.add(body.chat, pid, a["username"], text, dict(exam=body.exam) if body.exam is not None else None, kind, data)
 
 
@@ -277,7 +317,7 @@ def doctor_message(body: MessageIn, doc=Depends(current_doctor)):
             if not c.execute("SELECT 1 FROM live_exams WHERE id = ?", (body.exam,)).fetchone():
                 raise HTTPException(404, "Examen introuvable.")
             sent = dict(exam=body.exam)
-    kind, data = ("exam", sent) if body.exam is not None else reply_doctor(text, body.lang, doc)
+        kind, data = ("exam", sent) if body.exam is not None else reply_doctor(c, text, body.lang, doc, body.chat)
     return DOCTOR.add(body.chat, doc["id"], doc["name"], text, sent, kind, data)
 
 

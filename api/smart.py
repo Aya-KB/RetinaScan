@@ -270,7 +270,7 @@ def _index(role, lang):
     for f in FICHES:
         if role == "doctor" or f.get("on") != "doctor":
             title, text = f.get(lang) or f["fr"]
-            items.append(dict(id=f["id"], title=title, text=text, check=bool(f.get("check")), sources=[dict(name=n, url=u) for n, u in f["sources"]],
+            items.append(dict(id=f["id"], title=title, text=text, short=(f.get("short") or {}).get(lang), check=bool(f.get("check")), sources=[dict(name=n, url=u) for n, u in f["sources"]],
                               index=" ".join([clean(title)] * 2 + [clean(f["q"])] * 2 + [clean(text)])))
     return Index(items)
 
@@ -309,7 +309,7 @@ def sources_for(role, q, lang, only=None):
         found = ix.find(clean(q), 4 if role == "doctor" else 2)
     parts = [i for s, i in found if s >= MIN_SCORE and s >= 0.6 * found[0][0]]
     text = rewrite(q, parts, role, lang) if parts and not only else None
-    return [{k: p[k] for k in ("id", "title", "text", "check", "sources")} for p in parts], text
+    return [{k: p[k] for k in ("id", "title", "text", "short", "check", "sources")} for p in parts], text
 
 
 class AskIn(BaseModel):

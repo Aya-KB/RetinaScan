@@ -31,6 +31,7 @@ api/insight.py         règles lisibles : incertitude, priorité, macula, évolu
 api/smart.py           assistant, recherche, alertes, mesures, notifications
 api/vault.py           chiffrement des sauvegardes (AES-256-GCM)
 api/chat.py            conversations de l'assistant (patient et médecin)
+api/smalltalk.py       politesse, résumé court, questions hors du domaine
 api/corpus.py          fiches de l'assistant, avec leurs sources (fr, en, ar)
 src/feedback.py        réentraînement à partir des corrections des médecins
 api/followup.py        prochains contrôles
@@ -153,6 +154,7 @@ winget install --id Cloudflare.cloudflared      # une seule fois
 - **Un patient, un médecin** : un médecin ne voit que les patients qui l'ont choisi (listes, recherche, alertes, statistiques, exports, archives). Le patient crée lui-même son compte, choisit son médecin et peut en changer. Le médecin n'ajoute pas de patient et ne touche ni à son identité ni à son mot de passe : un mot de passe oublié est remplacé par l'admin.
 - **Accord du patient** : demandé à la première connexion, avant toute analyse, et retirable. « Vos données » explique leur usage et montre quels médecins ont ouvert le dossier.
 - **Suivi du patient** : rappels, notifications, fichier d'agenda, mesures, évolution, comptes rendus.
+- **Conversation simple** : l'assistant répond à « salut, ça va ? », raccourcit sa réponse (« résume-moi ça »), dit quand il n'a pas l'information et rappelle sa spécialité si la question est hors du domaine ;
 - **Suivi de l'assistant** : chaque réponse peut recevoir « J'aime » ou « Je n'aime pas ». L'admin voit le nombre de conversations, de questions et d'avis par patient et par médecin, jamais leur contenu.
 - **Historique des opérations** : qui a fait quoi et quand, filtrable par type de compte ou par personne.
 - **Espace admin** : comptes des médecins et des patients, suivi des examens, version des modèles, notifications, journal,

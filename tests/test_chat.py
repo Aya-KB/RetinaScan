@@ -107,3 +107,36 @@ def test_doctor_conversations(client):
     assert p.get("/api/chats").status_code == 401 and p.get(f"/api/chats/{cid}").status_code == 401      # un patient ne lit pas le médecin
     assert client.patch(f"/api/chats/{cid}", json=dict(pinned=True, title="Type 2")).json()["title"] == "Type 2"
     assert client.delete(f"/api/chats/{cid}").status_code == 200 and client.get(f"/api/chats/{cid}").status_code == 404
+
+
+@pytest.mark.parametrize("kind,questions", [
+    ("hello", ["Salut", "Bonjour docteur", "السلام عليكم"]), ("how", ["Salut ça va ?", "ça va et toi", "et toi ?", "how are you?", "كيف حالك؟", "لاباس عليك"]),
+    ("good", ["ça va bien merci"]), ("bad", ["ça va pas"]), ("thanks", ["merci beaucoup", "شكرا بزاف"]), ("who", ["tu es qui ?", "que peux-tu faire"]),
+    ("brief", ["résume-moi ça", "Résume moi", "plus court", "réponse courte", "summarize this", "لخص ليا هاد الشي"]),
+    ("summary", ["résume mon dossier"]), ("answer", ["Salut ça va ? Comment protéger mes yeux ?", "résume-moi la rétinopathie"]), ("urgent", ["salut, je ne vois plus d'un œil"])])
+def test_small_talk(client, kind, questions):
+    from api.chat import intent
+    assert [intent(q) for q in questions] == [kind] * len(questions)
+
+
+def test_limits_and_short_answers(client):
+    from api.corpus import FICHES
+    from api.smalltalk import limit
+    assert not [f["id"] for f in FICHES for lang in ("fr", "en", "ar") if limit(f[lang][0])]      # aucune fiche n'est rendue inaccessible
+    p = account(client, "ChatSix")
+    last = lambda r: (r["messages"][1]["kind"], r["messages"][1]["data"])
+    assert last(say(p, "résume-moi ça"))[0] == "nobrief"
+    for q in ("Quelle est la capitale de la France ?", "Donne-moi une recette de tajine", "Combien font 12 fois 8 ?", "Comment soigner une grippe ?"):
+        assert last(say(p, q)) == ("off", {})
+    for q in ("C'est quoi le glaucome ?", "Quel est le prix du laser ?", "C'est héréditaire ?"):
+        assert last(say(p, q)) == ("unknown", {})
+    r = say(p, "Quels sont les traitements ?")
+    cid, full = r["chat"]["id"], r["messages"][1]["data"]
+    say(p, "merci", chat=cid)                                                                      # la politesse ne compte pas comme réponse
+    kind, data = last(say(p, "résume-moi ça", chat=cid))
+    assert kind == "brief" and data["of"] == "answer" and data["n"] == 2 and data["parts"] == full["parts"]
+    assert last(say(p, "plus court", chat=cid))[1]["n"] == 1
+    ask = lambda text, **k: last(client.post("/api/chats", json=dict(text=text, **k)).json())
+    assert ask("salut ça va")[0] == "how" and ask("raconte une blague")[0] == "off" and ask("résume-moi ça")[0] == "nobrief"
+    for q in ("Intervalles de contrôle selon le degré", "Prévalence selon l'HbA1c", "Quelles sont les limites du modèle ?"):
+        assert ask(q)[0] == "answer"

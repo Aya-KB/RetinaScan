@@ -243,7 +243,7 @@ FastAPI expose les modèles et les données sous forme d'une API REST en Python.
 \subsection{React et Vite}
 React, associé à l'outil Vite, permet de construire les trois espaces de l'application avec des composants réutilisables.
 \subsection{Kaggle, Git et tests automatisés}
-Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 80 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
+Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 91 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
 
 \section*{Conclusion}
 Ce chapitre a présenté les notions et les outils à la base de RetinaScan. Le chapitre suivant précise les besoins auxquels la solution doit répondre.
@@ -429,6 +429,8 @@ Le médecin indique ses jours, ses heures, la durée d'un rendez-vous et ses abs
 \draw[f] (q)--(u);\draw[f] (u)--node[above,font=\footnotesize]{oui}(c);\draw[f] (u)--node[right,font=\footnotesize]{non}(n);\draw[f] (n)--node[above,font=\footnotesize]{oui}(e);\draw[f] (n)--node[right,font=\footnotesize]{non}(r);\draw[f] (f1)--(r);\draw[f] (r)--(p);\draw[f] (p)--(o);
 \end{tikzpicture}\caption{Fonctionnement de l'assistant (espace patient)}\end{figure}
 Un bouton ouvre le même assistant dans l'espace patient et dans l'espace médecin. Les conversations sont enregistrées : on peut les rechercher, les épingler, les renommer ou les supprimer. L'utilisateur écrit ou dicte sa question, importe une image et peut écouter la réponse. Il peut aussi l'évaluer avec \og J'aime \fg{} ou \og Je n'aime pas \fg{}.
+
+L'assistant répond aussi aux phrases de politesse et peut raccourcir sa réponse précédente si on le lui demande. Il indique qu'il n'a pas l'information lorsqu'aucune fiche ne traite le sujet, et rappelle sa spécialité lorsque la question sort du domaine. Ces cas sont reconnus par des règles écrites : aucune réponse n'est inventée.
 
 Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossier, et les signes d'urgence sont recherchés avant toute réponse. Le médecin recherche parmi ses patients, consulte les sources cliniques ou lance l'analyse d'une image. La dictée utilise le service vocal du navigateur, qui peut transmettre la voix à l'extérieur : l'application demande donc un accord avant la première utilisation.
 
@@ -721,6 +723,7 @@ pfa-retinopathie/
 \item \textbf{clinic.py :} comptes, patients, examens, relectures et archives.
 \item \textbf{portal.py :} espace patient, accord, choix du médecin et demande de vérification.
 \item \textbf{chat.py :} conversations avec l'assistant.
+\item \textbf{smalltalk.py :} politesse, résumé court et limites de l'assistant.
 \item \textbf{proof.py :} contrôle des informations et du justificatif d'un médecin.
 \item \textbf{signature.py :} signature et cachet du médecin.
 \item \textbf{accounts.py :} modification et suppression des comptes.

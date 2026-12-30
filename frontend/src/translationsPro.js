@@ -372,7 +372,9 @@ export const PRO = {
   "Aucun patient pour le moment. Un patient apparaît ici quand il crée son compte et vous choisit.": ["No patients yet. A patient appears here after creating an account and choosing you.", "لا يوجد مرضى حاليا. يظهر المريض هنا عندما ينشئ حسابه ويختارك."],
   "Un patient sans compte ne sera plus suivi par un médecin.": ["A patient without an account will no longer be followed by a doctor.", "المريض الذي ليس لديه حساب لن يتابعه أي طبيب."],
   "Bonjour. Je cherche dans les sources cliniques, ou dans les dossiers si vous parlez de patients.": ["Hello. I search the clinical sources, or the records if you ask about patients.", "مرحبا. أبحث في المصادر السريرية، أو في الملفات إذا سألت عن المرضى."],
-  "Je n'ai rien trouvé dans les sources. Reformulez votre question.": ["I found nothing in the sources. Please rephrase your question.", "لم أجد شيئا في المصادر. أعد صياغة سؤالك."],
   "Cherchez un patient ou une source, ou importez une image.": ["Search for a patient or a source, or import an image.", "ابحث عن مريض أو مصدر، أو أضف صورة."],
   "Il faut deux examens du même œil pour comparer.": ["Two examinations of the same eye are needed to compare.", "يلزم فحصان للعين نفسها للمقارنة."],
+  "Je suis désolé de l'apprendre. Je reste disponible pour vos recherches.": ["I'm sorry to hear that. I remain available for your searches.", "يؤسفني ذلك. أبقى رهن إشارتك في أبحاثك."],
+  "Je suis RetinaIA, une IA spécialisée dans la rétinopathie diabétique. Je cherche dans vos dossiers et dans les sources cliniques, et je peux analyser une image. Je ne remplace pas votre avis.": ["I am RetinaIA, an AI specialised in diabetic retinopathy. I search your records and the clinical sources, and I can analyse an image. I do not replace your judgement.", "أنا RetinaIA، ذكاء اصطناعي متخصص في اعتلال الشبكية السكري. أبحث في ملفاتك وفي المصادر السريرية، ويمكنني تحليل صورة. لا أعوض رأيك."],
+  "Je n'ai pas cette information dans mes sources.": ["I don't have this information in my sources.", "ليست لدي هذه المعلومة في مصادري."],
 };
