@@ -13,7 +13,8 @@ if (-not (Get-ChildItem "outputs\runs\*\best.pt" -ErrorAction SilentlyContinue))
     Write-Host "Attention : aucun modèle dans outputs\runs, l'analyse d'images ne fonctionnera pas." -ForegroundColor Yellow
 }
 $env:PFA_API_URL = "http://127.0.0.1:$Port"
-$api = Start-Process $python -ArgumentList "-m", "uvicorn", "api.main:app", "--port", $Port -NoNewWindow -PassThru
+# --reload : une mise à jour du dossier api est prise en compte sans relancer
+$api = Start-Process $python -ArgumentList "-m", "uvicorn", "api.main:app", "--port", $Port, "--reload", "--reload-dir", "api" -NoNewWindow -PassThru
 $options = @("--port", $Web, "--strictPort"); if (-not $SansNavigateur) { $options += "--open" }
 try {
     Write-Host "Démarrage de l'API..."

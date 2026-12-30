@@ -140,3 +140,21 @@ def test_limits_and_short_answers(client):
     assert ask("salut ça va")[0] == "how" and ask("raconte une blague")[0] == "off" and ask("résume-moi ça")[0] == "nobrief"
     for q in ("Intervalles de contrôle selon le degré", "Prévalence selon l'HbA1c", "Quelles sont les limites du modèle ?"):
         assert ask(q)[0] == "answer"
+
+
+def test_quick_writing_and_no_forced_answer(client):
+    """Conversation signalée le 30/12/2026 : « capital du maroc » recevait la définition de la maladie."""
+    from api.chat import intent, look
+    p = account(client, "ChatSept")
+    kinds = lambda *qs: [say(p, q)["messages"][1]["kind"] for q in qs]
+    assert kinds("salut", "ca va", "merci", "c quoi capital du maroc") == ["hello", "how", "thanks", "off"]
+    assert [intent(q) for q in ("slt", "slt cv", "bjr", "mrc", "tu va bien", "qui t'a créé ?")] == ["hello", "how", "hello", "thanks", "how", "who"]
+    for q in ("quel est le risque de pluie", "traitement de texte", "premier signe du zodiaque", "sport au maroc", "résultat du match", "la maladie du siècle", "شنو هي عاصمة المغرب"):
+        assert look("patient", q, "fr") == ("off", {}), q
+    for q in ("c quoi le diabete", "c quoi un oeil", "couleur des yeux de messi", "mon oeil est rouge"):
+        assert look("patient", q, "fr") == ("unknown", {}), q
+    assert intent("j'ai mal aux yeux") == intent("mes yeux me font mal") == "urgent"
+    for q, lang, fiche in (("c koi la retinopathie", "fr", "definition"), ("je vais devenir aveugle ?", "fr", "definition"), ("quels aliments eviter", "fr", "prevention"), ("can it be cured", "en", "treatment"),
+                           ("كيفاش نحمي عينيا؟", "ma", "prevention"), ("واش كاين دوا لهاد المرض", "ma", "treatment")):
+        kind, data = look("patient", q, lang)
+        assert kind == "answer" and data["parts"][0]["id"] == fiche, q

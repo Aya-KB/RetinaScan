@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from api.clinic import AUTHOR, CHAT, FILES, current_doctor, db, log, now, schema
 from api.portal import VISIBLE, ready_patient
-from api.smalltalk import BRIEF, SHORT, bare, limit, polite
+from api.smalltalk import BRIEF, SHORT, bare, limit, norm, polite
 from api.smart import RECORDS, URGENT, fold, search, sources_for
 
 router = APIRouter(prefix="/api")
@@ -51,7 +51,7 @@ RECORD = re.compile(fold(r"dossier|record|\bfile\b|ملف|دوسي"))
 
 
 def intent(q):
-    t = fold(q)
+    t = norm(q)
     if URGENT.search(t) or URGENT.search(q):
         return "urgent"
     small = polite(q)
@@ -126,7 +126,7 @@ def reply(c, pid, q, lang, cid=None):
 
 def reply_doctor(c, q, lang, doc, cid=None):
     """Recherche dans les dossiers, ou passages des sources cliniques."""
-    t = fold(q)
+    t = norm(q)
     small = polite(q)
     if small:
         return small, {}

@@ -318,7 +318,7 @@ class AskIn(BaseModel):
     lang: str = Field(default="fr", pattern="^(fr|en|ar)$")
 
 
-URGENT = re.compile(r"brusque|soudain|tout a coup|d'un coup|eclairs|voile noir|rideau|perdu la vue|ne vois plus|sudden|flashes|curtain|can't see|cannot see|فجاه|فجأة|ومضات|لا ارى|لا أرى|ما ?بقيتش كنشوف|ما كنشوفش|على غفلة")
+URGENT = re.compile(r"\bmal (aux yeux|a l'oeil|a mon oeil|dans l'oeil|a un oeil)|(yeux|oeil) (me |m')?(font|fait) (tres )?mal|douleurs?\b.*\b(oeil|yeux|oculaire)|(oeil|yeux) .*douleur|eye pain|eyes? (hurts?|is hurting|are hurting)|عيني.*(كيضر|كتضر|تولم|يولم)|الم في (عين|العين)|brusque|soudain|tout a coup|d'un coup|eclairs|voile noir|rideau|perdu la vue|ne vois plus|sudden|flashes|curtain|can't see|cannot see|فجاه|فجأة|ومضات|لا ارى|لا أرى|ما ?بقيتش كنشوف|ما كنشوفش|على غفلة")
 RECORDS = re.compile(r"\bpatients\b|\bdossiers\b|\bqui a\b|\blesquels\b|\brecords\b|\bwho has\b|مرضى|المرضى|ملفات")
 MINE = re.compile(r"mon resultat|mes resultats|mon degre|mon dernier|mon examen|my result|my grade|my last|my exam|نتيجتي|نتائجي|فحصي|درجتي")
 

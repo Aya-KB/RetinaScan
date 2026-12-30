@@ -8,7 +8,7 @@ function Stop-Launch($text) { Write-Host $text -ForegroundColor Yellow; exit 1 }
 if (-not (Test-Path $python)) { Stop-Launch "Environnement absent : voir la partie Installation du README." }
 if (-not (Test-Path "frontend\node_modules")) { Stop-Launch "Interface non installée : cd frontend ; npm install" }
 if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) { Stop-Launch "Installez d'abord Cloudflare Tunnel : winget install --id Cloudflare.cloudflared" }
-if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { Stop-Launch "Le port $Port est déjà utilisé. Choisissez-en un autre : .\mettre_en_ligne.ps1 -Port 8021" }
+if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { Stop-Launch "Le port $Port est déjà utilisé. Si RetinaScan est déjà en ligne, faites Ctrl+C dans son ancienne fenêtre, puis relancez : sinon le site garde les anciennes réponses. Autre programme : .\mettre_en_ligne.ps1 -Port 8021" }
 if (-not (Get-ChildItem "outputs\runs\*\best.pt" -ErrorAction SilentlyContinue)) { Write-Host "Attention : aucun modèle dans outputs\runs, l'analyse d'images ne fonctionnera pas." -ForegroundColor Yellow }
 
 if (-not $SansVercel) {
