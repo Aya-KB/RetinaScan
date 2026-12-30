@@ -75,7 +75,7 @@ ${u.reasons.length || warnings.length ? `<div class="note"><b>${tr("Points à v�
 <h1>${tr("Compte rendu d'examen du fond d'œil")}</h1>
 <span class="state ${f.reviewed ? "ok" : ""}">${f.reviewed ? `${tr(e.status === "validated" ? "Validé par" : "Corrigé par")} ${esc(e.reviewed_by)}, ${esc(dtFr(e.reviewed_at))}` : tr("Analyse automatique, pas encore vérifiée par un médecin")}</span>
 <div class="two"><div>${h2("Patient")}<table>${row("Nom", p.name || "–")}${row("Identifiant patient", p.code)}${row("Année de naissance", p.birth_year || "–")}${row("Diabète", p.diabetes || "Non précisé")}${row("Diabétique depuis", p.diabetes_since)}</table></div>
-<div>${h2("Examen")}<table>${row("Date", dFr(e.exam_date))}${row("Œil", e.eye)}${row("Type d'examen", "Photographie du fond d'œil")}${row("Qualité de la photo", warnings.length ? "À vérifier" : "Correcte")}</table></div></div>
+<div>${h2("Examen")}<table>${row("Date", dFr(e.exam_date))}${row("Œil", e.eye)}${row("Type d'examen", "Photographie du fond d'œil")}</table></div></div>
 ${h2("Conclusion")}<div class="result" style="--g:${vague || g == null ? "#d9962b" : GRADES[g].color}"><strong>${verdict}</strong><p>${tr("Degré")} : <b>${degree(g)}</b></p><p>${tr(meaning)}</p>
 <div class="scale">${GRADES.map((c, i) => `<div class="${i === g ? "on" : ""}" style="--c:${c.color}"><b>${i}</b>${name(i)}</div>`).join("")}</div></div>
 <div class="keep">${h2("Images")}<div class="imgs">${fig(orig, "Image analysée", "Photographie du fond d'œil utilisée pour l'analyse.")}${fig(cam, "Zones importantes pour l'analyse", "Les couleurs chaudes montrent les zones qui ont le plus compté. Ce n'est pas la preuve d'une lésion.")}</div></div>

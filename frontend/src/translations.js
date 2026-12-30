@@ -302,7 +302,7 @@ export const WORDS = {
   "Compte rendu d'examen du fond d'œil": ["Fundus examination report", "تقرير فحص قاع العين"],
   "Type d'examen": ["Type of examination", "نوع الفحص"],
   "Photographie du fond d'œil": ["Fundus photograph", "صورة قاع العين"],
-  "Qualité de la photo": ["Photo quality", "جودة الصورة"],
+  
   "Correcte": ["Correct", "جيدة"],
   "Conclusion": ["Conclusion", "الخلاصة"],
   "Photographie du fond d'œil utilisée pour l'analyse.": ["Fundus photograph used for the analysis.", "صورة قاع العين المستعملة في التحليل."],
