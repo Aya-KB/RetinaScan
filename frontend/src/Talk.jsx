@@ -21,7 +21,7 @@ const INTRO = {
   patient: "Posez une question sur vos yeux, ou importez une image de votre rétine.", doctor: "Cherchez un patient ou une source, ou importez une image.",
 };
 const FOOT = {
-  patient: "L'assistant aide à comprendre, il ne pose pas de diagnostic. Baisse soudaine de la vue ou douleur : consultez tout de suite.",
+  patient: "RetinaIA est une IA et peut se tromper. Vérifiez les informations importantes auprès de votre médecin.",
   doctor: "Chaque réponse cite sa source : vérifiez-la avant toute décision.",
 };
 const today = () => new Date().toLocaleDateString("sv-SE");      // AAAA-MM-JJ
