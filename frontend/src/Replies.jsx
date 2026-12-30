@@ -68,7 +68,7 @@ function DoctorExam({ id, onOpen }) {
 
 const HELLO = {
   patient: "Bonjour ! Je peux expliquer un résultat, comparer vos examens ou résumer votre dossier. Que voulez-vous savoir ?",
-  doctor: "Bonjour. Je cherche dans les sources cliniques et votre bibliothèque, ou dans les dossiers si vous parlez de patients.",
+  doctor: "Bonjour. Je cherche dans les sources cliniques, ou dans les dossiers si vous parlez de patients.",
 };
 export default function Reply({ m, mode, data, onAttach, onOpen, onChange }) {
   const d = m.data, parts = d.parts || [];
@@ -76,7 +76,6 @@ export default function Reply({ m, mode, data, onAttach, onOpen, onChange }) {
     case "hello": return <p>{HELLO[mode]}</p>;
     case "records": return <Records d={d} onOpen={onOpen} />;
     case "exam": return <><p>L'image est analysée et enregistrée dans le dossier.</p><DoctorExam id={d.exam} onOpen={onOpen} /></>;
-    case "doc": return <p>{tr("Le document est ajouté à la bibliothèque ({n} passage(s)). Posez une question sur son contenu.", { n: d.parts })}</p>;
     case "send": return <><p>Importez une photo de votre rétine. Le résultat s'affiche tout de suite. Vous pourrez ensuite demander la vérification du médecin.</p><button className="primary auto" onClick={onAttach}><Icon name="upload" />Importer une image</button></>;
     case "sent": return <ExamCard id={d.exam} data={data} onChange={onChange} />;
     case "result": return <><p>Voici votre dernier résultat.</p><ExamCard id={d.exam} data={data} onChange={onChange} /></>;
@@ -87,6 +86,6 @@ export default function Reply({ m, mode, data, onAttach, onOpen, onChange }) {
     case "summary": return <><p>Voici le résumé de votre dossier.</p><Summary data={data} /></>;
     case "next": return <><NextVisit next={data.record.followup} />{parts.map((p) => <div key={p.id}><p>{p.text}</p><Sources part={p} /></div>)}</>;
     case "answer": case "urgent": return <Passages d={d} urgent={m.kind === "urgent"} />;
-    default: return <p>{mode === "doctor" ? "Je n'ai rien trouvé dans les sources. Reformulez, ou ajoutez un document dans la bibliothèque." : "Je n'ai pas trouvé de réponse fiable à cette question. Demandez à votre médecin."}</p>;
+    default: return <p>{mode === "doctor" ? "Je n'ai rien trouvé dans les sources. Reformulez votre question." : "Je n'ai pas trouvé de réponse fiable à cette question. Demandez à votre médecin."}</p>;
   }
 }

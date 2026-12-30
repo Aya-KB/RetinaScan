@@ -50,7 +50,7 @@ function Login({ onDone, register }) {
         <h2>{signup ? "Créer un compte" : "Connexion"}</h2>
         <p className="muted">{signup ? "Un dossier personnel sera créé à votre nom." : "Retrouvez vos images, vos résultats et les avis de votre médecin."}</p>
         {signup && <Field label="Nom complet" value={f.name} onChange={set("name")} minLength="2" maxLength="80" autoComplete="name" />}
-        {signup && <><HealthFields f={f} set={set} /><p className="muted small">Votre médecin voit ces informations et peut les corriger.</p></>}
+        {signup && <><HealthFields f={f} set={set} signup /><p className="muted small">Votre médecin voit ces informations. Vous pourrez les corriger dans « Mon compte ».</p></>}
         <Field label={signup ? "Identifiant (adresse Gmail)" : "Identifiant"} value={f.username} onChange={set("username")} autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck="false" maxLength="80" placeholder="nom@gmail.com" />
         {signup ? (
           <div className="row2">

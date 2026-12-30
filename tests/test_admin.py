@@ -7,7 +7,7 @@ import sys
 import zipfile
 
 import pytest
-from tests.conftest import PRO, open_doctor
+from tests.conftest import PRO, give_access, new_patient, open_doctor
 from fastapi.testclient import TestClient
 
 @pytest.fixture
@@ -67,7 +67,7 @@ def test_doctor_and_admin_are_separate(admin):
     assert c.post("/api/auth/login", json=boss).status_code == 403 and c.post("/api/auth/login?space=admin", json=doc).status_code == 403
     assert c.post("/api/auth/login?space=admin", json=boss).status_code == 200
     assert c.get("/api/admin/overview").status_code == 200
-    for url in ("patients", "exams", "alerts", "learning", "library"):       # l'administrateur ne lit aucun dossier
+    for url in ("patients", "exams", "alerts", "learning"):       # l'administrateur ne lit aucun dossier
         assert c.get(f"/api/{url}").status_code == 401
     assert c.get("/api/auth/status").json()["user"] is None and c.get("/api/auth/status?space=admin").json()["user"]["name"] == "Admin Test"
     assert c.post("/api/auth/login", json=doc).status_code == 200 and c.get("/api/patients").status_code == 200
@@ -171,10 +171,10 @@ def test_admin_cannot_lock_himself_out(admin):
 
 
 def test_accounts_journal_overview(admin):
-    pid = admin.post("/api/patients", json=dict(code="ADMIN-1")).json()["id"]
+    pid = new_patient(code="ADMIN-1")
     row = lambda: next(a for a in admin.get("/api/admin/accounts").json() if a["id"] == pid)
     assert row()["username"] is None
-    password = admin.post(f"/api/patients/{pid}/access").json()["password"]
+    password = give_access(pid)["password"]
     assert row()["username"] == "ADMIN-1" and row()["must_change"]
     before = admin.get("/api/admin/overview").json()
     admin.post(f"/api/patients/{pid}/archive")

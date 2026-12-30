@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api import insight, lesions
-from tests.conftest import fake_fundus, png
+from tests.conftest import fake_fundus, give_access, png
 from tests.conftest import agree, login_both
 from tests.test_api import exam, patient, review
 
@@ -58,12 +58,12 @@ def case(client):
     pid = patient(client, "SMART-1")
     review(client, exam(client, pid, TODAY - dt.timedelta(200)), 1)
     review(client, exam(client, pid, TODAY - dt.timedelta(10)), 3)
-    client.put(f"/api/patients/{pid}/clinical", json=dict(diabetes_since=TODAY.year - 21))
     for days, h in ((180, 7.2), (5, 9.4)):
         r = client.post(f"/api/patients/{pid}/measures", json=dict(day=(TODAY - dt.timedelta(days)).isoformat(), hba1c=h, systolic=150, diastolic=85))
         assert r.status_code == 200, r.text
     client.put(f"/api/patients/{pid}/followup", json=dict(due_date=TODAY.isoformat()))
     with db() as c:
+        c.execute("UPDATE patients SET diabetes_since = ? WHERE id = ?", (TODAY.year - 21, pid))
         c.execute("UPDATE followups SET due_date = ? WHERE patient_id = ?", ((TODAY - dt.timedelta(3)).isoformat(), pid))
     return pid
 
@@ -113,7 +113,7 @@ def test_patient_assistant(client, case):
     assert r["urgent"] and r["parts"][0]["id"] == "urgent"
     assert ask("fénofibrate")["kind"] == "unknown"                            # fiche réservée aux médecins
     assert ask("explique mon résultat")["result"] is None                     # pas connecté : rien de personnel
-    access = client.post(f"/api/patients/{case}/access").json()
+    access = give_access(case)
     p.post("/api/portal/login", json=access)
     p.post("/api/portal/password", json=dict(current=access["password"], new="nouveaumotdepasse"))
     agree(p)
@@ -129,19 +129,8 @@ def test_patient_assistant(client, case):
     assert rows[-1]["by_patient"]
     p.delete(f"/api/portal/measures/{rows[0]['id']}")                        # saisie par le médecin : le patient ne peut pas l'effacer
     assert len(p.delete(f"/api/portal/measures/{rows[-1]['id']}").json()) == len(rows) - 1
-    for url in ("/api/alerts", "/api/library", f"/api/patients/{case}/clinical", "/api/learning"):
+    for url in ("/api/alerts", f"/api/patients/{case}/clinical", "/api/learning"):
         assert p.get(url).status_code == 401
-
-
-def test_library(client):
-    add = lambda name, raw: client.post("/api/library", files=dict(file=(name, raw, "application/octet-stream")))
-    docs = add("protocole_zebre.txt", "Le protocole zébrure impose un contrôle au bout de neuf jours exactement. Il concerne la clinique fictive.".encode()).json()
-    r = client.post("/api/assistant", json=dict(question="que dit le protocole zébrure", mode="doctor")).json()
-    assert r["parts"][0]["sources"][0]["name"] == "protocole_zebre, page 1"
-    client.delete(f"/api/library/{next(d['id'] for d in docs if d['title'] == 'protocole_zebre')}")
-    r = client.post("/api/assistant", json=dict(question="que dit le protocole zébrure", mode="doctor")).json()
-    assert not any(p["title"] == "protocole_zebre" for p in r["parts"])
-    assert add("x.pdf", b"%PDF-1.4 abime").status_code == 400 and add("x.exe", b"MZ").status_code == 400
 
 
 def test_local_model_must_cite(client, monkeypatch):

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import agree, fake_fundus, open_doctor, png
+from tests.conftest import agree, fake_fundus, give_access, new_patient, open_doctor, png
 
 
 def browser():
@@ -30,10 +30,10 @@ def second(client):
 @pytest.fixture(scope="module")
 def case(client, second):
     """Dossier du Dr Test, avec examen, mesure, contrôle et accès patient."""
-    pid = client.post("/api/patients", json=dict(code="PRIVE-1", name="Patient Prive", diabetes="Type 2")).json()["id"]
+    pid = new_patient(code="PRIVE-1", name="Patient Prive", diabetes="Type 2")
     eid = client.post(f"/api/patients/{pid}/exams", files=image(), data=dict(eye="Œil droit")).json()["id"]
     client.post(f"/api/patients/{pid}/measures", json=dict(day="2026-01-10", hba1c=9.5))
-    p, access = browser(), client.post(f"/api/patients/{pid}/access").json()
+    p, access = browser(), give_access(pid)
     p.post("/api/portal/login", json=access)
     p.post("/api/portal/password", json=dict(current=access["password"], new="nouveaumotdepasse"))
     return dict(pid=pid, eid=eid, p=p)
@@ -43,7 +43,7 @@ def test_every_doctor_route_hides_other_patients(client, second, case):
     """Toutes les adresses qui visent un patient ou un examen, y compris celles ajoutées plus tard."""
     from api.clinic import current_doctor, router
     bodies = {"review": dict(action="validate", final_detected=True, final_grade=2), "comments": dict(text="x"), "followup": dict(due_date="2099-01-01"),
-              "measures": dict(day="2026-01-11", hba1c=7), "clinical": dict(diabetes_since=2000), str(case["pid"]): dict(name="Pirate")}
+              "measures": dict(day="2026-01-11", hba1c=7)}
     seen = 0
     for r in router.routes:
         if not re.search(r"\{(pid|eid)\}", getattr(r, "path", "")) or not any(d.call is current_doctor for d in r.dependant.dependencies):
@@ -56,14 +56,11 @@ def test_every_doctor_route_hides_other_patients(client, second, case):
             elif method in ("POST", "PUT") and last in bodies:
                 more = dict(json=bodies[last])
             answer = second.request(method, url, **more)
-            empty = last == "access" and method in ("GET", "DELETE")      # pas d'erreur, mais rien n'est montré ni retiré
-            assert answer.status_code == (200 if empty else 404), (method, url, answer.text)
-            if empty:
-                assert not answer.json().get("username")
+            assert answer.status_code == 404, (method, url, answer.text)
             seen += 1
-    assert seen >= 18
+    assert seen >= 14
     full = client.get(f"/api/patients/{case['pid']}").json()      # rien n'a changé
-    assert [e["status"] for e in full["exams"]] == ["pending"] and client.get(f"/api/patients/{case['pid']}/access").json()["username"] == "PRIVE-1"
+    assert [e["status"] for e in full["exams"]] == ["pending"]
     assert len(client.get(f"/api/patients/{case['pid']}/clinical").json()["measures"]) == 1
 
 
@@ -205,7 +202,7 @@ def test_signature_is_private(client, second, case):
 
 
 def test_patient_signs_up_with_gmail(client):
-    """Identifiant = adresse Gmail, numéro de dossier automatique, adresse gardée si le médecin réinitialise l'accès."""
+    """Identifiant = adresse Gmail, numéro de dossier automatique, adresse gardée si l'administrateur remplace le mot de passe."""
     p = browser()
     sign = lambda username: p.post("/api/portal/register", json=dict(name="Patient Gmail", username=username, password="motdepasse")).status_code
     assert [sign(x) for x in ("aya", "aya@yahoo.com", "aya kb@gmail.com", "@gmail.com", "aya@gmail.com.fr", "a..b@gmail.com")] == [400] * 6
@@ -214,5 +211,5 @@ def test_patient_signs_up_with_gmail(client):
     agree(p)
     row = next(x for x in client.get("/api/patients").json() if x["name"] == "Patient Gmail")
     assert re.fullmatch(r"P-\d{4}", row["code"])
-    new = client.post(f"/api/patients/{row['id']}/access").json()
+    new = give_access(row['id'])
     assert new["username"] == "aya.kb@gmail.com" and browser().post("/api/portal/login", json=new).status_code == 200

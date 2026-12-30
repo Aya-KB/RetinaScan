@@ -380,4 +380,8 @@ export const WORDS = {
   "Je n'aime pas": ["Dislike", "لم يعجبني"],
   "Réponse introuvable.": ["Answer not found.", "الجواب غير موجود."],
   "L'administrateur voit seulement leur nombre et vos avis « J'aime », jamais leur contenu.": ["The administrator only sees how many there are and your “Like” ratings, never their content.", "لا يرى المسؤول إلا عددها وتقييماتك «أعجبني»، ولا يرى محتواها أبدا."],
+  "Votre médecin voit ces informations. Vous pourrez les corriger dans « Mon compte ».": ["Your doctor can see this information. You can correct it later in “My account”.", "يرى طبيبك هذه المعلومات. يمكنك تصحيحها لاحقا في «حسابي»."],
+  "Votre identifiant sert à vous connecter. Votre médecin voit vos informations de santé.": ["Your username is used to log in. Your doctor can see your health information.", "يُستعمل اسم المستخدم لتسجيل الدخول. يرى طبيبك معلوماتك الصحية."],
+  "Une information personnelle est fausse ? Corrigez-la dans « Mon compte ». Pour un résultat, demandez à votre médecin. Ce dossier ne remplace pas celui de l'hôpital ou du cabinet.": ["Is some personal information wrong? Correct it in “My account”. For a result, ask your doctor. This record does not replace the one kept by the hospital or practice.", "هل توجد معلومة شخصية خاطئة؟ صححها في «حسابي». بالنسبة لنتيجة، اسأل طبيبك. هذا الملف لا يعوض ملف المستشفى أو العيادة."],
+  "Cherche dans les sources cliniques et cite chaque source.": ["Searches the clinical sources and cites each one.", "يبحث في المصادر السريرية ويذكر كل مصدر."],
 };

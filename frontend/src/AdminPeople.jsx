@@ -119,7 +119,7 @@ export function Doctors({ fail, go, person }) {      // person : { open, q }, do
       <p className="muted small">« Provisoire » : la personne n'a pas encore choisi son mot de passe. « Supprimer » est définitif.</p>
       {sheet?.[0] === "delete" && <DeleteSheet title={tr("Supprimer le compte de {a} ?", { a: sheet[1].name })} fail={fail} onClose={close} onDone={saved} send={() => api(`/admin/doctors/${sheet[1].id}`, { method: "DELETE" })}
         lines={sheet[1].is_admin ? ["Cette personne ne pourra plus se connecter.", "Cette action est définitive."]
-          : ["Cette personne ne pourra plus se connecter.", tr("Ses patients ({a}) n'auront plus de médecin : ils en choisiront un autre à leur prochaine connexion.", { a: sheet[1].patients }), "Un patient sans compte ne pourra plus être suivi : demandez d'abord au médecin de lui créer un accès.", "Ses rendez-vous à venir sont annulés et les patients sont prévenus.", "Les comptes rendus déjà signés gardent son nom.", "Cette action est définitive."]} />}
+          : ["Cette personne ne pourra plus se connecter.", tr("Ses patients ({a}) n'auront plus de médecin : ils en choisiront un autre à leur prochaine connexion.", { a: sheet[1].patients }), "Un patient sans compte ne sera plus suivi par un médecin.", "Ses rendez-vous à venir sont annulés et les patients sont prévenus.", "Les comptes rendus déjà signés gardent son nom.", "Cette action est définitive."]} />}
     </>
   );
 }

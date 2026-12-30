@@ -187,7 +187,7 @@ def list_accounts(doc=Depends(current_admin)):
 
 @router.post("/patients/{pid}/access")
 def reset_access(pid: int, doc=Depends(current_admin)):
-    """Mot de passe oublié. Un premier accès est créé par le médecin ou par le patient lui-même."""
+    """Mot de passe oublié. Un premier accès se crée seulement par l'inscription du patient."""
     with db() as c:
         if c.execute("SELECT 1 FROM patient_accounts WHERE patient_id = ?", (pid,)).fetchone() is None:
             raise HTTPException(404, "Ce patient n'a pas d'accès.")

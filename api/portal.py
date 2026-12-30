@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from api import insight
 from api.followup import patient_followup
-from api.clinic import GMAIL, FAILS, FILES, ONLINE, VIEWED, _hash, create_exam, current_doctor, db, log, next_code, now, schema, settings, signed
+from api.clinic import GMAIL, FAILS, FILES, ONLINE, VIEWED, _hash, create_exam, db, log, next_code, now, schema, settings, signed
 
 router = APIRouter(prefix="/api")
 COOKIE = "pfa_patient"
@@ -60,17 +60,9 @@ def ready_patient(account=Depends(current_patient)):
     return account
 
 
-# ------------------------------------------------------------------ côté médecin : créer / réinitialiser / retirer l'accès
-@router.get("/patients/{pid}/access")
-def access_status(pid: int, doc=Depends(current_doctor)):
-    with db(doc) as c:
-        row = c.execute("SELECT username FROM patient_accounts WHERE patient_id = ? AND patient_id IN (SELECT id FROM live_patients)", (pid,)).fetchone()
-    return dict(username=row["username"] if row else None)
-
-
-@router.post("/patients/{pid}/access")
-def create_access(pid: int, doc=Depends(current_doctor)):
-    """Crée ou réinitialise l'accès. Le mot de passe provisoire n'est renvoyé qu'une fois."""
+# ------------------------------------------------------------------ mot de passe oublié : remplacé par l'administrateur (api/admin.py)
+def create_access(pid: int, doc):
+    """Nouveau mot de passe provisoire, renvoyé une seule fois."""
     password, salt = secrets.token_urlsafe(8), secrets.token_bytes(16)
     with db(doc) as c:
         p = c.execute("SELECT code FROM live_patients WHERE id = ?", (pid,)).fetchone()
@@ -85,16 +77,6 @@ def create_access(pid: int, doc=Depends(current_doctor)):
             raise HTTPException(409, "Un autre patient utilise déjà cet identifiant (majuscules ignorées).")
         log(c, doc["name"], "Accès patient créé ou réinitialisé", p["code"])
     return dict(username=username, password=password)
-
-
-@router.delete("/patients/{pid}/access")
-def remove_access(pid: int, doc=Depends(current_doctor)):
-    with db(doc) as c:
-        a = c.execute("SELECT username FROM patient_accounts WHERE patient_id = ? AND patient_id IN (SELECT id FROM live_patients)", (pid,)).fetchone()
-        if a:
-            c.execute("DELETE FROM patient_accounts WHERE patient_id = ?", (pid,))
-            log(c, doc["name"], "Accès patient retiré", a["username"])
-    return dict(ok=True)
 
 
 # ------------------------------------------------------------------ côté patient

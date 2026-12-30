@@ -4,14 +4,14 @@ import datetime as dt
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import agree, open_doctor
+from tests.conftest import agree, give_access, new_patient, open_doctor
 
 
 def join(client, code, doctor="Dr Test"):
     """Patient connecté qui a donné son accord."""
     from api.main import app
-    pid = client.post("/api/patients", json=dict(code=code)).json()["id"]
-    p, access = TestClient(app), client.post(f"/api/patients/{pid}/access").json()
+    pid = new_patient(code=code)
+    p, access = TestClient(app), give_access(pid)
     p.post("/api/portal/login", json=access)
     p.post("/api/portal/password", json=dict(current=access["password"], new="nouveaumotdepasse"))
     agree(p, doctor)

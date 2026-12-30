@@ -87,7 +87,7 @@ def reply(c, pid, q, lang):
 
 
 def reply_doctor(q, lang, doc):
-    """Recherche dans les dossiers, ou passages des sources cliniques et de la bibliothèque."""
+    """Recherche dans les dossiers, ou passages des sources cliniques."""
     t = fold(q)
     if len(t.split()) <= 4 and HELLO.search(t):
         return "hello", {}
@@ -110,7 +110,6 @@ class MessageIn(BaseModel):
     chat: Optional[int] = None                       # absent : nouvelle conversation
     text: str = Field(default="", max_length=500)
     exam: Optional[int] = None                       # image qui vient d'être envoyée ou analysée
-    doc: Optional[int] = None                        # document ajouté à la bibliothèque (médecin)
     lang: Literal["fr", "en", "ar", "ma"] = "fr"
 
 
@@ -167,7 +166,7 @@ class Space:
         return dict(vote=vote)
 
     def delete(self, cid, who, name):
-        """Efface la conversation seulement : les examens, les dossiers et la bibliothèque ne changent pas."""
+        """Efface la conversation seulement : les examens et les dossiers ne changent pas."""
         with db() as c:
             self.one(c, cid, who)
             c.execute(f"DELETE FROM {self.table} WHERE id = ?", (cid,))
@@ -270,7 +269,7 @@ def vote_doctor_answer(mid: int, body: VoteIn, doc=Depends(current_doctor)):
 
 @router.post("/chats")
 def doctor_message(body: MessageIn, doc=Depends(current_doctor)):
-    text, sent = _question(body, body.exam is not None or body.doc is not None), None
+    text, sent = _question(body, body.exam is not None), None
     with db(doc) as c:
         if body.chat is not None:
             DOCTOR.one(c, body.chat, doc["id"])
@@ -278,12 +277,7 @@ def doctor_message(body: MessageIn, doc=Depends(current_doctor)):
             if not c.execute("SELECT 1 FROM live_exams WHERE id = ?", (body.exam,)).fetchone():
                 raise HTTPException(404, "Examen introuvable.")
             sent = dict(exam=body.exam)
-        elif body.doc is not None:
-            d = c.execute("SELECT l.title, COUNT(p.id) AS parts FROM library l LEFT JOIN library_parts p ON p.doc_id = l.id WHERE l.id = ? GROUP BY l.id", (body.doc,)).fetchone()
-            if d is None:
-                raise HTTPException(404, "Document introuvable.")
-            sent = dict(title=d["title"], parts=d["parts"])
-    kind, data = ("exam", sent) if body.exam is not None else ("doc", sent) if sent else reply_doctor(text, body.lang, doc)
+    kind, data = ("exam", sent) if body.exam is not None else reply_doctor(text, body.lang, doc)
     return DOCTOR.add(body.chat, doc["id"], doc["name"], text, sent, kind, data)
 
 

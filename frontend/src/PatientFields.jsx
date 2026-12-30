@@ -7,17 +7,17 @@ const year = (v) => (v ? Number(v) : null), known = (d) => !!d && d !== UNKNOWN;
 export const healthOf = (f) => ({ birth_year: year(f.birth_year), diabetes: known(f.diabetes) ? f.diabetes : null, diabetes_since: known(f.diabetes) ? year(f.diabetes_since) : null });
 export const healthError = (f) => (known(f.diabetes) && f.birth_year && f.diabetes_since && Number(f.diabetes_since) < Number(f.birth_year) ? "L'année du diabète ne peut pas être avant l'année de naissance." : null);
 
-// record : dossier existant. Le patient complète ce qui manque ; ce qui est déjà rempli se corrige avec le médecin.
-export function HealthFields({ f, set, record }) {
-  const now = new Date().getFullYear(), signup = !record;
+// signup : à l'inscription, l'année de naissance et le diabète sont demandés ; dans le profil, le patient les corrige
+export function HealthFields({ f, set, signup = false }) {
+  const now = new Date().getFullYear();
   return (
     <>
       <div className="row2">
         <label>Année de naissance<input type="number" required={signup} min="1900" max={now} placeholder="1970" value={f.birth_year} onChange={set("birth_year")} /></label>
-        {!record?.diabetes && <label>Diabète<select required={signup} value={f.diabetes} onChange={set("diabetes")}>
-          <option value="">Choisir…</option>{DIABETES.map((d) => <option key={d} value={d}>{d}</option>)}<option value={UNKNOWN}>Aucun ou je ne sais pas</option></select></label>}
+        <label>Diabète<select required={signup} value={f.diabetes} onChange={set("diabetes")}>
+          <option value="">Choisir…</option>{DIABETES.map((d) => <option key={d} value={d}>{d}</option>)}<option value={UNKNOWN}>Aucun ou je ne sais pas</option></select></label>
       </div>
-      {known(f.diabetes) && !record?.diabetes_since && <label>Diabétique depuis (année, facultatif)<input type="number" min="1920" max={now} placeholder="2015" value={f.diabetes_since} onChange={set("diabetes_since")} /></label>}
+      {known(f.diabetes) && <label>Diabétique depuis (année, facultatif)<input type="number" min="1920" max={now} placeholder="2015" value={f.diabetes_since} onChange={set("diabetes_since")} /></label>}
     </>
   );
 }

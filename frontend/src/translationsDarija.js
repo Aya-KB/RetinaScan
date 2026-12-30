@@ -215,4 +215,7 @@ export const DARIJA = {
   "Je n'aime pas": "ما عجبنيش",
   "Réponse introuvable.": "الجواب ما كاينش.",
   "L'administrateur voit seulement leur nombre et vos avis « J'aime », jamais leur contenu.": "المسؤول كيشوف غير شحال من وحدة و«عجبني» ديالك، عمرو ما كيشوف شنو فيهم.",
+  "Votre médecin voit ces informations. Vous pourrez les corriger dans « Mon compte ».": "الطبيب ديالك كيشوف هاد المعلومات. تقدر تصححهم من بعد ف «الحساب ديالي».",
+  "Votre identifiant sert à vous connecter. Votre médecin voit vos informations de santé.": "سمية الدخول كتدخل بيها للحساب. الطبيب ديالك كيشوف المعلومات الصحية ديالك.",
+  "Une information personnelle est fausse ? Corrigez-la dans « Mon compte ». Pour un résultat, demandez à votre médecin. Ce dossier ne remplace pas celui de l'hôpital ou du cabinet.": "كاينة شي معلومة شخصية غالطة؟ صححها ف «الحساب ديالي». على شي نتيجة، سول الطبيب ديالك. هاد الملف ما كيعوضش ديال السبيطار ولا العيادة.",
 };

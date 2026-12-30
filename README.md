@@ -28,7 +28,7 @@ api/main.py            API FastAPI (prédiction + explications)                 
 api/accounts.py        modifier et supprimer un compte (patient, médecin, admin)
 api/admin.py           espace admin : comptes, journal, sauvegarde et restauration
 api/insight.py         règles lisibles : incertitude, priorité, macula, évolution, facteurs
-api/smart.py           assistant, recherche, alertes, mesures, notifications, bibliothèque
+api/smart.py           assistant, recherche, alertes, mesures, notifications
 api/vault.py           chiffrement des sauvegardes (AES-256-GCM)
 api/chat.py            conversations de l'assistant (patient et médecin)
 api/corpus.py          fiches de l'assistant, avec leurs sources (fr, en, ar)
@@ -127,8 +127,8 @@ winget install --id Cloudflare.cloudflared      # une seule fois
   Les animations se coupent si le système demande moins de mouvement ; la police est incluse, sans connexion nécessaire.
 - **Résultat de l'IA, puis avis du médecin** : le patient envoie une image et reçoit tout de suite le résultat, présenté comme une analyse automatique non vérifiée. S'il le veut, il demande la vérification ; l'examen entre alors dans la file du médecin, qui valide ou corrige. Un examen ajouté par le médecin reste masqué jusqu'à sa validation.
 - **Archives** : un examen, ou un dossier qui contient des examens ou des mesures, n'est jamais supprimé : il est archivé avec ses images et peut être restauré (par le médecin, ou par l'admin pour un dossier).
-- **Inscription du patient** : nom, année de naissance, diabète, adresse Gmail et mot de passe ; ces informations remplissent son profil. Il peut compléter plus tard ce qui manque ; un diabète déjà enregistré se corrige avec le médecin.
-- **Numéro de dossier** : l'application l'attribue (P-0001, P-0002…), que le dossier soit créé par le patient ou le médecin. Il apparaît sur les comptes rendus à la place de l'adresse Gmail.
+- **Inscription du patient** : nom, année de naissance, diabète, adresse Gmail et mot de passe ; ces informations remplissent son profil. Il les corrige lui-même dans « Mon compte » ; le médecin les voit mais ne les modifie pas.
+- **Numéro de dossier** : l'application l'attribue à l'inscription du patient (P-0001, P-0002…). Il apparaît sur les comptes rendus à la place de l'adresse Gmail.
 - **Modifier et supprimer un compte** : chacun peut le faire dans « Mon compte » (mot de passe demandé pour supprimer). L'admin peut voir et supprimer les comptes, mais pas les ajouter ni les modifier ; il peut aussi remplacer un mot de passe oublié et restaurer un dossier archivé. Un compte sans trace médicale est effacé ; sinon l'accès est effacé, les comptes rendus signés gardent le nom du médecin et le dossier du patient est archivé. Le compte de l'admin ne peut pas être supprimé. Un médecin qui change de nom, de spécialité ou de numéro d'Ordre est à vérifier de nouveau.
 - **Prudence** : décision vérifiée sous 8 orientations, score proche du seuil, image floue ou qui n'est pas un fond d'oeil.
 - **Compte rendu détaillé** : conclusion, images, évolution, conduite à tenir, observations du médecin et signature. Le médecin enregistre sa signature et son cachet une seule fois (dessin ou photo, menu « Mon compte ») ; ils sont placés sur les comptes rendus qu'il a vérifiés, jamais sur un examen non vérifié. C'est une image, pas une signature électronique certifiée. Celui du médecin ajoute l'analyse détaillée (score, fiabilité, répartition par degré) ; celui du patient la remplace par une phrase simple si le résultat est peu fiable. À imprimer ou enregistrer en PDF.
@@ -143,15 +143,15 @@ winget install --id Cloudflare.cloudflared      # une seule fois
 - **Recherche en langage naturel** : « patients avec aggravation et sans rendez-vous ». Les critères compris sont toujours affichés.
 - **Un seul assistant pour le patient et le médecin** : un bouton ouvre la même fenêtre dans les deux espaces. Conversations enregistrées, à chercher, épingler, renommer ou supprimer ;
   import par bouton, glisser-déposer ou coller ; question écrite ou dictée ; réponse à copier ou à écouter ; grand écran ; page « À propos ».
-  Patient : résultat, Grad-CAM, comparaison, évolution, résumé et rapport PDF. Médecin : recherche dans les dossiers, sources cliniques, documents PDF, analyse d'une image.
+  Patient : résultat, Grad-CAM, comparaison, évolution, résumé et rapport PDF. Médecin : recherche dans les dossiers, sources cliniques, analyse d'une image.
   Les questions sont reconnues par des mots-clés, et les passages retrouvés affichent leur source.
 - **Apprentissage des corrections** : export sans identité à l'adresse `/api/learning/export.zip` (médecin connecté), puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
 - **Mon compte** (trois espaces) : menu en haut à droite avec profil, paramètres (langue, mode sombre, assistant), changement de mot de passe et déconnexion.
 - **Langues** : français, anglais ou arabe dans les trois espaces (patient, médecin, admin) ; darija dans l'espace patient (ailleurs, l'arabe la remplace).
 - **Voix** : question dictée (le navigateur envoie alors la voix à son service, après accord) et réponse lue par une voix installée sur l'appareil.
 - **Mode clair ou sombre** dans les trois espaces.
-- **Un patient, un médecin** : un médecin ne voit que les patients qu'il a ajoutés ou qui l'ont choisi (listes, recherche, alertes, statistiques, exports, archives). Le patient choisit son médecin et peut en changer.
-- **Accord du patient** : demandé à la première connexion, avant toute analyse, et retirable. « Vos données » explique leur usage et montre quels médecins ont ouvert le dossier. Pour un patient sans compte, le médecin recueille l'accord hors de l'application.
+- **Un patient, un médecin** : un médecin ne voit que les patients qui l'ont choisi (listes, recherche, alertes, statistiques, exports, archives). Le patient crée lui-même son compte, choisit son médecin et peut en changer. Le médecin n'ajoute pas de patient et ne touche ni à son identité ni à son mot de passe : un mot de passe oublié est remplacé par l'admin.
+- **Accord du patient** : demandé à la première connexion, avant toute analyse, et retirable. « Vos données » explique leur usage et montre quels médecins ont ouvert le dossier.
 - **Suivi du patient** : rappels, notifications, fichier d'agenda, mesures, évolution, comptes rendus.
 - **Suivi de l'assistant** : chaque réponse peut recevoir « J'aime » ou « Je n'aime pas ». L'admin voit le nombre de conversations, de questions et d'avis par patient et par médecin, jamais leur contenu.
 - **Historique des opérations** : qui a fait quoi et quand, filtrable par type de compte ou par personne.

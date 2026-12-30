@@ -57,7 +57,7 @@ function ChatRow({ c, on, onOpen, onChange, onDelete }) {
 
 const ABOUT = {
   patient: ["Explique un résultat, compare vos examens, montre votre évolution et résume votre dossier.", "Analyse une image de votre rétine, puis demande la vérification du médecin si vous le voulez.", "Répond aux questions sur la maladie, avec la source."],
-  doctor: ["Retrouve des patients selon vos critères : degré, HbA1c, contrôle en retard…", "Cherche dans les sources cliniques et dans les documents de votre bibliothèque.", "Analyse une image et l'enregistre dans un dossier, avant votre validation."],
+  doctor: ["Retrouve des patients selon vos critères : degré, HbA1c, contrôle en retard…", "Cherche dans les sources cliniques et cite chaque source.", "Analyse une image et l'enregistre dans un dossier, avant votre validation."],
 };
 function About({ mode, onBack }) {
   return (

@@ -1,10 +1,9 @@
-// Aides au médecin : incertitude, priorité, lésions chiffrées, synthèse clinique, alertes, bibliothèque et corrections.
+// Aides au médecin : incertitude, priorité, lésions chiffrées, synthèse clinique, alertes et corrections.
 // Tout vient de règles lisibles (api/insight.py), jamais présentées comme un modèle validé.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./shared.js";
 import { dFr } from "./Doctor.jsx";
 import Measures from "./Measures.jsx";
-import { Loading } from "./ui.jsx";
 import { ask, getLang, tr } from "./lang.js";
 
 const PRIORITY = { Urgent: "#b3342a", Prioritaire: "#d1642f", "À surveiller": "#d9962b", Routine: "#2e8b6a" };
@@ -54,12 +53,9 @@ export function LesionTable({ stats }) {
 // Dossier du patient : image + données cliniques réunies
 export function ClinicalCard({ pid, version, fail }) {
   const [d, setD] = useState(null);
-  const [since, setSince] = useState("");
-  const show = (x) => { setD(x); setSince(x.diabetes_since || ""); };
-  useEffect(() => { let live = true; api(`/patients/${pid}/clinical`).then((x) => live && show(x)).catch(fail); return () => { live = false; }; }, [pid, version]);
+  useEffect(() => { let live = true; api(`/patients/${pid}/clinical`).then((x) => live && setD(x)).catch(fail); return () => { live = false; }; }, [pid, version]);
   if (!d) return null;
   const f = d.factors, state = (r) => (r.present == null ? ["#6b6d8f", "Non renseigné"] : r.present ? ["#b3342a", "Présent"] : ["#2e8b6a", "Absent"]);
-  const save = async (e) => { e.preventDefault(); try { show(await api(`/patients/${pid}/clinical`, json("PUT", { diabetes_since: since ? Number(since) : null }))); } catch (x) { fail(x); } };
   return (
     <>
       <div className="card">
@@ -75,12 +71,8 @@ export function ClinicalCard({ pid, version, fail }) {
       </div>
       <div className="card">
         <h3>Mesures cliniques</h3>
-        <form className="since" onSubmit={save}>
-          <label>Diabétique depuis (année)<input type="number" min="1920" max={new Date().getFullYear()} value={since} onChange={(e) => setSince(e.target.value)} /></label>
-          <button className="secondary auto" disabled={String(since) === String(d.diabetes_since || "")}>Enregistrer</button>
-        </form>
-        <Measures rows={d.measures} onAdd={async (m) => show(await api(`/patients/${pid}/measures`, json("POST", m)))}
-          onDelete={async (id) => { if (ask("Supprimer cette mesure ?")) try { show(await api(`/patients/${pid}/measures/${id}`, { method: "DELETE" })); } catch (e) { fail(e); } }} />
+        <Measures rows={d.measures} onAdd={async (m) => setD(await api(`/patients/${pid}/measures`, json("POST", m)))}
+          onDelete={async (id) => { if (ask("Supprimer cette mesure ?")) try { setD(await api(`/patients/${pid}/measures/${id}`, { method: "DELETE" })); } catch (e) { fail(e); } }} />
       </div>
     </>
   );
@@ -107,37 +99,6 @@ export function Alerts({ list, onChange, onExam, onRecord, fail }) {
         </ul>
       )}
       <p className="muted small">Une alerte traitée ne revient pas, sauf si un nouvel examen ou une nouvelle mesure la déclenche. Les alertes s'affichent dans l'application : aucun SMS ni courriel n'est envoyé.</p>
-    </>
-  );
-}
-
-export function Library({ fail }) {
-  const [list, setList] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState(null);
-  const input = useRef(null);
-  useEffect(() => { api("/library").then(setList).catch(fail); }, []);
-  const add = async (file) => {
-    if (!file) return;
-    const body = new FormData(); body.append("file", file); setBusy(true); setErr(null);
-    try { setList(await api("/library", { method: "POST", body })); } catch (e) { setErr(e.message); } finally { setBusy(false); input.current.value = ""; }
-  };
-  const remove = async (d) => { if (ask(`Retirer « ${d.title} » de la bibliothèque ?`)) try { setList(await api(`/library/${d.id}`, { method: "DELETE" })); } catch (e) { fail(e); } };
-  if (!list) return <Loading />;
-  return (
-    <>
-      <div className="phead"><div><h2>Bibliothèque</h2><p className="muted">Vos recommandations et articles : l'assistant y cherche ses réponses et cite la page.</p></div>
-        <input ref={input} type="file" accept=".pdf,.txt,.md" hidden onChange={(e) => add(e.target.files[0])} />
-        <button className="primary auto" disabled={busy} onClick={() => input.current.click()}>{busy ? "Lecture du document…" : "Ajouter un document"}</button>
-      </div>
-      {err && <p className="error" role="alert">{err}</p>}
-      {!list.length ? <p className="empty-state">Aucun document ajouté. L'assistant utilise déjà ses fiches de base (NEI, NIDDK, CDC, NHS, étude Yau 2012). Ajoutez par exemple le guide ICO en PDF.</p> : (
-        <div className="tablewrap"><table className="etable flat">
-          <thead><tr><th>Document</th><th>Pages</th><th>Ajouté par</th><th>Date</th><th /></tr></thead>
-          <tbody>{list.map((d) => <tr key={d.id}><td translate="no">{d.title}</td><td data-l="Pages">{d.pages}</td><td data-l="Par">{d.added_by}</td><td>{dFr(d.created_at)}</td><td><button className="link danger" onClick={() => remove(d)}>Retirer</button></td></tr>)}</tbody>
-        </table></div>
-      )}
-      <p className="muted small">Formats PDF, TXT ou MD. Un PDF scanné sans texte ne peut pas être lu. Les documents restent sur cet ordinateur et ne servent qu'aux médecins.</p>
     </>
   );
 }

@@ -1,4 +1,4 @@
-"""Assistant (deux modes), recherche dans les dossiers, alertes, données cliniques, notifications, bibliothèque, export des corrections.
+"""Assistant (deux modes), recherche dans les dossiers, alertes, données cliniques, notifications, export des corrections.
 
 RAG : les passages les plus proches de la question sont retrouvés (TF-IDF, sur cet ordinateur) et affichés avec leur source.
 Sans modèle de langage, la réponse EST le passage retrouvé. Si l'administrateur indique un modèle Ollama installé sur ce PC, il
@@ -9,29 +9,23 @@ import io
 import json
 import os
 import re
-import threading
 import unicodedata
 import urllib.request
 import zipfile
+from functools import lru_cache
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, model_validator
 
 from api import insight
-from api.clinic import FILES, current_doctor, db, log, now, schema, settings
+from api.clinic import FILES, current_doctor, db, log, now, settings
 from api.corpus import FICHES
 from api.followup import _state, patient_followup
 from api.appointments import next_visit
 from api.portal import current_patient, ready_patient
 
 router = APIRouter(prefix="/api")
-schema("""
-CREATE TABLE IF NOT EXISTS library(id INTEGER PRIMARY KEY, title TEXT NOT NULL, added_by TEXT NOT NULL, created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS library_parts(id INTEGER PRIMARY KEY, doc_id INTEGER NOT NULL REFERENCES library(id) ON DELETE CASCADE,
-  page INTEGER NOT NULL, text TEXT NOT NULL);
-""")
-
 
 def fold(s):
     s = unicodedata.normalize("NFKD", s.lower().replace("œ", "oe").replace("’", "'"))
@@ -84,20 +78,6 @@ def clinical(pid: int, doc=Depends(current_doctor)):
     with db(doc) as c:
         p, m, e = _patient(c, pid), _measures(c, pid), _exams(c, pid)
     return dict(diabetes_since=p["diabetes_since"], measures=m, factors=insight.factors(p, m, e), progression=insight.progression(e))
-
-
-class SinceIn(BaseModel):
-    diabetes_since: Optional[int] = Field(default=None, ge=1920)
-
-
-@router.put("/patients/{pid}/clinical")
-def set_since(pid: int, body: SinceIn, doc=Depends(current_doctor)):
-    if body.diabetes_since and body.diabetes_since > dt.date.today().year:
-        raise HTTPException(400, "L'année ne peut pas être dans le futur.")
-    with db(doc) as c:
-        _patient(c, pid)
-        c.execute("UPDATE patients SET diabetes_since = ? WHERE id = ?", (body.diabetes_since, pid))
-    return clinical(pid, doc)
 
 
 @router.post("/patients/{pid}/measures")
@@ -279,32 +259,20 @@ class Index:
         return [(float(s[k]), self.items[k]) for k in s.argsort()[::-1][:n]]
 
 
-LOCK, CACHE = threading.Lock(), {}
 STOP = re.compile(r"\b(quels?|quelles?|est|sont|ce|que|qu|qui|les?|la|l|des?|du|d|une?|un|et|a|au|aux|en|je|mon|ma|mes|il|elle|on|pour|par|sur|dans|faut|comment|quand|"
                   r"pourquoi|the|is|are|what|how|do|does|i|my|of|to|a|an|in|and|when|why|should)\b")
 clean = lambda q: " ".join(STOP.sub(" ", fold(q)).replace("'", " ").replace("?", " ").split())
 
 
+@lru_cache(maxsize=None)
 def _index(role, lang):
-    with db() as c:
-        stamp = c.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM library").fetchone()[:] if role == "doctor" else (0, 0)
-        key = (role, lang)
-        with LOCK:
-            if key in CACHE and CACHE[key][0] == tuple(stamp):
-                return CACHE[key][1]
-        items = []
-        for f in FICHES:
-            if role == "doctor" or f.get("on") != "doctor":
-                title, text = f.get(lang) or f["fr"]
-                items.append(dict(id=f["id"], title=title, text=text, check=bool(f.get("check")), sources=[dict(name=n, url=u) for n, u in f["sources"]],
-                                  index=" ".join([clean(title)] * 2 + [clean(f["q"])] * 2 + [clean(text)])))
-        if role == "doctor":
-            for r in c.execute("SELECT p.id, p.page, p.text, l.title FROM library_parts p JOIN library l ON l.id = p.doc_id").fetchall():
-                items.append(dict(id=f"doc{r['id']}", title=r["title"], text=r["text"], check=False, sources=[dict(name=f"{r['title']}, page {r['page']}", url=None)], index=clean(r["text"])))
-    ix = Index(items)
-    with LOCK:
-        CACHE[key] = (tuple(stamp), ix)
-    return ix
+    items = []
+    for f in FICHES:
+        if role == "doctor" or f.get("on") != "doctor":
+            title, text = f.get(lang) or f["fr"]
+            items.append(dict(id=f["id"], title=title, text=text, check=bool(f.get("check")), sources=[dict(name=n, url=u) for n, u in f["sources"]],
+                              index=" ".join([clean(title)] * 2 + [clean(f["q"])] * 2 + [clean(text)])))
+    return Index(items)
 
 
 MIN_SCORE = 0.13
@@ -378,62 +346,6 @@ def assistant(body: AskIn, request: Request):
             out["result"] = dict(grade=insight.grade_of(e), detected=bool(e["final_detected"]), day=e["exam_date"], eye=e["eye"]) if e else dict(none=True, waiting=waiting)
     parts, text = sources_for(role, q, body.lang, "urgent" if out["urgent"] else "stages" if out["result"] and "grade" in out["result"] else None)
     return dict(out, kind="answer" if parts or out["result"] else "unknown", parts=parts, text=text)
-
-
-# ------------------------------------------------------------------ bibliothèque de documents (médecins)
-@router.get("/library")
-def library(doc=Depends(current_doctor)):
-    with db(doc) as c:
-        return [dict(r) for r in c.execute("SELECT l.*, COUNT(p.id) AS parts, MAX(p.page) AS pages FROM library l LEFT JOIN library_parts p ON p.doc_id = l.id GROUP BY l.id ORDER BY l.title")]
-
-
-def _split(text, size=700):
-    """Morceaux d'environ `size` caractères, coupés en fin de phrase."""
-    out, cur = [], ""
-    for s in re.split(r"(?<=[.!?;:])\s+", " ".join(text.split())):
-        while len(s) > 2 * size:
-            out.append(s[:size])
-            s = s[size:]
-        if cur and len(cur) + len(s) > size:
-            out.append(cur)
-            cur = ""
-        cur = f"{cur} {s}".strip()
-    return [x for x in out + [cur] if len(x) >= 40]
-
-
-@router.post("/library")
-def add_document(file: UploadFile = File(...), doc=Depends(current_doctor)):
-    raw, name = file.file.read(30 * 2 ** 20 + 1), (file.filename or "document")[:120]
-    if len(raw) > 30 * 2 ** 20:
-        raise HTTPException(413, "Fichier trop volumineux (30 Mo maximum).")
-    try:
-        if raw[:5] == b"%PDF-":
-            from pypdf import PdfReader
-            pages = [p.extract_text() or "" for p in PdfReader(io.BytesIO(raw)).pages[:600]]
-        elif name.lower().endswith((".txt", ".md")):
-            pages = [raw.decode("utf-8")]
-        else:
-            raise HTTPException(400, "Formats acceptés : PDF, TXT ou MD.")
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(400, "Document illisible ou protégé.")
-    parts = [(n, s) for n, p in enumerate(pages, 1) for s in _split(p)]
-    if not parts:
-        raise HTTPException(400, "Aucun texte trouvé : ce PDF est sans doute une image scannée.")
-    with db(doc) as c:
-        did = c.execute("INSERT INTO library(title, added_by, created_at) VALUES (?,?,?)", (re.sub(r"\.(pdf|txt|md)$", "", name, flags=re.I), doc["name"], now())).lastrowid
-        c.executemany("INSERT INTO library_parts(doc_id, page, text) VALUES (?,?,?)", [(did, n, s) for n, s in parts])
-        log(c, doc["name"], "Document ajouté à la bibliothèque", name)
-    return library(doc)
-
-
-@router.delete("/library/{did}")
-def remove_document(did: int, doc=Depends(current_doctor)):
-    with db(doc) as c:
-        c.execute("DELETE FROM library WHERE id = ?", (did,))
-    CACHE.clear()
-    return library(doc)
 
 
 # ------------------------------------------------------------------ apprentissage à partir des corrections

@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import { GRADES, pct, api } from "./shared.js";
-import { NewPatientForm, NewExamForm, ExamDetail, StatusBadge, Evolution, ExamTable, CompareExams, finalOf, dFr } from "./Doctor.jsx";
+import { NewExamForm, ExamDetail, StatusBadge, Evolution, ExamTable, CompareExams, finalOf, dFr } from "./Doctor.jsx";
 import { FollowupCard, Followups } from "./Followup.jsx";
 import { DoctorVisits } from "./Visits.jsx";
 import { Icon, CountUp, Donut, Grade, EyeThumb } from "./ui.jsx";
-import { Alerts, ClinicalCard, EXAMPLES, FOLLOW, Library, PriorityBadge, change } from "./Insight.jsx";
+import { Alerts, ClinicalCard, EXAMPLES, FOLLOW, PriorityBadge, change } from "./Insight.jsx";
 import Retina from "./Retina.jsx";
 import { buildReport, downloadReport } from "./report.js";
 import { ask, getLang, tr } from "./lang.js";
 
 const SECTIONS = [["dashboard", "Tableau de bord"], ["patients", "Gestion des patients"], ["records", "Dossiers médicaux"],
-  ["exams", "Examens"], ["alerts", "Alertes"], ["visits", "Rendez-vous"], ["followups", "Suivi des contrôles"], ["reports", "Comptes rendus"], ["library", "Bibliothèque"], ["archives", "Archives"]];
+  ["exams", "Examens"], ["alerts", "Alertes"], ["visits", "Rendez-vous"], ["followups", "Suivi des contrôles"], ["reports", "Comptes rendus"], ["archives", "Archives"]];
 
 const matches = (q, ...values) => values.some((v) => (v || "").toLowerCase().includes(q.trim().toLowerCase()));
 const byPriority = (a, b) => (b.priority?.score ?? 0) - (a.priority?.score ?? 0);
@@ -92,9 +92,8 @@ function Dashboard({ user, patients, exams, overdue, alerts, asked, onExam, go }
 }
 
 // 2. Gestion des patients
-function Patients({ patients, onOpen, onCreated }) {
+function Patients({ patients, onOpen }) {
   const [q, setQ] = useState("");
-  const [adding, setAdding] = useState(false);
   const [found, setFound] = useState(null);      // réponse de la recherche en langage naturel
   const [err, setErr] = useState(null);
   const search = async (text) => {
@@ -105,8 +104,7 @@ function Patients({ patients, onOpen, onCreated }) {
   const list = patients.filter((p) => matches(q, p.code, p.name));
   return (
     <>
-      <Head title="Gestion des patients" text="Vos patients : ceux que vous avez ajoutés et ceux qui vous ont choisi. Les autres médecins ne les voient pas."><button className="primary auto" onClick={() => setAdding(true)}>Ajouter un patient</button></Head>
-      {adding && <NewPatientForm onCancel={() => setAdding(false)} onCreated={(p) => { setAdding(false); onCreated(p); }} />}
+      <Head title="Gestion des patients" text="Les patients qui vous ont choisi. Les autres médecins ne les voient pas." />
       <form className="ask" onSubmit={(e) => { e.preventDefault(); search(q); }}>
         <input placeholder="Un nom, ou une demande : patients avec aggravation et sans rendez-vous" aria-label="Rechercher un patient" value={q} onChange={(e) => { setQ(e.target.value); setFound(null); setErr(null); }} />
         <button className="secondary auto" disabled={!q.trim()}>Chercher dans les dossiers</button>
@@ -114,7 +112,7 @@ function Patients({ patients, onOpen, onCreated }) {
       {!q && <div className="chips-q">{EXAMPLES.map((x) => <button key={x} onClick={() => { setQ(tr(x)); search(tr(x)); }}>{x}</button>)}</div>}
       {err && <p className="notice" role="status">{err}</p>}
       {found ? <Found r={found} onOpen={onOpen} /> : <>
-      {list.length === 0 ? <p className="empty-state">{patients.length ? "Aucun patient ne correspond." : "Aucun patient. Ajoutez le premier."}</p> : (
+      {list.length === 0 ? <p className="empty-state">{patients.length ? "Aucun patient ne correspond." : "Aucun patient pour le moment. Un patient apparaît ici quand il crée son compte et vous choisit."}</p> : (
         <div className="tablewrap">
           <table className="etable">
             <thead><tr><th>Patient</th><th>Naissance</th><th>Diabète</th><th>Examens</th><th>Dernier examen</th><th /></tr></thead>
@@ -156,37 +154,11 @@ function Found({ r, onOpen }) {
   );
 }
 
-// Accès du patient à son espace personnel
-function PatientAccess({ pid, fail }) {
-  const [access, setAccess] = useState(null);
-  const [password, setPassword] = useState(null);
-  useEffect(() => { api(`/patients/${pid}/access`).then(setAccess).catch(fail); }, [pid]);
-  const create = async () => {
-    if (access.username && !ask("Réinitialiser le mot de passe de ce patient ?")) return;
-    try { const r = await api(`/patients/${pid}/access`, { method: "POST" }); setAccess({ username: r.username }); setPassword(r.password); } catch (e) { fail(e); }
-  };
-  const remove = async () => {
-    if (!ask("Retirer l'accès de ce patient à son espace ?")) return;
-    try { await api(`/patients/${pid}/access`, { method: "DELETE" }); setAccess({ username: null }); setPassword(null); } catch (e) { fail(e); }
-  };
-  if (!access) return null;
-  return (
-    <div className="access">
-      <b>Espace patient</b>
-      <span>{access.username ? `Accès actif. Identifiant : ${access.username}` : "Aucun accès créé."}</span>
-      <button className="secondary auto" onClick={create}>{access.username ? "Réinitialiser le mot de passe" : "Créer l'accès"}</button>
-      {access.username && <button className="link danger" onClick={remove}>Retirer l'accès</button>}
-      {password && <p>Mot de passe provisoire : <code>{password}</code>. Notez-le et remettez-le au patient : il ne sera plus affiché.</p>}
-    </div>
-  );
-}
-
 // 3. Dossiers médicaux
 function Records({ patients, patientId, setPatientId, version, onExam, onNewExam, onArchived, refresh, fail }) {
   const [detail, setDetail] = useState(null);
-  const [edit, setEdit] = useState(false);
   useEffect(() => {
-    setDetail(null); setEdit(false);
+    setDetail(null);
     let live = true;
     if (patientId) api(`/patients/${patientId}`).then((d) => live && setDetail(d)).catch(fail);
     return () => { live = false; };
@@ -207,14 +179,12 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
       </label>
       {p && (
         <>
-          <Head title={who(p)} text={`Dossier créé le ${dFr(p.created_at)}`}><div className="person-acts"><button className="act" onClick={() => setEdit(!edit)}><Icon name="edit" />Modifier</button><button className="act" onClick={archive}>Archiver le dossier</button></div></Head>
-          {edit && <NewPatientForm key={`e${p.id}`} patient={p} onCancel={() => setEdit(false)} onCreated={() => { setEdit(false); refresh(); }} />}
+          <Head title={who(p)} text={`Dossier créé le ${dFr(p.created_at)}`}><button className="act" onClick={archive}>Archiver le dossier</button></Head>
           <dl className="infos">
             {[["Année de naissance", p.birth_year || "–"], ["Diabète", p.diabetes || "Non précisé"], ["Diabétique depuis", p.diabetes_since || "–"], ["Examens", exams.length],
               ["Dernier score IA", exams.length ? pct(exams[exams.length - 1].ai_probability) : "–"]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
           </dl>
           {exams.length > 0 && <FollowupCard key={`f${p.id}`} pid={p.id} version={version} onChanged={refresh} fail={fail} />}
-          <PatientAccess key={p.id} pid={p.id} fail={fail} />
           <div className="sec-row"><h3 className="sec">Historique et évolution</h3><button className="secondary auto" onClick={() => onNewExam(p.id)}>Ajouter un examen</button></div>
           {exams.length === 0 ? <p className="empty-state">Aucun examen dans ce dossier.</p> : (
             <>
@@ -359,14 +329,13 @@ export default function Workspace({ user, target, onLogout }) {
       <section className="pmain" key={section}>
         {err && <p className="error" role="alert">{err}</p>}
         {section === "dashboard" && <Dashboard user={user} patients={patients} exams={exams} overdue={overdue} alerts={alerts.length} asked={asked} onExam={openExam} go={setSection} />}
-        {section === "patients" && <Patients patients={patients} onOpen={openRecord} onCreated={(p) => { refresh(); openRecord(p.id); }} />}
+        {section === "patients" && <Patients patients={patients} onOpen={openRecord} />}
         {section === "records" && <Records patients={patients} patientId={patientId} setPatientId={setPatientId} version={version} onExam={openExam} refresh={loadLists} fail={fail}
           onNewExam={(id) => { setPatientId(id); setExamId(null); setSection("exams"); }} onArchived={() => { setPatientId(null); setExamId(null); refresh(); }} />}
         {section === "exams" && <Validation patients={patients} exams={exams} examId={examId} setExamId={setExamId} patientId={patientId} setPatientId={setPatientId}
           refresh={refresh} expired={() => onLogout(true)} fail={fail} />}
         {section === "alerts" && <Alerts list={alerts} onChange={setAlerts} onExam={openExam} onRecord={openRecord} fail={fail} />}
         {section === "archives" && <Archives fail={fail} />}
-        {section === "library" && <Library fail={fail} />}
         {section === "followups" && <Followups onOpen={openRecord} fail={fail} />}
         {section === "visits" && <DoctorVisits onOpen={openRecord} onChange={(items) => setAsked(waiting(items))} fail={fail} />}
         {section === "reports" && <Reports exams={exams} me={user.id} fail={fail} />}

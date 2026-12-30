@@ -4,7 +4,7 @@ import datetime as dt
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import agree, fake_fundus, png
+from tests.conftest import agree, fake_fundus, new_patient, png
 
 DAY = dt.date.today()
 
@@ -94,7 +94,7 @@ def test_doctor_conversations(client):
         r = client.post("/api/chats", json=dict(text=text, **more))
         assert r.status_code == 200, r.text
         return r.json()
-    pid = client.post("/api/patients", json=dict(code="CHAT-MED", diabetes="Type 2")).json()["id"]
+    pid = new_patient(code="CHAT-MED", diabetes="Type 2")
     r = ask("patients de type 2")
     cid, found = r["chat"]["id"], r["messages"][1]
     assert found["kind"] == "records" and pid in [x["patient_id"] for x in found["data"]["rows"]]
@@ -102,10 +102,6 @@ def test_doctor_conversations(client):
     again = client.get(f"/api/chats/{cid}").json()["messages"][1]["data"]
     assert pid not in [x["patient_id"] for x in again["rows"]]      # la liste suit les dossiers
     assert ask("Intervalles de contrôle selon le degré", chat=cid)["messages"][1]["data"]["parts"][0]["sources"]
-    docs = client.post("/api/library", files=dict(file=("protocole.txt", ("Le protocole local du service prévoit une angiographie. " * 5).encode(), "text/plain"))).json()
-    did = next(d["id"] for d in docs if d["title"] == "protocole")
-    m = ask(doc=did)
-    assert m["chat"]["title"] == "protocole" and m["messages"][0]["kind"] == "file" and m["messages"][1]["data"]["parts"] >= 1
     assert client.post("/api/chats", json=dict(exam=99999)).status_code == 404 and client.post("/api/chats", json=dict(text=" ")).status_code == 422
     p = account(client, "ChatCinq")
     assert p.get("/api/chats").status_code == 401 and p.get(f"/api/chats/{cid}").status_code == 401      # un patient ne lit pas le médecin

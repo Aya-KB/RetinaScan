@@ -99,6 +99,24 @@ def open_doctor(admin, browser, name, number, password):
     return did
 
 
+def new_patient(code=None, name=None, diabetes=None, doctor="Dr Test"):
+    """Dossier d'un patient suivi par ce médecin. Dans l'application, seul le patient crée son dossier, en s'inscrivant."""
+    from api.clinic import db, next_code, now
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        did = c.execute("SELECT id FROM doctors WHERE name = ?", (doctor,)).fetchone()[0]
+        return c.execute("INSERT INTO patients(code, name, diabetes, created_at, doctor_id) VALUES (?,?,?,?,?)", (code or next_code(c), name, diabetes, now(), did)).lastrowid
+
+
+def give_access(pid):
+    """Accès d'un patient, avec un mot de passe provisoire."""
+    from api.clinic import db
+    from api.portal import create_access
+    with db() as c:
+        boss = c.execute("SELECT * FROM doctors WHERE is_admin = 1 AND closed_at IS NULL").fetchone()
+    return create_access(pid, boss)
+
+
 def agree(p, doctor="Dr Test"):
     """Le patient donne son accord et choisit son médecin."""
     did = next(d["id"] for d in p.get("/api/portal/doctors").json() if d["name"] == doctor)

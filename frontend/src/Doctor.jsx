@@ -10,7 +10,6 @@ import { ExamInsight, LesionTable } from "./Insight.jsx";
 import { locale, tr } from "./lang.js";
 
 const EYES = ["Non précisé", "Œil droit", "Œil gauche"];
-const DIABETES = ["Non précisé", "Type 1", "Type 2", "Gestationnel", "Autre"];
 const STATUS = { ai: "IA seule", pending: "À valider", validated: "Validé", corrected: "Corrigé" };
 const STATUS_COLOR = { ai: "#5a5e7d", pending: "#d9962b", validated: "#2e8b6a", corrected: "#2b3fd6" };
 const EYE_COLOR = { "Œil droit": "#2b3fd6", "Œil gauche": "#a02c86", "Non précisé": "#5a5e7d" };
@@ -157,34 +156,6 @@ export function AuthForm({ status, onDone, admin = false, active = true }) {
       {!status.first && !admin && <p className="signup">{asking ? "Vous avez déjà un compte ?" : "Pas encore de compte ?"} <button type="button" className="link" onClick={swap}>{asking ? "Se connecter" : "Créer un compte"}</button></p>}
     </form>
     </div>
-  );
-}
-
-export function NewPatientForm({ onCreated, onCancel, patient }) {      // patient : dossier à corriger ; sans lui, nouveau dossier
-  const [f, setF] = useState({ name: patient?.name || "", birth_year: patient?.birth_year || "", diabetes: patient?.diabetes || "Non précisé", since: patient?.diabetes_since || "" });
-  const [err, setErr] = useState(null);
-  const submit = async (e) => {
-    e.preventDefault(); setErr(null);
-    try {
-      const p = await api(patient ? `/patients/${patient.id}` : "/patients", { method: patient ? "PUT" : "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: f.name.trim() || null, birth_year: f.birth_year ? Number(f.birth_year) : null, diabetes: f.diabetes === "Non précisé" ? null : f.diabetes, diabetes_since: f.since ? Number(f.since) : null }) });
-      onCreated(p);
-    } catch (x) { setErr(x.message); }
-  };
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  return (
-    <form className="mini-form" onSubmit={submit}>
-      <h3>{patient ? "Modifier le patient" : "Nouveau patient"}</h3>
-      {!patient && <p className="muted small">Le numéro de dossier est attribué automatiquement.</p>}
-      <label>Nom (facultatif)<input value={f.name} onChange={set("name")} /></label>
-      <div className="row2">
-        <label>Année de naissance<input type="number" min="1900" max="2100" value={f.birth_year} onChange={set("birth_year")} /></label>
-        <label>Diabète<select value={f.diabetes} onChange={set("diabetes")}>{DIABETES.map((d) => <option key={d}>{d}</option>)}</select></label>
-        <label>Diabétique depuis (année)<input type="number" min="1920" max={new Date().getFullYear()} value={f.since} onChange={set("since")} /></label>
-      </div>
-      {err && <p className="error">{err}</p>}
-      <div className="row2"><button className="primary">{patient ? "Enregistrer" : "Créer"}</button><button type="button" className="secondary" onClick={onCancel}>Annuler</button></div>
-    </form>
   );
 }
 

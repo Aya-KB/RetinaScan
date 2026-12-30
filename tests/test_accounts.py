@@ -4,7 +4,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import PRO, agree, fake_fundus, png, open_doctor
+from tests.conftest import PRO, agree, fake_fundus, new_patient, open_doctor, png
 
 PW = "nouveaumotdepasse"
 
@@ -167,7 +167,7 @@ def test_admin_only_views_and_deletes(client):
         assert call(f"/api/admin/{url}", json=body).status_code in (404, 405), url
     assert client.delete(f"/api/admin/patients/{pid}/access").status_code in (404, 405)
     assert (find(client, "Dr Intact"), rows("SELECT * FROM patients WHERE id = ?", pid)) == before and find(client, "Dr Pirate") is None
-    alone = client.post("/api/patients", json=dict(name="Sans Acces")).json()["id"]
+    alone = new_patient(name="Sans Acces")
     assert client.post(f"/api/admin/patients/{alone}/access").status_code == 404      # il ne crée pas d'accès
     new = client.post(f"/api/admin/patients/{pid}/access").json()                     # mais il dépanne un mot de passe oublié
     assert new["username"] == "intact@gmail.com" and p.get("/api/portal/record").status_code == 401
@@ -175,11 +175,15 @@ def test_admin_only_views_and_deletes(client):
     assert client.delete(f"/api/admin/patients/{pid}").json() == dict(archived=False) and client.delete(f"/api/admin/doctors/{did}").status_code == 200
 
 
-def test_doctor_corrects_his_patient(client):
-    pid = client.post("/api/patients", json=dict(code="CORR-1", name="Faux Nom")).json()["id"]
-    assert client.put(f"/api/patients/{pid}", json=dict(name="Vrai Nom", birth_year=1960, diabetes="Type 2", diabetes_since=2001)).status_code == 200
-    got = client.get(f"/api/patients/{pid}").json()["patient"]
-    assert (got["code"], got["name"], got["birth_year"], got["diabetes"], got["diabetes_since"]) == ("CORR-1", "Vrai Nom", 1960, "Type 2", 2001)
+def test_doctor_only_reads_the_identity(client):
+    """Le médecin n'ajoute pas de patient, ne change pas ses informations et ne touche pas à son accès. La bibliothèque n'existe plus."""
+    p, pid = patient("lecture@gmail.com", "Dr Test")
+    before = rows("SELECT * FROM patients WHERE id = ?", pid), rows("SELECT * FROM patient_accounts WHERE patient_id = ?", pid)
+    for method, url in (("POST", "patients"), ("PUT", f"patients/{pid}"), ("PUT", f"patients/{pid}/clinical"), ("GET", f"patients/{pid}/access"), ("POST", f"patients/{pid}/access"),
+                        ("DELETE", f"patients/{pid}/access"), ("GET", "library"), ("POST", "library")):
+        assert client.request(method, f"/api/{url}", json=dict(name="Pirate", diabetes_since=2001)).status_code in (404, 405), (method, url)
+    assert (rows("SELECT * FROM patients WHERE id = ?", pid), rows("SELECT * FROM patient_accounts WHERE patient_id = ?", pid)) == before
+    assert client.get(f"/api/patients/{pid}").json()["patient"]["name"] == "Patient Test" and p.get("/api/portal/record").status_code == 200
 
 
 def test_assistant_use_and_history(client):
@@ -215,17 +219,13 @@ def test_assistant_use_and_history(client):
 
 
 def test_record_number_is_automatic(client):
-    """Patient et médecin : l'application donne le numéro suivant, jamais deux fois le même."""
-    last = client.post("/api/patients", json=dict(name="Numero Un")).json()["code"]
-    follow = lambda n: f"P-{int(last[2:]) + n:04d}"
-    assert last.startswith("P-") and client.post("/api/patients", json=dict(name="Numero Deux")).json()["code"] == follow(1)
-    _, pid = patient("numero@gmail.com")
-    assert rows("SELECT code FROM patients WHERE id = ?", pid)[0][0] == follow(2)
-    assert client.post("/api/patients", json=dict(code=last)).status_code == 409
+    """L'application donne le numéro suivant, jamais deux fois le même."""
+    codes = [rows("SELECT code FROM patients WHERE id = ?", patient(f"numero{i}@gmail.com")[1])[0][0] for i in range(3)]
+    assert codes == [f"P-{int(codes[0][2:]) + i:04d}" for i in range(3)]
 
 
 def test_register_fills_the_profile(client):
-    """Ce que le patient saisit à l'inscription est dans son profil ; il complète ce qui manque, sans changer le diabète déjà enregistré."""
+    """Ce que le patient saisit à l'inscription est dans son profil ; il le corrige lui-même."""
     p, base = browser(), dict(name="Profil Complet", password=PW, birth_year=1960)
     join = lambda c, **k: c.post("/api/portal/register", json=dict(base, **k)).status_code
     assert join(p, username="p1@gmail.com", diabetes="Type 2", diabetes_since=1950) == 400
@@ -234,7 +234,8 @@ def test_register_fills_the_profile(client):
     health = lambda email: tuple(rows("SELECT birth_year, diabetes, diabetes_since FROM patients p JOIN patient_accounts a ON a.patient_id = p.id WHERE a.username = ?", email)[0])
     assert health("p1@gmail.com") == (1960, "Type 2", 2010)
     edit = lambda c, email, **k: c.put("/api/portal/profile", json=dict(name="Profil Complet", username=email, birth_year=1961, **k)).status_code
-    assert edit(p, "p1@gmail.com", diabetes="Type 1", diabetes_since=1999) == 200 and health("p1@gmail.com") == (1961, "Type 2", 2010)
+    assert edit(p, "p1@gmail.com", diabetes="Type 1", diabetes_since=1999) == 200 and health("p1@gmail.com") == (1961, "Type 1", 1999)
+    assert edit(p, "p1@gmail.com", diabetes="Type 1", diabetes_since=1950) == 400
     q = browser()
     assert join(q, username="p2@gmail.com") == 200 and health("p2@gmail.com") == (1960, None, None)
     assert edit(q, "p2@gmail.com", diabetes="Type 1", diabetes_since=1999) == 200 and health("p2@gmail.com") == (1961, "Type 1", 1999)

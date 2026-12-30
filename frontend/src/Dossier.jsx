@@ -57,7 +57,7 @@ export default function Dossier({ user, go, onLogout }) {
         </section>
       </div>
       {err && <p className="error" role="alert">{err}</p>}
-      <p className="muted small">Une information est fausse ? Demandez à votre médecin de la corriger. Ce dossier ne remplace pas celui de l'hôpital ou du cabinet.</p>
+      <p className="muted small">Une information personnelle est fausse ? Corrigez-la dans « Mon compte ». Pour un résultat, demandez à votre médecin. Ce dossier ne remplace pas celui de l'hôpital ou du cabinet.</p>
     </div>
   );
 }

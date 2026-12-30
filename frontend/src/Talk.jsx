@@ -18,7 +18,7 @@ const P = QUICK.patient, AFTER = {      // questions proposées au patient aprè
   next: ["Comment protéger mes yeux ?", P[0]], sent: ["Quels sont les stades de la maladie ?", P[4]],
 };
 const INTRO = {
-  patient: "Posez une question sur vos yeux, ou importez une image de votre rétine.", doctor: "Cherchez un patient ou une source, ou importez une image ou un document.",
+  patient: "Posez une question sur vos yeux, ou importez une image de votre rétine.", doctor: "Cherchez un patient ou une source, ou importez une image.",
 };
 const FOOT = {
   patient: "L'assistant aide à comprendre, il ne pose pas de diagnostic. Baisse soudaine de la vue ou douleur : consultez tout de suite.",
@@ -93,13 +93,13 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
     try { const r = await api(`${base}/messages/${m.id}/vote`, { ...json({ vote: m.vote === v ? 0 : v }), method: "PUT" }); setMsgs((l) => l.map((x) => (x.id === m.id && !x.me ? { ...x, vote: r.vote } : x))); } catch (e) { fail(e); }
   };
 
-  const send = async (question, { exam, doc, title } = {}) => {
+  const send = async (question, { exam } = {}) => {
     const q = question.trim();
-    if (busy || (q.length < 2 && !exam && !doc)) return;
+    if (busy || (q.length < 2 && !exam)) return;
     setErr(null); setBusy(true); setText("");
-    setMsgs((l) => [...l, { id: "temp", me: true, text: q, kind: exam ? "image" : doc ? "file" : null, data: { exam, title } }]);
+    setMsgs((l) => [...l, { id: "temp", me: true, text: q, kind: exam ? "image" : null, data: { exam } }]);
     try {
-      const r = await api(base, json({ chat: cid.current, text: q, exam, doc, lang: getLang() }));
+      const r = await api(base, json({ chat: cid.current, text: q, exam, lang: getLang() }));
       if (alive.current) setMsgs((l) => [...l.filter((m) => m.id !== "temp"), ...r.messages]);
       cid.current = r.chat.id; onChat(r.chat, alive.current);
     } catch (e) {
@@ -120,16 +120,11 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
     } catch { setErr("La dictée ne répond pas. Écrivez votre question."); }
   };
   const attach = () => picker.current.click();
-  const take = async (f) => {      // fichier choisi, glissé ou collé
+  const take = (f) => {      // fichier choisi, glissé ou collé
     if (!f || busy) return;
     setErr(null);
     if (/^image\/(png|jpeg)$/.test(f.type)) return setFile(f);
-    if (!doctor || !/\.(pdf|txt|md)$/i.test(f.name)) return setErr(doctor ? "Formats acceptés : image JPG ou PNG, document PDF, TXT ou MD." : "Formats acceptés : image JPG ou PNG.");
-    const body = new FormData();
-    body.append("file", f); setBusy(true);
-    let doc;
-    try { doc = (await api("/library", { method: "POST", body })).reduce((a, b) => (b.id > a.id ? b : a)); } catch (e) { fail(e); } finally { setBusy(false); }
-    if (doc && alive.current) send("", { doc: doc.id, title: doc.title });
+    setErr("Formats acceptés : image JPG ou PNG.");
   };
   const sent = async (id) => { setFile(undefined); await onData(); send("", { exam: id }); };
 
@@ -146,7 +141,6 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
         {msgs.map((m) => m.me ? (
           <div key={m.id} className="turn me">
             {m.kind === "image" && <img src={picture(m.data.exam)} alt={tr("Image envoyée")} />}
-            {m.kind === "file" && <span className="file" translate="no"><Icon name="reports" />{m.data.title}</span>}
             {m.text && <p translate="no">{m.text}</p>}
           </div>
         ) : (
@@ -178,8 +172,8 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
           <textarea ref={field} rows="1" value={text} maxLength="500" onChange={(e) => setText(e.target.value)} placeholder={mic ? "Parlez maintenant…" : "Posez votre question…"} aria-label="Votre question"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} onPaste={(e) => { const f = e.clipboardData.files[0]; if (f) { e.preventDefault(); take(f); } }} />
           <div className="composer-row">
-            <input ref={picker} type="file" accept={doctor ? "image/png,image/jpeg,.pdf,.txt,.md" : "image/png,image/jpeg"} hidden onChange={(e) => { take(e.target.files[0]); e.target.value = ""; }} />
-            <button type="button" className="round text" onClick={attach} title={doctor ? "Importer une image ou un document" : "Importer une image de la rétine"}><Icon name="plus" />Importer</button>
+            <input ref={picker} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { take(e.target.files[0]); e.target.value = ""; }} />
+            <button type="button" className="round text" onClick={attach} title="Importer une image de la rétine"><Icon name="plus" />Importer</button>
             <i />
             {canListen && <button type="button" className={`round ${mic ? "live" : ""}`} onClick={dictate} aria-pressed={!!mic} title={mic ? "Arrêter" : "Parler"} aria-label={mic ? "Arrêter" : "Parler"}><Icon name={mic ? "stop" : "mic"} /></button>}
             <button className="round go" disabled={busy || text.trim().length < 2} title="Envoyer" aria-label="Envoyer"><Icon name="send" /></button>

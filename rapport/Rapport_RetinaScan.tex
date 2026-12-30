@@ -243,7 +243,7 @@ FastAPI expose les modèles et les données sous forme d'une API REST en Python.
 \subsection{React et Vite}
 React, associé à l'outil Vite, permet de construire les trois espaces de l'application avec des composants réutilisables.
 \subsection{Kaggle, Git et tests automatisés}
-Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 81 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
+Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 80 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
 
 \section*{Conclusion}
 Ce chapitre a présenté les notions et les outils à la base de RetinaScan. Le chapitre suivant précise les besoins auxquels la solution doit répondre.
@@ -257,7 +257,7 @@ Une aide au dépistage s'adresse à des personnes dont les attentes sont très d
 \subsection{Patient}
 Le patient choisit son médecin, envoie une image et reçoit aussitôt le résultat de l'analyse automatique. S'il le souhaite, il demande au médecin de le vérifier. Il consulte son dossier médical et ses comptes rendus, demande un rendez-vous, suit ses mesures et pose des questions à un assistant. Il a besoin d'un langage simple, dans sa langue, et doit savoir qui a ouvert son dossier.
 \subsection{Médecin}
-Le médecin suit uniquement les patients qu'il a ajoutés ou qui l'ont choisi. Il gère leurs dossiers et leurs archives, ajoute des images, relit la proposition de l'IA, puis la valide ou la corrige. Il fixe ses horaires et répond aux demandes de rendez-vous. Il a besoin de comprendre la décision du modèle et de repérer rapidement les cas prioritaires. Sa décision remplace toujours celle de l'IA.
+Le médecin suit uniquement les patients qui l'ont choisi. Il consulte leurs dossiers, gère les archives, ajoute des images, relit la proposition de l'IA, puis la valide ou la corrige. Il fixe ses horaires et répond aux demandes de rendez-vous. Il a besoin de comprendre la décision du modèle et de repérer rapidement les cas prioritaires. Sa décision remplace toujours celle de l'IA.
 \subsection{Administrateur}
 L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur compte, voit et supprime les comptes, suit l'activité, règle l'application et gère les sauvegardes. Son compte est distinct de celui d'un médecin et n'ouvre aucun dossier médical : il voit l'identité et les accès, et ses statistiques sont des totaux anonymes.
 
@@ -420,7 +420,7 @@ Le dossier réunit le degré lu sur l'image et les données cliniques : durée d
 \subsection{Rendez-vous}
 Le médecin indique ses jours, ses heures, la durée d'un rendez-vous et ses absences. L'application en déduit les créneaux libres des 60 prochains jours. Le patient en choisit un et donne un motif ; le créneau est réservé dès la demande, ce qui empêche deux patients de prendre le même. Le médecin confirme, ou refuse en expliquant pourquoi, et le patient reçoit une notification dans l'application. Un patient ne peut avoir qu'un seul rendez-vous à venir. S'il change de médecin, ce rendez-vous est annulé.
 
-\subsection{Assistant et bibliothèque}
+\subsection{Assistant}
 \begin{figure}[H]\centering\begin{tikzpicture}[node distance=0.55cm and 1cm]
 \node[b] (q) {Question écrite ou dictée};\node[b,below=of q] (u) {Signes d'urgence ?};\node[b,right=of u] (c) {Consulter immédiatement};
 \node[b,below=of u] (n) {Demande sur le dossier ?};\node[b,right=of n] (e) {Réponse tirée des examens :\\ résultat, comparaison, résumé};
@@ -430,7 +430,7 @@ Le médecin indique ses jours, ses heures, la durée d'un rendez-vous et ses abs
 \end{tikzpicture}\caption{Fonctionnement de l'assistant (espace patient)}\end{figure}
 Un bouton ouvre le même assistant dans l'espace patient et dans l'espace médecin. Les conversations sont enregistrées : on peut les rechercher, les épingler, les renommer ou les supprimer. L'utilisateur écrit ou dicte sa question, importe une image et peut écouter la réponse. Il peut aussi l'évaluer avec \og J'aime \fg{} ou \og Je n'aime pas \fg{}.
 
-Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossier, et les signes d'urgence sont recherchés avant toute réponse. Le médecin recherche parmi ses patients, consulte les sources cliniques et les documents PDF qu'il a ajoutés, ou lance l'analyse d'une image. La dictée utilise le service vocal du navigateur, qui peut transmettre la voix à l'extérieur : l'application demande donc un accord avant la première utilisation.
+Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossier, et les signes d'urgence sont recherchés avant toute réponse. Le médecin recherche parmi ses patients, consulte les sources cliniques ou lance l'analyse d'une image. La dictée utilise le service vocal du navigateur, qui peut transmettre la voix à l'extérieur : l'application demande donc un accord avant la première utilisation.
 
 \section{Sécurité et gestion des comptes}
 \begin{itemize}
@@ -445,6 +445,7 @@ Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossi
 \item Un dossier qui contient des examens ou des mesures n'est jamais supprimé : il est archivé avec ses images. Le patient d'un dossier archivé ne peut plus se connecter.
 \item Supprimer son propre compte demande le mot de passe. L'accès est effacé, mais les comptes rendus déjà signés gardent le nom du médecin. Le compte de l'administrateur ne peut pas être supprimé.
 \item Un médecin qui change de nom, de spécialité ou de numéro d'Ordre doit être vérifié de nouveau par l'administrateur.
+\item Le patient crée son compte et corrige lui-même ses informations personnelles. Le médecin ne peut ni l'ajouter, ni modifier son identité, ni changer son mot de passe.
 \item L'administrateur ne peut ni ajouter ni modifier un compte. Il peut le voir, le supprimer ou remplacer un mot de passe oublié. Il ne voit aucune donnée médicale.
 \item Les sauvegardes sont chiffrées avec AES-256-GCM. La clé est dérivée par scrypt d'un mot de passe choisi par l'administrateur, qui n'est enregistré nulle part. Un fichier modifié ou incomplet est refusé.
 \item Les connexions, validations, archivages et modifications de comptes sont inscrites dans un journal. Il peut être filtré par type de compte ou par personne.
@@ -457,7 +458,7 @@ Un nom ne suffit pas pour ouvrir des dossiers médicaux. Le médecin qui demande
 Chaque patient est rattaché à un seul médecin. Les autres ne voient ni son dossier ni ses images, y compris dans la recherche, les alertes, l'assistant, les statistiques, les exports et les archives. La restriction est appliquée par l'API et non par la seule interface. Le patient choisit son médecin et peut en changer.
 
 \subsection*{Accord du patient et suivi des consultations}
-À la première connexion, le patient lit ce qui est enregistré, qui peut le voir et à quoi cela sert. Sans son accord, aucune image n'est analysée. Il peut le retirer à tout moment ; son dossier médical reste alors conservé par son médecin. Chaque ouverture d'un dossier par un médecin est enregistrée, au plus une fois par heure, et le patient en voit la liste. Pour un patient sans compte, l'accord doit être recueilli par le médecin, hors de l'application.
+À la première connexion, le patient lit ce qui est enregistré, qui peut le voir et à quoi cela sert. Sans son accord, aucune image n'est analysée. Il peut le retirer à tout moment ; son dossier médical reste alors conservé par son médecin. Chaque ouverture d'un dossier par un médecin est enregistrée, au plus une fois par heure, et le patient en voit la liste.
 
 Le prototype est prévu pour un usage local. Il n'utilise ni HTTPS ni chiffrement de la base active, ce qui serait indispensable pour un vrai déploiement.
 

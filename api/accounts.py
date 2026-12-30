@@ -157,7 +157,7 @@ class PatientIdentity(Health):
 
 @router.put("/portal/profile")
 def edit_patient_me(body: PatientIdentity, a=Depends(current_patient)):
-    """Le patient complète le diabète s'il manque ; une valeur déjà enregistrée n'est corrigée que par le médecin."""
+    """Le patient corrige lui-même ses informations ; le médecin les voit mais ne les modifie pas."""
     name = " ".join(body.name.split())
     if a["must_change"]:
         raise HTTPException(403, "Changez d'abord votre mot de passe provisoire.")
@@ -165,10 +165,8 @@ def edit_patient_me(body: PatientIdentity, a=Depends(current_patient)):
         raise HTTPException(400, "Indiquez un nom complet.")
     with db() as c:
         edit_login(c, a["patient_id"], body.username)
-        old = c.execute("SELECT diabetes, diabetes_since FROM patients WHERE id = ?", (a["patient_id"],)).fetchone()
-        since = old["diabetes_since"] or body.diabetes_since
-        check_health(body.birth_year, since)
-        c.execute("UPDATE patients SET name = ?, birth_year = ?, diabetes = ?, diabetes_since = ? WHERE id = ?", (name, body.birth_year, old["diabetes"] or body.diabetes, since, a["patient_id"]))
+        check_health(body.birth_year, body.diabetes_since)
+        c.execute("UPDATE patients SET name = ?, birth_year = ?, diabetes = ?, diabetes_since = ? WHERE id = ?", (name, body.birth_year, body.diabetes, body.diabetes_since, a["patient_id"]))
         p = c.execute("SELECT p.code, a.username FROM patients p JOIN patient_accounts a ON a.patient_id = p.id WHERE p.id = ?", (a["patient_id"],)).fetchone()
         log(c, p["code"], "Informations modifiées par le patient", p["code"])
     return dict(name=name, username=p["username"])

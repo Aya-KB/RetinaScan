@@ -368,4 +368,10 @@ export const PRO = {
   "Conversation supprimée": ["Conversation deleted", "حُذفت محادثة"],
   "Réponse de l'assistant aimée": ["Assistant answer liked", "أعجبه جواب المساعد"],
   "Réponse de l'assistant pas aimée": ["Assistant answer disliked", "لم يعجبه جواب المساعد"],
+  "Les patients qui vous ont choisi. Les autres médecins ne les voient pas.": ["The patients who chose you. Other doctors cannot see them.", "المرضى الذين اختاروك. لا يراهم الأطباء الآخرون."],
+  "Aucun patient pour le moment. Un patient apparaît ici quand il crée son compte et vous choisit.": ["No patients yet. A patient appears here after creating an account and choosing you.", "لا يوجد مرضى حاليا. يظهر المريض هنا عندما ينشئ حسابه ويختارك."],
+  "Un patient sans compte ne sera plus suivi par un médecin.": ["A patient without an account will no longer be followed by a doctor.", "المريض الذي ليس لديه حساب لن يتابعه أي طبيب."],
+  "Bonjour. Je cherche dans les sources cliniques, ou dans les dossiers si vous parlez de patients.": ["Hello. I search the clinical sources, or the records if you ask about patients.", "مرحبا. أبحث في المصادر السريرية، أو في الملفات إذا سألت عن المرضى."],
+  "Je n'ai rien trouvé dans les sources. Reformulez votre question.": ["I found nothing in the sources. Please rephrase your question.", "لم أجد شيئا في المصادر. أعد صياغة سؤالك."],
+  "Cherchez un patient ou une source, ou importez une image.": ["Search for a patient or a source, or import an image.", "ابحث عن مريض أو مصدر، أو أضف صورة."],
 };

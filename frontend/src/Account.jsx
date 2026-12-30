@@ -70,8 +70,8 @@ function EditProfile({ space, user, record, onEnd }) {
       <label>Identifiant<input required={patient || !!user.username} maxLength="80" value={f.username} onChange={set("username")} placeholder="nom@gmail.com" autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck="false" dir="ltr" /></label>
       {patient ? (
         <>
-          <HealthFields f={f} set={set} record={record} />
-          <p className="muted small">{record.diabetes ? "Votre identifiant sert à vous connecter. Pour le diabète, demandez la correction à votre médecin." : "Complétez votre diabète si vous le connaissez. Ensuite, seul votre médecin pourra le corriger."}</p>
+          <HealthFields f={f} set={set} />
+          <p className="muted small">Votre identifiant sert à vous connecter. Votre médecin voit vos informations de santé.</p>
         </>
       ) : <p className="muted small">{user.username ? "Votre identifiant sert à vous connecter." : "Vous vous connectez avec votre nom. Vous pouvez ajouter ici un identifiant."}</p>}
       {doctor && <><ProFields f={f} set={set} /><p className="muted small">Si vous changez votre nom, votre spécialité ou votre numéro d'Ordre, un administrateur les vérifiera de nouveau.</p></>}

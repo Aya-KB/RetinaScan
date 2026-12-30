@@ -3,7 +3,7 @@ import datetime as dt
 
 import numpy as np
 
-from tests.conftest import agree, fake_fundus, png
+from tests.conftest import agree, fake_fundus, give_access, new_patient, png
 
 TODAY = dt.date.today()
 
@@ -13,7 +13,7 @@ def image(raw=None):
 
 
 def patient(c, code):
-    return c.post("/api/patients", json=dict(code=code)).json()["id"]
+    return new_patient(code=code)
 
 
 def exam(c, pid, day=TODAY, eye="Œil droit"):
@@ -79,7 +79,7 @@ def test_access_rules(client):
     pid = patient(client, "PORTAIL")
     review(client, exam(client, pid), 1)
     client.put(f"/api/patients/{pid}/followup", json=dict(due_date=(TODAY + dt.timedelta(60)).isoformat(), note="contrôle"))
-    access = client.post(f"/api/patients/{pid}/access").json()
+    access = give_access(pid)
     p = TestClient(app)
     for url in ("/api/followups", "/api/appointments", f"/api/patients/{pid}/followup"):
         assert p.get(url).status_code == 401
@@ -143,7 +143,7 @@ def test_archive_and_restore(client):
     e = exam(client, pid)
     other = exam(client, pid, eye="Œil gauche")
     review(client, e, 1)
-    access, p = client.post(f"/api/patients/{pid}/access").json(), TestClient(app)
+    access, p = give_access(pid), TestClient(app)
     p.post("/api/portal/login", json=access)
     p.post("/api/portal/password", json=dict(current=access["password"], new="nouveaumotdepasse"))
     agree(p)
@@ -160,7 +160,6 @@ def test_archive_and_restore(client):
     assert client.post(f"/api/exams/{e['id']}/comments", json=dict(text="x")).status_code == 404
     assert client.post(f"/api/patients/{pid}/archive").status_code == 404
     assert p.get("/api/portal/record").status_code == 401 and p.post("/api/portal/login", json=login).status_code == 403
-    assert client.post("/api/patients", json=dict(code="ARCHIVE")).status_code == 409
     assert next(x for x in client.get("/api/archives").json()["patients"] if x["id"] == pid)["exams_count"] == 2
     assert client.post(f"/api/patients/{pid}/restore").status_code == 200
     assert listed() and client.get(image_url).status_code == 200 and p.post("/api/portal/login", json=login).status_code == 200
