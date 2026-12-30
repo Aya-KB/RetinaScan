@@ -428,7 +428,7 @@ Le médecin indique ses jours, ses heures, la durée d'un rendez-vous et ses abs
 \node[b,below=of r] (p) {Passages et sources affichés};\node[b,below=of p] (o) {Reformulation locale (facultative)};
 \draw[f] (q)--(u);\draw[f] (u)--node[above,font=\footnotesize]{oui}(c);\draw[f] (u)--node[right,font=\footnotesize]{non}(n);\draw[f] (n)--node[above,font=\footnotesize]{oui}(e);\draw[f] (n)--node[right,font=\footnotesize]{non}(r);\draw[f] (f1)--(r);\draw[f] (r)--(p);\draw[f] (p)--(o);
 \end{tikzpicture}\caption{Fonctionnement de l'assistant (espace patient)}\end{figure}
-Un bouton ouvre le même assistant dans l'espace patient et dans l'espace médecin. Les conversations sont enregistrées : on peut les rechercher, les épingler, les renommer ou les supprimer. L'utilisateur écrit ou dicte sa question, importe une image et peut écouter la réponse. Il peut aussi l'évaluer avec \og J'aime \fg{} ou \og Je n'aime pas \fg{}.
+Un bouton ouvre le même assistant, nommé RetinaIA, dans l'espace patient et dans l'espace médecin. Les conversations sont enregistrées : on peut les rechercher, les épingler, les renommer ou les supprimer. L'utilisateur écrit ou dicte sa question, importe une image et peut écouter la réponse. Il peut aussi l'évaluer avec \og J'aime \fg{} ou \og Je n'aime pas \fg{}.
 
 L'assistant répond aussi aux phrases de politesse et peut raccourcir sa réponse précédente si on le lui demande. Il indique qu'il n'a pas l'information lorsqu'aucune fiche ne traite le sujet, et rappelle sa spécialité lorsque la question sort du domaine. Ces cas sont reconnus par des règles écrites : aucune réponse n'est inventée.
 

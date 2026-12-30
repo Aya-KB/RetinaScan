@@ -63,7 +63,7 @@ function About({ mode, onBack }) {
   return (
     <div className="about">
       <Logo />
-      <h2>À propos de l'assistant</h2>
+      <h2>À propos de RetinaIA</h2>
       <h3>Ce qu'il fait</h3>
       <ul>{ABOUT[mode].map((x) => <li key={x}>{x}</li>)}</ul>
       <h3>Ses limites</h3>
@@ -119,10 +119,10 @@ export default function Assistant({ mode, onLogout, onSent, onOpen, onAccount })
   return (
     <div className={`chat screen-only ${open ? "is-open" : ""}`} lang={htmlLang()} dir={dir()}>
       {(open || used) && (
-        <div className={`chat-panel ${side ? "with-side" : ""} ${full ? "full" : ""}`} role="dialog" aria-label="Assistant" hidden={!open}>
+        <div className={`chat-panel ${side ? "with-side" : ""} ${full ? "full" : ""}`} role="dialog" aria-label="RetinaIA" hidden={!open}>
           {side && (
             <aside className="pside">
-              <div className="side-top"><Logo /><b>Assistant</b><button className="ghost" onClick={() => setSide(false)} title="Masquer l'historique" aria-label="Masquer l'historique"><Icon name="side" /></button></div>
+              <div className="side-top"><Logo /><div><b>RetinaIA</b><small>Rétinopathie diabétique</small></div><button className="ghost" onClick={() => setSide(false)} title="Masquer l'historique" aria-label="Masquer l'historique"><Icon name="side" /></button></div>
               <button className="newchat" onClick={() => show(null)}><Icon name="plus" />Nouvelle conversation</button>
               {chats.length > 4 && <input type="search" placeholder="Rechercher" aria-label="Rechercher une conversation" value={q} onChange={(e) => setQ(e.target.value)} />}
               <div className="pchats">
@@ -141,7 +141,7 @@ export default function Assistant({ mode, onLogout, onSent, onOpen, onAccount })
               {!side && <button className="ghost" onClick={() => setSide(true)} title="Afficher l'historique" aria-label="Afficher l'historique"><Icon name="side" /></button>}
               <b dir="auto" translate={current?.title ? "no" : undefined}>{about ? "À propos" : current?.title || (cur.id ? "Image envoyée" : "Nouvelle conversation")}</b>
               <button className="ghost grow" onClick={grow} title={full ? "Réduire" : "Agrandir"} aria-label={full ? "Réduire" : "Agrandir"}><Icon name={full ? "shrink" : "grow"} /></button>
-              <button className="ghost" onClick={close} title="Fermer l'assistant" aria-label="Fermer l'assistant"><Icon name="close" /></button>
+              <button className="ghost" onClick={close} title="Fermer RetinaIA" aria-label="Fermer RetinaIA"><Icon name="close" /></button>
             </div>
             {err && <p className="error" role="alert">{err}</p>}
             {about && <About mode={mode} onBack={() => setAbout(false)} />}
@@ -152,7 +152,7 @@ export default function Assistant({ mode, onLogout, onSent, onOpen, onAccount })
           </div>
         </div>
       )}
-      <button className="chat-fab" onClick={() => (open ? close() : setOpen(true))} aria-expanded={open}>{open ? <Icon name="close" /> : <Logo />}{open ? "Fermer" : "Assistant"}</button>
+      <button className="chat-fab" onClick={() => (open ? close() : setOpen(true))} aria-expanded={open}>{open ? <Icon name="close" /> : <Logo />}{open ? "Fermer" : "RetinaIA"}</button>
     </div>
   );
 }

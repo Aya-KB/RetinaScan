@@ -18,7 +18,7 @@ const P = QUICK.patient, AFTER = {      // questions proposées au patient aprè
   next: ["Comment protéger mes yeux ?", P[0]], sent: ["Quels sont les stades de la maladie ?", P[4]],
 };
 const INTRO = {
-  patient: "Posez une question sur vos yeux, ou importez une image de votre rétine.", doctor: "Cherchez un patient ou une source, ou importez une image.",
+  patient: "Je suis RetinaIA. Posez une question sur vos yeux, ou importez une image de votre rétine.", doctor: "Je suis RetinaIA. Cherchez un patient ou une source, ou importez une image.",
 };
 const FOOT = {
   patient: "RetinaIA est une IA et peut se tromper. Vérifiez les informations importantes auprès de votre médecin.",
@@ -147,17 +147,18 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
           <div key={m.id} className={`turn bot ${m.kind === "urgent" ? "urgent" : ""}`}>
             <Logo />
             <div>
+              <b className="who">RetinaIA</b>
               <div id={`${mode}${m.id}`} className="turn-body"><Reply m={m} mode={mode} data={data} onAttach={attach} onOpen={onOpen} onChange={onData} /></div>
               <div className="turn-tools">
                 <button className="tool" onClick={() => copy(m.id)}><Icon name={copied === m.id ? "check" : "copy"} />{copied === m.id ? "Copié" : "Copier"}</button>
                 {canSpeak && <button className="tool" onClick={() => aloud(m.id)} aria-pressed={reading === m.id}><Icon name={reading === m.id ? "stop" : "sound"} />{reading === m.id ? "Arrêter" : "Écouter"}</button>}
-                <button className="tool liked" onClick={() => vote(m, 1)} aria-pressed={m.vote === 1}><Icon name="like" />J'aime</button>
-                <button className="tool disliked" onClick={() => vote(m, -1)} aria-pressed={m.vote === -1}><Icon name="dislike" />Je n'aime pas</button>
+                <button className="tool liked" onClick={() => vote(m, 1)} aria-pressed={m.vote === 1} title="J'aime" aria-label="J'aime"><Icon name="like" /></button>
+                <button className="tool disliked" onClick={() => vote(m, -1)} aria-pressed={m.vote === -1} title="Je n'aime pas" aria-label="Je n'aime pas"><Icon name="dislike" /></button>
               </div>
             </div>
           </div>
         ))}
-        {busy && <p className="thinking" role="status"><Logo />Recherche en cours…</p>}
+        {busy && <p className="thinking" role="status"><Logo /><span className="dots"><i /><i /><i /></span><span>Recherche en cours…</span></p>}
         {!empty && suggestions}
       </div>
       <div className="talk-foot">

@@ -145,8 +145,8 @@ function Preferences({ space, lang, onLang, theme, onTheme }) {
       <Choice label="Apparence" value={theme} onPick={onTheme} options={[["light", "Mode clair", "sun"], ["dark", "Mode sombre", "moon"]]} />
       {space !== "admin" && (
         <>
-          <h3>Assistant</h3>
-          <Toggle name="assistant-grand" title="Ouvrir en grand écran" text="L'assistant occupe toute la fenêtre." />
+          <h3>RetinaIA</h3>
+          <Toggle name="assistant-grand" title="Ouvrir en grand écran" text="RetinaIA occupe toute la fenêtre." />
         </>
       )}
       <p className="muted small">Ces choix sont gardés dans ce navigateur.</p>

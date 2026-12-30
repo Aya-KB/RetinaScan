@@ -15,7 +15,7 @@ export const DARIJA = {
   "Vos images et les résultats validés par votre médecin.": "التصاور ديالك والنتائج اللي وافق عليها الطبيب.", "Résumé": "الملخص", "Mes mesures": "القياسات ديالي", "Demander l'avis du médecin": "طلب رأي الطبيب",
   "En cas de baisse soudaine de la vue ou de douleur, consultez sans attendre cette réponse.": "إلا نقص ليك الشوف فجأة ولا كان عندك الحريق، سير عند الطبيب وما تسناش هاد الجواب.",
   // questions et réponses
-  "Bonjour {n}": "أهلا {n}", "Posez une question sur vos yeux, ou importez une image de votre rétine.": "سول على عينيك، ولا زيد تصويرة ديال الشبكية ديالك.", "Posez votre question…": "كتب السؤال ديالك…", "Votre question": "السؤال ديالك", "Envoyer": "صيفط", "Parler": "هضر", "Parlez maintenant…": "هضر دابا…", "Écouter": "سمع", "Arrêter": "وقف",
+  "Bonjour {n}": "أهلا {n}", "Je suis RetinaIA. Posez une question sur vos yeux, ou importez une image de votre rétine.": "أنا RetinaIA. سول على عينيك، ولا زيد تصويرة ديال الشبكية ديالك.", "Posez votre question…": "كتب السؤال ديالك…", "Votre question": "السؤال ديالك", "Envoyer": "صيفط", "Parler": "هضر", "Parlez maintenant…": "هضر دابا…", "Écouter": "سمع", "Arrêter": "وقف",
   "Explique-moi mon résultat": "شرح ليا النتيجة ديالي", "Compare mon dernier examen avec le précédent": "قارن الفحص الأخير ديالي مع اللي قبل", "Est-ce que ma situation s'est aggravée ?": "واش الحالة ديالي تزادت؟", "Résume mon dossier médical": "لخص ليا الدوسي ديالي", "Quels examens dois-je effectuer ?": "شنو الفحوصات اللي خاصني ندير؟", "Montre mon évolution": "وريني التطور ديال الحالة ديالي", "Comment protéger mes yeux ?": "كيفاش نحمي عينيا؟", "Quels sont les stades de la maladie ?": "شنو هما مراحل المرض؟",
   "Bonjour ! Je peux expliquer un résultat validé, comparer vos examens ou résumer votre dossier. Que voulez-vous savoir ?": "أهلا! نقدر نشرح ليك نتيجة وافق عليها الطبيب، نقارن الفحوصات ديالك، ولا نلخص الدوسي. شنو بغيتي تعرف؟",
   "Importez une photo de votre rétine. L'IA l'analyse, puis votre médecin vérifie le résultat avant qu'il s'affiche ici.": "زيد تصويرة ديال الشبكية ديالك. الذكاء الاصطناعي كيحللها، ومن بعد الطبيب كيتأكد من النتيجة قبل ما تبان هنا.",
@@ -38,7 +38,7 @@ export const DARIJA = {
   // page des résultats
   "Mes résultats": "النتائج ديالي", "Voir le compte rendu": "شوف التقرير", "Dernier avis reçu pour l'examen du {d}.": "آخر رأي ديال الطبيب على فحص {d}.", "Votre médecin n'a pas encore rendu son avis.": "الطبيب ديالك مازال ما عطاش الرأي ديالو.",
   "Envoyez une image pour demander un premier avis.": "صيفط تصويرة باش تطلب أول رأي.", "1. Envoyez votre image. 2. Le médecin l'examine. 3. Son avis et le compte rendu apparaissent sur cette page.": "1. صيفط التصويرة ديالك. 2. الطبيب كيشوفها. 3. الرأي ديالو والتقرير غادي يبانو فهاد الصفحة.",
-  "Dernier résultat validé, examen du {d}": "آخر نتيجة وافق عليها الطبيب، فحص {d}", "Aucun avis du médecin pour le moment.": "مازال ما كاين حتى رأي ديال الطبيب.", "Fermer": "سد", "Fermer l'assistant": "سد المساعد",
+  "Dernier résultat validé, examen du {d}": "آخر نتيجة وافق عليها الطبيب، فحص {d}", "Aucun avis du médecin pour le moment.": "مازال ما كاين حتى رأي ديال الطبيب.", "Fermer": "سد", "Fermer RetinaIA": "سد RetinaIA",
   // fenêtre de l'assistant
   "Rechercher": "قلب",
   "Rechercher une conversation": "قلب على هضرة",
@@ -49,7 +49,7 @@ export const DARIJA = {
   "Désépingler": "حيد التثبيت",
   "Supprimer cette conversation ? Les examens et les dossiers ne changent pas.": "نمسح هاد الهضرة؟ الفحوصات والدوسيات ما غاديش يتبدلو.",
   "À propos": "على المساعد",
-  "À propos de l'assistant": "على المساعد",
+  "À propos de RetinaIA": "على RetinaIA",
   "Ce qu'il fait": "شنو كيدير",
   "Ses limites": "الحدود ديالو",
   "Vos données": "المعلومات ديالك",
