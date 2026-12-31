@@ -1,7 +1,7 @@
 // Conversation : questions écrites ou dictées, image ou document importé, réponses à copier ou à écouter.
 import { useEffect, useRef, useState } from "react";
 import { api } from "./shared.js";
-import { ask, dir, getLang, htmlLang, tr, withLang } from "./lang.js";
+import { LANGS, ask, dir, getLang, htmlLang, tr, withLang } from "./lang.js";
 import { AddImage } from "./PatientEvolution.jsx";
 import Reply from "./Replies.jsx";
 import Retina from "./Retina.jsx";
@@ -64,6 +64,7 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
   const [file, setFile] = useState(undefined);      // undefined : panneau fermé
   const [over, setOver] = useState(false);          // fichier glissé au-dessus de la fenêtre
   const [mic, setMic] = useState(null);
+  const [pick, setPick] = useState(false);          // choix de la langue parlée, avant l'écoute
   const [reading, setReading] = useState(null);
   const [copied, setCopied] = useState(null);
   const spoken = msgs?.filter((m) => !m.me && m.data?.lang).at(-1)?.data.lang;      // langue de la conversation
@@ -95,28 +96,29 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
     try { const r = await api(`${base}/messages/${m.id}/vote`, { ...json({ vote: m.vote === v ? 0 : v }), method: "PUT" }); setMsgs((l) => l.map((x) => (x.id === m.id && !x.me ? { ...x, vote: r.vote } : x))); } catch (e) { fail(e); }
   };
 
-  const send = async (question, { exam } = {}) => {
+  const send = async (question, { exam, voice } = {}) => {
     const q = question.trim();
     if (busy || (q.length < 2 && !exam)) return;
     setErr(null); setBusy(true); setText("");
     setMsgs((l) => [...l, { id: "temp", me: true, text: q, kind: exam ? "image" : null, data: { exam } }]);
     try {
-      const r = await api(base, json({ chat: cid.current, text: q, exam, lang: spoken || getLang() }));
+      const r = await api(base, json({ chat: cid.current, text: q, exam, lang: voice || spoken || getLang(), voice: !!voice }));
       if (alive.current) setMsgs((l) => [...l.filter((m) => m.id !== "temp"), ...r.messages]);
       cid.current = r.chat.id; onChat(r.chat, alive.current);
     } catch (e) {
       setMsgs((l) => l.filter((m) => m.id !== "temp")); setText(q); fail(e);
     } finally { setBusy(false); field.current?.focus(); }
   };
-  const dictate = () => {
-    if (mic) { mic(); return setMic(null); }
+  const openMic = () => { if (mic) { mic(); return setMic(null); } setPick(!pick); };
+  const dictate = (l) => {
+    setPick(false);
     if (!localStorage.getItem("voix-ok")) {
       if (!ask("Votre voix est transformée en texte par le service du navigateur (Google ou Microsoft) : elle quitte cet ordinateur. Continuer ?")) return;
       localStorage.setItem("voix-ok", "1");
     }
     setErr(null); hush();
     try {
-      const stop = listen({ onText: setText, onEnd: (t) => { setMic(null); if (t) send(t); },
+      const stop = listen({ lang: l, onText: setText, onEnd: (t) => { setMic(null); if (t) send(t, { voice: l }); },
         onError: (k) => { setMic(null); if (k !== "aborted") setErr(k === "not-allowed" ? "Le micro est bloqué. Autorisez-le dans le navigateur." : k === "no-speech" ? "Je n'ai rien entendu. Réessayez." : "La dictée ne répond pas. Écrivez votre question."); } });
       setMic(() => stop);
     } catch { setErr("La dictée ne répond pas. Écrivez votre question."); }
@@ -178,7 +180,9 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
             <input ref={picker} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { take(e.target.files[0]); e.target.value = ""; }} />
             <button type="button" className="round text" onClick={attach} title="Importer une image de la rétine"><Icon name="plus" />Importer</button>
             <i />
-            {canListen && <button type="button" className={`round ${mic ? "live" : ""}`} onClick={dictate} aria-pressed={!!mic} title={mic ? "Arrêter" : "Parler"} aria-label={mic ? "Arrêter" : "Parler"}><Icon name={mic ? "stop" : "mic"} /></button>}
+            {canListen && <div className="mic" onMouseDown={(e) => e.preventDefault()} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPick(false); }} onKeyDown={(e) => { if (pick && e.key === "Escape") { e.nativeEvent.stopPropagation(); setPick(false); } }}>
+              {pick && <div className="mic-langs" role="menu"><b>Vous parlez en…</b>{LANGS.map(([k, name]) => <button key={k} type="button" role="menuitem" lang={k === "ma" ? "ar-MA" : k} translate="no" autoFocus={k === (spoken || getLang())} onClick={() => dictate(k)}>{name}</button>)}</div>}
+              <button type="button" className={`round ${mic ? "live" : ""}`} onClick={openMic} aria-expanded={pick} aria-pressed={!!mic} title={mic ? "Arrêter" : "Parler"} aria-label={mic ? "Arrêter" : "Parler"}><Icon name={mic ? "stop" : "mic"} /></button></div>}
             <button className="round go" disabled={busy || text.trim().length < 2} title="Envoyer" aria-label="Envoyer"><Icon name="send" /></button>
           </div>
         </form>

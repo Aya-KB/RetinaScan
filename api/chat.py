@@ -89,10 +89,10 @@ def relocate(role, data, lang):
     return dict(data, parts=[p for old in data["parts"] for p in sources_for(role, "", lang, only=old["id"])[0]], text=None)
 
 
-def speak(c, role, messages, cid, text, lang, answer):
+def speak(c, role, messages, cid, text, body, answer):
     """Réponse dans la langue du message. « Réponds en anglais » redonne la dernière réponse dans cette langue."""
     ask = wanted(text)
-    lang = ask or detect(text, lang)
+    lang = ask or (body.lang if body.voice else detect(text, body.lang))      # question dictée : la langue a été choisie au micro
     if lang == "other":
         return "languages", {}
     if ask:
@@ -179,6 +179,7 @@ class MessageIn(BaseModel):
     text: str = Field(default="", max_length=500)
     exam: Optional[int] = None                       # image qui vient d'être envoyée ou analysée
     lang: Literal["fr", "en", "ar", "ma"] = "fr"       # langue de la conversation, utilisée si celle du message n'est pas reconnue
+    voice: bool = False                              # question dictée dans la langue « lang »
 
 
 class Space:
@@ -305,7 +306,7 @@ def patient_message(body: MessageIn, a=Depends(ready_patient)):
                 raise HTTPException(404, "Examen introuvable.")
             kind, data = "sent", dict(exam=body.exam, lang=body.lang)
         else:
-            kind, data = speak(c, "patient", "chat_messages", body.chat, text, body.lang, lambda lang: reply(c, pid, text, lang, body.chat))
+            kind, data = speak(c, "patient", "chat_messages", body.chat, text, body, lambda lang: reply(c, pid, text, lang, body.chat))
     return PATIENT.add(body.chat, pid, a["username"], text, dict(exam=body.exam) if body.exam is not None else None, kind, data)
 
 
@@ -345,7 +346,7 @@ def doctor_message(body: MessageIn, doc=Depends(current_doctor)):
             if not c.execute("SELECT 1 FROM live_exams WHERE id = ?", (body.exam,)).fetchone():
                 raise HTTPException(404, "Examen introuvable.")
             sent = dict(exam=body.exam)
-        kind, data = ("exam", dict(sent, lang=body.lang)) if sent else speak(c, "doctor", "doctor_chat_messages", body.chat, text, body.lang, lambda lang: reply_doctor(c, text, lang, doc, body.chat))
+        kind, data = ("exam", dict(sent, lang=body.lang)) if sent else speak(c, "doctor", "doctor_chat_messages", body.chat, text, body, lambda lang: reply_doctor(c, text, lang, doc, body.chat))
     return DOCTOR.add(body.chat, doc["id"], doc["name"], text, sent, kind, data)
 
 

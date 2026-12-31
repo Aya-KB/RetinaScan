@@ -224,6 +224,7 @@ export const DARIJA = {
   "Très bien. Avez-vous une autre question ?": "مزيان. عندك شي سؤال آخر؟",
   "L'IA (intelligence artificielle) est un programme informatique qui apprend à partir d'exemples. Dans RetinaScan, elle a appris à reconnaître les signes de la rétinopathie diabétique sur des photos de rétine. Elle peut se tromper : seul un médecin peut confirmer.": "الذكاء الاصطناعي برنامج ديال الحاسوب كيتعلم من الأمثلة. فـ RetinaScan تعلم يعرف العلامات ديال اعتلال الشبكية السكري فتصاور الشبكية. يقدر يغلط: غير الطبيب اللي يقدر يأكد.",
   "Écrivez en français, en anglais, en arabe ou en darija : je réponds dans votre langue.": "كتب بالفرنسية ولا الإنجليزية ولا العربية ولا الدارجة: كنجاوبك باللغة ديالك.",
+  "Vous parlez en…": "غادي تهضر بـ…",
   "Pouvez-vous écrire votre question en entier ?": "تقدر تكتب السؤال ديالك كامل؟",
   "Il n'y a pas encore de réponse à résumer. Posez d'abord une question.": "ما كاين حتى جواب نلخصو دابا. سول بعدا شي سؤال.",
   "Je suis spécialisé dans la rétinopathie diabétique et la santé des yeux. Je ne peux pas répondre à cette question.": "أنا متخصص غير فاعتلال الشبكية ديال السكري وصحة العينين. ما نقدرش نجاوب على هاد السؤال.",

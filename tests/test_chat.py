@@ -185,5 +185,7 @@ def test_answers_in_the_language_of_the_message(client):
     for q, lang in (("slt", "fr"), ("thank you", "en"), ("شكرا", "ar"), ("واش كاين دوا", "ma"), ("labas", "ma"), ("HbA1c", "fr"), ("Je vois flou", "fr")):
         assert detect(q) == lang, q
     assert [wanted(q) for q in ("translate to French please", "بالدارجة", "le risque en anglais c'est quoi", "bonjour")] == ["fr", "ma", None, None]
+    v = say(p, "كيف احمي عيني", lang="ma", voice=True)["messages"][1]                         # dictée : la langue choisie au micro est gardée
+    assert v["data"]["lang"] == "ma" and v["data"]["parts"][0]["id"] == "prevention"
     d = client.post("/api/chats", json=dict(text="what are the limits of the model?")).json()["messages"][1]
     assert d["data"]["lang"] == "en" and d["kind"] == "answer"

@@ -7,10 +7,11 @@ export const canListen = !!Recognition;
 export const canSpeak = "speechSynthesis" in window;
 
 // Renvoie une fonction qui arrête l'écoute. onEnd reçoit la phrase complète, ou "" si rien n'a été compris.
-export function listen({ onText, onEnd, onError }) {
+// Le navigateur ne devine pas la langue parlée : elle est choisie avant l'écoute.
+export function listen({ lang, onText, onEnd, onError }) {
   const r = new Recognition();
   let text = "", failed = false;
-  r.lang = CODES[getLang()]; r.interimResults = true;
+  r.lang = CODES[lang]; r.interimResults = true;
   r.onresult = (e) => { text = [...e.results].map((x) => x[0].transcript).join(" ").trim(); onText(text); };
   r.onerror = (e) => { failed = true; onError(e.error); };
   r.onend = () => { if (!failed) onEnd(text); };
