@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { GRADES, pct, api } from "./shared.js";
+import { GRADES, api } from "./shared.js";
 import { NewExamForm, ExamDetail, StatusBadge, Evolution, ExamTable, CompareExams, finalOf, dFr } from "./Doctor.jsx";
 import { FollowupCard, Followups } from "./Followup.jsx";
 import { DoctorVisits } from "./Visits.jsx";
@@ -36,7 +36,7 @@ function ExamList({ exams, selected, onOpen, action, empty }) {
               <tr key={e.id} className={selected === e.id ? "on" : ""} onClick={() => onOpen(e)}>
                 <td><span className="with-eye"><EyeThumb id={e.id} />{who(e)}</span></td><td>{dFr(e.exam_date)}</td><td>{e.eye}</td>
                 <td><Grade g={f.grade} discordant={!f.reviewed && e.ai_discordant} note={f.reviewed ? null : "IA"} /></td>
-                {ranked && <td className="prio">{e.priority ? <><PriorityBadge p={e.priority} />{e.uncertainty === "élevée" && <small>Incertitude élevée</small>}</> : "–"}</td>}
+                {ranked && <td className="prio">{e.priority ? <><PriorityBadge p={e.priority} />{e.uncertainty === "élevée" && <small>Résultat peu fiable</small>}</> : "–"}</td>}
                 <td><StatusBadge e={e} /></td>
                 <td><button className="link" onClick={(ev) => { ev.stopPropagation(); onOpen(e); }}>{action}</button></td>
               </tr>
@@ -161,7 +161,7 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
     if (patientId) api(`/patients/${patientId}`).then((d) => live && setDetail(d)).catch(fail);
     return () => { live = false; };
   }, [patientId, version]);
-  const p = detail?.patient, exams = detail?.exams || [];
+  const p = detail?.patient, exams = detail?.exams || [], last = exams[exams.length - 1];
   const archive = async () => {
     if (!ask(`Archiver le dossier ${p.code} et ses ${exams.length} examen(s) ? Rien n'est effacé, mais le patient ne pourra plus se connecter tant que le dossier est archivé.`)) return;
     try { await api(`/patients/${p.id}/archive`, { method: "POST" }); onArchived(); } catch (e) { fail(e); }
@@ -180,7 +180,7 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
           <Head title={who(p)} text={`Dossier créé le ${dFr(p.created_at)}`}><button className="act" onClick={archive}>Archiver le dossier</button></Head>
           <dl className="infos">
             {[["Année de naissance", p.birth_year || "–"], ["Diabète", p.diabetes || "Non précisé"], ["Diabétique depuis", p.diabetes_since || "–"], ["Examens", exams.length],
-              ["Dernier score IA", exams.length ? pct(exams[exams.length - 1].ai_probability) : "–"]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+              ["Dernier résultat", last ? <Grade g={finalOf(last).grade} discordant={!finalOf(last).reviewed && last.ai_discordant} note={finalOf(last).reviewed ? null : "IA"} /> : "–"]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
           </dl>
           {exams.length > 0 && <FollowupCard key={`f${p.id}`} pid={p.id} version={version} onChanged={refresh} fail={fail} />}
           <div className="sec-row"><h3 className="sec">Historique et évolution</h3><button className="secondary auto" onClick={() => onNewExam(p.id)}>Ajouter un examen</button></div>
@@ -222,7 +222,7 @@ function Validation({ patients, exams, examId, setExamId, patientId, setPatientI
       <div className="tabs-l">
         {[["pending", "À valider"], ["done", "Validés ou corrigés"], ["ai", "IA seule"], ["all", "Tous"]].map(([k, l]) => <button key={k} className={filter === k ? "active" : ""} onClick={() => setFilter(k)}>{l}</button>)}
       </div>
-      {filter === "pending" && list.length > 0 && <p className="muted small">Classés par priorité : degré estimé, macula, incertitude, aggravation, HbA1c et attente. Cet ordre est une aide, il n'a pas été validé cliniquement.</p>}
+      {filter === "pending" && list.length > 0 && <p className="muted small">Classés par priorité : degré estimé, macula, fiabilité du résultat, aggravation, HbA1c et attente. Cet ordre est une aide, il n'a pas été validé cliniquement.</p>}
       <ExamList exams={list} selected={examId} onOpen={(e) => setExamId(e.id)} action="Examiner" empty="Aucun examen dans cette liste." />
       {examId && (
         <>

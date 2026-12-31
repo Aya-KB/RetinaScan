@@ -122,7 +122,7 @@ def factors(patient, measures, exams):
 
 # ------------------------------------------------------------------ priorité de relecture
 def priority(e, ai, info, worse=False, hba1c=None):
-    """Score de 0 à 100 pour ordonner la file de relecture. Chaque point ajouté est expliqué."""
+    """Score de 0 à 100 pour ordonner la file de relecture. Chaque raison est donnée au médecin, sans les points."""
     parts = []
     g = e["ai_grade"]
     if g is not None:
@@ -134,7 +134,7 @@ def priority(e, ai, info, worse=False, hba1c=None):
     if m and m["suspected"]:
         parts.append((20, "taches claires près de la macula"))
     if uncertainty(ai)["level"] == "élevée":
-        parts.append((15, "incertitude élevée"))
+        parts.append((15, "résultat de l'IA peu fiable"))
     if worse:
         parts.append((15, "aggravation depuis l'examen précédent"))
     if hba1c is not None and hba1c >= 9:
@@ -143,4 +143,4 @@ def priority(e, ai, info, worse=False, hba1c=None):
     if wait:
         parts.append((wait, f"en attente depuis {wait} jour(s) ou plus" if wait == 10 else f"en attente depuis {wait} jour(s)"))
     score = min(100, sum(p for p, _ in parts))
-    return dict(score=score, level=next(l for s, l in LEVELS if score >= s), reasons=[f"{t} (+{p})" for p, t in parts])
+    return dict(score=score, level=next(l for s, l in LEVELS if score >= s), reasons=[t for _, t in parts])

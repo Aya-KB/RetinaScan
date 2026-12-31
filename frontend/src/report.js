@@ -1,5 +1,5 @@
 // Compte rendu d'un examen : une page HTML autonome (images incluses), utilisée pour l'aperçu, le téléchargement et l'impression
-import { GRADES, MEANING, NEXT, api, pct } from "./shared.js";
+import { GRADES, MEANING, NEXT, api } from "./shared.js";
 import { dFr, dtFr, finalOf } from "./Doctor.jsx";
 import { dir, getLang, htmlLang, locale, tr } from "./lang.js";
 
@@ -25,16 +25,15 @@ h1{font-size:21px;line-height:1.25;margin:20px 0 2px}h2{font-size:15px;margin:19
 .result{padding:17px 20px;border-radius:12px;border-inline-start:7px solid var(--g);background:color-mix(in srgb,var(--g) 10%,#fff);break-inside:avoid}.result strong{display:block;font-size:20px;line-height:1.3}.result p{margin:5px 0 0}
 .scale{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:13px}.scale div{padding:7px 4px;border-radius:8px;text-align:center;background:color-mix(in srgb,var(--c) 16%,#fff);font-size:12px}.scale b{display:block;font-size:16px}.scale .on{background:color-mix(in srgb,var(--c) 85%,#000);color:#fff}
 .imgs{display:grid;grid-template-columns:1fr 1fr;gap:16px;break-inside:avoid}figure{margin:0}figure img{display:block;width:100%;max-height:262px;object-fit:contain;border-radius:10px;background:#05061c}figcaption{margin-top:5px;font-size:12px;color:#5a5e7d}figcaption b{color:#12143a}
-.bars div{display:grid;grid-template-columns:150px 1fr 56px;gap:10px;align-items:center;padding:3px 0}.bars i{display:block;height:11px;border-radius:6px;background:#eceef8;overflow:hidden}.bars i::before{content:"";display:block;height:100%;width:var(--w);background:var(--c);border-radius:6px}.bars b{text-align:end}
 ul{margin:4px 0;padding-inline-start:20px}.note{padding:11px 15px;border-radius:10px;background:#f1f2fb;margin-bottom:8px;white-space:pre-line;break-inside:avoid}.urgent{padding:11px 15px;border-radius:10px;background:#fdeeea;color:#6d2013;break-inside:avoid}
 .guide th{width:150px;color:#12143a;font-weight:600}.guide td{font-weight:400}.guide .on{background:#f1f2fb}tr,.keep{break-inside:avoid}h2{break-after:avoid}
 .sign{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:26px;break-inside:avoid}.sign div{min-height:92px;padding:11px 15px;border:1px solid #c9cbdf;border-radius:10px}
 .sign .ink{display:flex;align-items:center;gap:14px;margin:6px 0 0}.sign .ink img{min-width:0;max-width:62%;max-height:96px;object-fit:contain}
 .page>*>tr>td{padding:0;border:0;font-weight:400}.page>tbody>tr{break-inside:auto}
 /* marge de page nulle : le navigateur n'imprime ni adresse ni date ; l'en-tête et le pied vides du tableau refont la marge sur chaque page */
-@page{size:A4;margin:0}@media print{body{padding:0 13mm;max-width:none}.page>thead td,.page>tfoot td{height:13mm}}@media screen and (max-width:640px){body{padding:14px}.two,.imgs,.sign{grid-template-columns:1fr}.head{flex-wrap:wrap}.head .ref{margin:0;text-align:start}.bars div{grid-template-columns:104px 1fr 48px}}`;
+@page{size:A4;margin:0}@media print{body{padding:0 13mm;max-width:none}.page>thead td,.page>tfoot td{height:13mm}}@media screen and (max-width:640px){body{padding:14px}.two,.imgs,.sign{grid-template-columns:1fr}.head{flex-wrap:wrap}.head .ref{margin:0;text-align:start}}`;
 
-// Compte rendu détaillé, commun au patient et au médecin. Celui du patient suit sa langue et ne contient pas l'analyse détaillée (score, fiabilité, répartition), réservée au médecin.
+// Compte rendu détaillé, commun au patient et au médecin. Celui du patient suit sa langue et ne contient pas l'analyse de l'IA (proposition, fiabilité, taches), réservée au médecin.
 // e : examen, avec patient, clinic, reviews, comments, followup ; history (patient) : ses examens, pour trouver le précédent.
 export async function buildReport(e, forPatient = false) {
   const base = forPatient ? `/api/portal/exams/${e.id}` : `/api/exams/${e.id}/image`;
@@ -54,21 +53,18 @@ export async function buildReport(e, forPatient = false) {
     if (at > 0) before = { date: same[at - 1].exam_date, grade: finalOf(same[at - 1]).grade };
   } else if (x.progression) before = { date: x.progression.old_date, grade: x.progression.old_grade };
   const trend = before && g != null && (g > before.grade ? "Degré plus élevé qu'à l'examen précédent" : g < before.grade ? "Degré plus bas qu'à l'examen précédent" : "Degré stable");
-  const probs = ai.stage?.probs?.map((s) => s.p), warnings = ai.quality?.warnings || [];
+  const warnings = ai.quality?.warnings || [];
   const meaning = vague ? "L'analyse n'a pas donné de degré fiable pour cette image." : g == null ? "Le degré n'a pas été précisé." : g === 0 ? "Aucun signe de la maladie n'a été détecté sur cette image." : MEANING[g];
   const advice = vague ? "Faites vérifier cette image par un médecin." : g == null ? "Demandez à votre médecin d'expliquer ce résultat." : NEXT[g];
   const spots = (s) => `${s.count} (${num(s.area)} %)`;
   // Le patient lit une phrase simple si le résultat est peu fiable ; les mesures de l'analyse sont réservées au médecin
   const cautions = f.reviewed ? [] : [!vague && u.level === "élevée" && "Cette image est difficile à analyser. Demandez la vérification du médecin.",
     warnings.length > 0 && "La photo semble de mauvaise qualité : le résultat est moins fiable. Essayez avec une photo plus nette."].filter(Boolean);
-  const analysis = forPatient ? "" : `${h2("Analyse détaillée de l'image")}<div class="two"><table>
-${row("Proposition de l'IA", `${tr(e.ai_detected ? "Rétinopathie présente" : "Pas de rétinopathie")}, ${e.ai_discordant ? tr("modèles discordants") : degree(e.ai_grade)}`)}
-${row("Score de détection", `${pct(ai.probability)} (${tr("seuil")} ${pct(ai.threshold, 0)})`)}${row("Fiabilité de l'analyse", RELIABILITY[u.level])}
-${ai.stability ? row("Stabilité", tr("même réponse pour {a} orientations de l'image sur {n}", { a: ai.stability.agree, n: ai.stability.n })) : ""}
+  const analysis = forPatient ? "" : `${h2("Analyse de l'IA")}<div class="keep"><table>
+${row("Proposition de l'IA", `${tr(e.ai_detected ? "Rétinopathie présente" : "Pas de rétinopathie")}, ${e.ai_discordant ? tr("degré incertain") : degree(e.ai_grade)}`)}${row("Fiabilité du résultat", RELIABILITY[u.level])}
 ${x.lesions ? row("Taches claires (part de l'image)", spots(x.lesions.bright)) + row("Taches sombres (part de l'image)", spots(x.lesions.dark)) : ""}
 ${x.macula?.suspected ? row("Macula", "Taches claires proches du centre : à vérifier par un examen spécialisé (OCT)") : ""}</table>
-${probs ? `<div class="bars keep"><small>${tr("Répartition de l'analyse entre les degrés")}</small>${probs.map((v, i) => `<div><span>${i} · ${name(i)}</span><i style="--w:${(v * 100).toFixed(1)}%;--c:${GRADES[i].color}"></i><b>${pct(v, 0)}</b></div>`).join("")}</div>` : ""}</div>
-<p class="muted">${e.status === "corrected" ? `<b>${tr("Le médecin a corrigé l'analyse automatique : c'est sa conclusion qui compte.")}</b> ` : ""}${tr("Une rétinopathie est signalée quand le score atteint le seuil. Le score n'est pas la probabilité d'être malade.")}${x.lesions ? ` ${tr("Le comptage des taches est expérimental et n'a pas de valeur clinique établie.")}` : ""}</p>
+<p class="muted">${e.status === "corrected" ? `<b>${tr("Le médecin a corrigé l'analyse automatique : c'est sa conclusion qui compte.")}</b> ` : ""}${x.lesions ? tr("Le comptage des taches est expérimental et n'a pas de valeur clinique établie.") : ""}</p></div>
 ${u.reasons.length || warnings.length ? `<div class="note"><b>${tr("Points à vérifier")}</b><ul>${[...u.reasons, ...warnings].map((r) => `<li>${esc(tr(r))}</li>`).join("")}</ul></div>` : ""}`;
   return `<!doctype html><html lang="${htmlLang()}" dir="${dir()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${tr("Compte rendu")} ${esc(p.code)} ${esc(e.exam_date)}</title><style>${CSS}</style></head><body><table class="page"><thead><tr><td></td></tr></thead><tbody><tr><td>
 <div class="head">${LOGO}<div><b>${esc(e.clinic || "RetinaScan")}</b><small>${tr("Dépistage de la rétinopathie diabétique")}</small></div><div class="ref"><small>${tr("Compte rendu n°")} <span dir="ltr">RS-${String(e.id).padStart(5, "0")}</span><br>${tr("Édité le")} ${esc(new Date().toLocaleDateString(locale()))}</small></div></div>

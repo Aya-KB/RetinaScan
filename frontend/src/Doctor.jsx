@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { NEED_GMAIL, isGmail, GRADES, pct, summarize, api } from "./shared.js";
+import { NEED_GMAIL, isGmail, GRADES, summarize, api } from "./shared.js";
 import { LesionsImage, LesionsControls } from "./Lesions.jsx";
 import { FollowupCard } from "./Followup.jsx";
 import { Severity, Loading, FilePick, Grade, EyeThumb, useProfile } from "./ui.jsx";
@@ -245,7 +245,7 @@ export function ExamTable({ exams, selected, onOpen }) {
           {[...exams].reverse().map((e) => (
             <tr key={e.id} className={selected === e.id ? "on" : ""} onClick={() => onOpen(e.id)} tabIndex={0} onKeyDown={(k) => k.key === "Enter" && onOpen(e.id)}>
               <td><span className="with-eye"><EyeThumb id={e.id} />{dFr(e.exam_date)}</span></td><td>{e.eye}</td>
-              <td data-l="IA">{e.ai_detected ? "Détectée" : "Non détectée"} ({pct(e.ai_probability, 0)})</td>
+              <td data-l="IA">{e.ai_detected ? "Détectée" : "Non détectée"}</td>
               <td data-l="Degré IA"><Grade g={e.ai_grade} discordant={e.ai_discordant} /></td>
               <td data-l="Médecin">{e.status === "pending" ? "–" : <Grade g={e.final_grade} />}</td>
               <td><StatusBadge e={e} /></td>
@@ -290,8 +290,7 @@ export function CompareExams({ exams }) {
               <img src={`/api/exams/${e.id}/image/${kind}`} alt={`Examen ${k ? "B" : "A"}`} />
               <figcaption>
                 <b>{k ? "B" : "A"} · {dFr(e.exam_date)} · {e.eye}</b><br />
-                {f.detected ? "Rétinopathie" : "Pas de rétinopathie"}, degré {f.grade ?? "n.d."} {f.reviewed ? "(validé)" : "(non vérifié)"}<br />
-                <small>Score IA {pct(e.ai_probability)}</small>
+                {f.detected ? "Rétinopathie" : "Pas de rétinopathie"}, degré {f.grade ?? "n.d."} {f.reviewed ? "(validé)" : "(non vérifié)"}
               </figcaption>
             </figure>
           );
