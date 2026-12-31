@@ -9,6 +9,8 @@ rx = lambda s: re.compile(fold(s))      # fold() met en minuscules : écrire [^\
 
 # Politesse, dans l'ordre de priorité. Un message n'est « poli » que s'il ne contient rien d'autre.
 POLITE = [(kind, rx(s)) for kind, s in [
+    ("ai", r"^[^\w]*((c'est quoi|qu'est[- ]ce que? (c'est )?(que )?|what is|what's|que (veut|signifie) (dire )?|definition( de)?|explique[- ]moi) ?)?(l'|une |un |la |an )?(ia|intelligence artificielle|ai|artificial intelligence)[^\w]*$"
+           r"|^[^\w]*((ما (هو|هي)|شنو (هو|هي)?|اشنو (هو|هي)?) ?)?(ال)?ذكاء (ال)?اصطناعي[^\w]*$"),
     ("bad", r"\b((ca|sa) (ne )?va (pas|mal)( bien| tres bien| du tout)?|(je )?(ne )?(me sens|vais|suis) (pas bien|tres mal|mal|triste|malade|fatiguee?|stressee?|inquiete?)|j'ai peur|not (good|well|fine)|i('m| am) (sad|sick|scared|worried)|i feel (bad|sick))\b"
             r"|لست بخير|انا (خائفة?|حزينة?|مريضة?)|ماشي بخير|ما ?لاباس(ش)?|خايفة?"),
     ("how", r"\b(comment (ca|sa) va|comment (vas[- ]tu|allez[- ]vous|tu vas|vous allez)|(tu vas|vous allez|ca va|sa va) bien (et (toi|vous)|\?)|(ca|sa) va( bien)?,? et (toi|vous)|(tu vas|vous allez) bien|et (toi|vous)|quoi de neuf"
@@ -16,11 +18,11 @@ POLITE = [(kind, rx(s)) for kind, s in [
     ("good", r"\b((ca|sa|je|tout) (va|vais) (tres )?bien|(tres )?bien merci|i('m| am) (fine|good|ok)|(fine|good) thanks|hamdoullah|hamdullah|lhamdolilah)\b|الحمد لله|(انا )?بخير"),
     ("how", r"\b(ca|sa) va\b"),
     ("bye", r"\b(au revoir|a bientot|a plus|bye|goodbye|good night|bonne (nuit|soiree|journee)|see you|bslama|beslama)\b|مع السلامة|الى اللقاء|بسلامة|تصبح على خير"),
-    ("who", r"\b((tu es|t'es|vous etes) (qui|quoi)|qui (es[- ]tu|etes[- ]vous|tu es)|c'est qui toi|(quel est )?(ton|votre) nom|comment tu t'appelles?|presente[- ]toi|(tu es|es[- ]tu) (une ia|un robot|un humain|un medecin|humain)|(que|quoi) (peux[- ]tu|sais[- ]tu) faire|qu'est[- ]ce que tu (peux|sais) faire|qui (t'a|t'as|ta) (cree|fait|concu)|comment (ca|tu) (marche|marches|fonctionnes?)|tu (peux|sais) faire quoi"
+    ("who", r"\b((tu es|t'es|vous etes) (qui|quoi|ki)|qui (es[- ]tu|etes[- ]vous|tu es)|c'est qui toi|(quel est )?(ton|votre) nom|comment tu t'appelles?|presente[- ]toi|(tu es|es[- ]tu) (une ia|un robot|un humain|un medecin|humain)|(que|quoi) (peux[- ]tu|sais[- ]tu) faire|qu'est[- ]ce que tu (peux|sais) faire|qui (t'a|t'as|ta) (cree|fait|concu)|comment (ca|tu) (marche|marches|fonctionnes?)|tu (peux|sais) faire quoi"
             r"|(peux[- ]tu|tu peux) m'aider|aide[- ]moi|a quoi (tu sers|sers[- ]tu)|who are you|what('s| is) your name|what can you do|are you (a robot|human|an ai|a doctor)|(can you )?help me|chkoun nta|chkon nta)\b|من (انت|تكون)|ما اسمك|ماذا (يمكنك|تستطيع) ان تفعل|شكون (نت|انت)[اي]?|شنو (سميتك|كدير|تقدر دير)|ساعدني|عاوني"),
     ("thanks", r"\b(merci|je (te|vous) remercie|thanks?( you)?|thx|chokran|choukran|choukrane)\b|شكرا"),
     ("ok", r"^[^\w]*(ok(ay)?|d'accord|dac|compris|j'ai compris|c'est compris|parfait|super|tres bien|bien|genial|cool|great|perfect|got it|i see|wakha|واخا|حسنا|فهمت|مزيان|تمام)[^\w]*$"),
-    ("ask", r"^[^\w]*(oui|non|pourquoi|comment|quoi|et alors|explique(z)?([- ]moi)?|dis[- ]moi|j'ai une question|yes|no|why|how|what|explain|i have a question|نعم|لا|لماذا|علاش|كيفاش|اه|عندي سؤال)[^\w]*$"),
+    ("ask", r"^[^\w]*(oui|non|pourquoi|comment|quoi|et alors|explique(z)?([- ]moi)?|c'est quoi( ca)?|dis[- ]moi|j'ai une question|yes|no|why|how|what|explain|i have a question|نعم|لا|لماذا|علاش|كيفاش|اه|عندي سؤال)[^\w]*$"),
     ("hello", r"\b(bonjour|bonsoir|salut|coucou|hello|hi|hey|salam|slm|salam alaykoum|salam aleykoum|good (morning|evening))\b|السلام( عليكم)?|سلام|مرحبا|اهلا|صباح الخير|مساء الخير"),
 ]]
 FILLER = rx(r"\b(beaucoup|bien|bcp|a tous|tout le monde|mon ami|docteur|retina ?ia|assistant|merci|aujourd'hui|alors|et|very much|so much|a lot|3lik|3likom|alik|today|there|stp|svp|s'il (te|vous) plait|please|bezaf)\b|جزيلا|بزاف|ورحمة الله( وبركاته)?|و(?=\s|$)")
@@ -54,7 +56,7 @@ BRIEF = rx(r"^[^\w]*(?:(?:peux[- ]tu|tu peux|pouvez[- ]vous|stp|svp|can you|plea
 SHORT = rx(r"\b(resum\w*|en bref|brievement|en court|courte?|en (une|deux|1|2|quelques) (phrases?|mots?|lignes?)|briefly|in short|short|summari[sz]e)\b|باختصار|لخص|اختصر")
 
 # Écriture rapide des messages (« slt », « c koi », « mrc ») ramenée au français courant
-SLANG = [(rx(a), b) for a, b in [(r"\bslt\b", "salut"), (r"\bbjr\b", "bonjour"), (r"\bbsr\b", "bonsoir"), (r"\bcc\b", "coucou"), (r"\b(mrc|mrci|mci|mersi)\b", "merci"), (r"\b(sava|cava|cv|sa va)\b", "ca va"), (r"\btu va\b", "tu vas"),
+SLANG = [(rx(a), b) for a, b in [(r"\bslt\b", "salut"), (r"\bbjr\b", "bonjour"), (r"\bbsr\b", "bonsoir"), (r"\bcc\b", "coucou"), (r"\b(mrc|mrci|mci|mersi)\b", "merci"), (r"\b(sava|cava|cv|sa va)\b", "ca va"), (r"\btu va\b", "tu vas"), (r"\b(t|te|tes) (?=(qui|ki|quoi|koi)\b)", "t'es "),
     (r"\b(koi|qoi|kwa)\b", "quoi"), (r"\b(c|cest|s'est|ces) (?=quoi|qui|grave|normal)", "c'est "), (r"\b(pk|pq|pkoi|prq)\b", "pourquoi"), (r"\b(cmt|cmnt|coment)\b", "comment"), (r"\b(wach|wesh) (?=labas)", ""), (r"\bbcp\b", "beaucoup")]]
 
 
@@ -101,6 +103,11 @@ def _words(t):
 VOCAB = {_stem(w) for f in FICHES for w in _words(fold(" ".join([*f["fr"], *f["en"], *f["ar"], f["q"]])))}
 
 
+# « C'est quoi … » : seuls ces termes ont une définition dans les fiches. Sinon on le dit, au lieu de montrer une fiche voisine.
+DEFINED = rx(r"\b(retin\w*|maladies?|stades?|degres?|grades?|gravite|symptom\w*|signes?|facteurs?|risques|hba1c|hemoglobine|oedeme|macula\w*|depist\w*|preven\w*|trait\w*|laser|anti-?vegf|injections?|retinascan|application|app"
+             r"|exsudat\w*|incertitude|seuils?|limites?|tension|modeles?|disease|stages?|symptoms|signs|risk factors?|edema|screening|treatments?|limits?|uncertainty|threshold)\b|شبكي|مرض|مراحل|درج|اعراض|عوامل|وذمة|وقاية|علاج|ليزر|فحص|التطبيق|تطبيق|السكر التراكمي|عتبة|حدود")
+
+
 def limit(q, role="doctor"):
     """« off » : hors du domaine ; « unknown » : dans le domaine, mais aucune fiche n'en parle ; None : on peut chercher."""
     t = norm(q)
@@ -109,6 +116,8 @@ def limit(q, role="doctor"):
         return "unknown"
     if OTHER.search(t) or not (core or WIDE.search(t)):
         return "off"
+    if WHAT.search(t) and len(re.findall(r"\w+", bare(q))) <= 3 and not DEFINED.search(t) and not EXPERT.search(t):
+        return "unknown"
     words = _words(t)
     strange = [w for w in words if _stem(w) not in VOCAB and not WIDE.fullmatch(w)]      # mots dont aucune fiche ne parle
     if core:

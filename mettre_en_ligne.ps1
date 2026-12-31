@@ -23,9 +23,14 @@ $journal = Join-Path $env:TEMP "retinascan-tunnel-$PID.log"
 $api = $null; $tunnel = $null
 try {
     Write-Host "Démarrage de l'API..."
-    $api = Start-Process $python -ArgumentList "-m", "uvicorn", "api.main:app", "--port", $Port, "--log-level", "warning" -NoNewWindow -PassThru
-    for ($i = 0; $i -lt 90 -and -not $api.HasExited -and -not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
-    if ($api.HasExited) { Stop-Launch "L'API n'a pas démarré : voir le message ci-dessus." }
+    # --reload : une mise à jour du dossier api est prise en compte sans relancer
+    $api = Start-Process $python -ArgumentList "-m", "uvicorn", "api.main:app", "--port", $Port, "--reload", "--reload-dir", "api", "--log-level", "warning" -NoNewWindow -PassThru
+    $ready = $false; $end = (Get-Date).AddMinutes(4)      # le port s'ouvre avant que l'API soit prête : on attend sa réponse
+    while (-not $ready -and -not $api.HasExited -and (Get-Date) -lt $end) {
+        Start-Sleep 1
+        try { $ready = (Invoke-RestMethod "http://127.0.0.1:$Port/api/health" -TimeoutSec 5).status -eq "ok" } catch { }
+    }
+    if (-not $ready) { Stop-Launch "L'API n'a pas démarré : voir le message ci-dessus." }
 
     Write-Host "Ouverture du tunnel Cloudflare..."
     $tunnel = Start-Process cloudflared -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:$Port" -RedirectStandardError $journal -WindowStyle Hidden -PassThru

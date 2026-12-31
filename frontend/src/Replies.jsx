@@ -109,6 +109,7 @@ const SMALL = {      // politesse et limites, mêmes phrases dans les deux espac
   thanks: "Avec plaisir ! Avez-vous une autre question ?",
   bye: "Au revoir et prenez soin de vous !",
   ok: "Très bien. Avez-vous une autre question ?",
+  ai: "L'IA (intelligence artificielle) est un programme informatique qui apprend à partir d'exemples. Dans RetinaScan, elle a appris à reconnaître les signes de la rétinopathie diabétique sur des photos de rétine. Elle peut se tromper : seul un médecin peut confirmer.",
   ask: "Pouvez-vous écrire votre question en entier ?",
   nobrief: "Il n'y a pas encore de réponse à résumer. Posez d'abord une question.",
   off: "Je suis spécialisé dans la rétinopathie diabétique et la santé des yeux. Je ne peux pas répondre à cette question.",

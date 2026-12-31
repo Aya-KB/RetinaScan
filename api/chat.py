@@ -44,7 +44,7 @@ INTENTS = [(kind, re.compile(fold(rx)), mine) for kind, rx, mine in [
     ("send", r"(analys|examin|envo|import|regard|verifi|check|send|upload|look at)\w*.*(image|photo|retin|oeil|yeux|fond|eye|picture|scan)|حلل|تحليل صورة|صيفط|شوف.*(تصويرة|صورة)|ارسل.*صورة", False),
     ("result", r"resultat|degre|dernier examen|grad-?cam|\bresult|\bgrade\b|last exam|نتيج|نتائج|درجت|فحصي|natija", True),
 ]]
-TALK = ("hello", "how", "good", "bad", "thanks", "bye", "who", "ok", "ask", "nobrief", "off", "unknown")      # réponses sans contenu à résumer
+TALK = ("hello", "how", "good", "bad", "thanks", "bye", "who", "ai", "ok", "ask", "nobrief", "off", "unknown")      # réponses sans contenu à résumer
 SELF = re.compile(r"\b(mon|ma|mes|my)\b|ي\b|ديالي|dyali")
 SUMUP = re.compile(fold(r"resum|summar|لخص"))
 RECORD = re.compile(fold(r"dossier|record|\bfile\b|ملف|دوسي"))

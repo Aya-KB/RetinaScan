@@ -153,6 +153,13 @@ def test_quick_writing_and_no_forced_answer(client):
         assert look("patient", q, "fr") == ("off", {}), q
     for q in ("c quoi le diabete", "c quoi un oeil", "couleur des yeux de messi", "mon oeil est rouge"):
         assert look("patient", q, "fr") == ("unknown", {}), q
+    # Deuxième conversation signalée le 30/12/2026
+    assert kinds("tu es qui", "capital du maroc", "c quoi ia") == ["who", "off", "ai"]
+    assert [intent(q) for q in ("t ki", "c'est quoi l'intelligence artificielle ?", "what is AI?", "شنو هو الذكاء الاصطناعي", "c quoi")] == ["who", "ai", "ai", "ai", "ask"]
+    for q in ("c quoi docteur", "c quoi sucre", "c quoi le cholesterol", "c quoi examen", "c quoi analyse"):      # pas de fiche voisine à la place d'une définition
+        assert look("patient", q, "fr") == look("doctor", q, "fr") == ("unknown", {}), q
+    for q, fiche in (("c quoi retinopathie", "definition"), ("c quoi le stade 2", "stages"), ("c'est quoi l'HbA1c", "hba1c"), ("c quoi un oedeme", "dme")):
+        assert look("patient", q, "fr")[1]["parts"][0]["id"] == fiche, q
     assert intent("j'ai mal aux yeux") == intent("mes yeux me font mal") == "urgent"
     for q, lang, fiche in (("c koi la retinopathie", "fr", "definition"), ("je vais devenir aveugle ?", "fr", "definition"), ("quels aliments eviter", "fr", "prevention"), ("can it be cured", "en", "treatment"),
                            ("كيفاش نحمي عينيا؟", "ma", "prevention"), ("واش كاين دوا لهاد المرض", "ma", "treatment")):
