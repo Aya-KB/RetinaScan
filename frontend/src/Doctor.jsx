@@ -38,10 +38,6 @@ export function evolution(a, b) {
   return out("Degré stable", "same");
 }
 
-export function Warnings({ list }) {
-  return list.length > 0 && <ul className="warnings">{list.map((w) => <li key={w}>{w}</li>)}</ul>;
-}
-
 export function StatusBadge({ e }) {
   return <span className="st-badge" style={{ "--s": STATUS_COLOR[e.status] }}>{STATUS[e.status]}</span>;
 }
@@ -414,7 +410,6 @@ export function ExamDetail({ id, onChanged, onUnauthorized }) {
         <div>
           <AiResult ai={ai} s={s} status={data.status} />
           <ExamInsight x={data.insight} onZones={() => setKind("zones")} />
-          <Warnings list={ai.quality.warnings} />
           {data.status !== "pending" && (
             <div className="final">
               <b>Résultat retenu par le médecin :</b> {data.final_detected ? "rétinopathie" : "pas de rétinopathie"}, degré {data.final_grade ?? "non précisé"}<br />
