@@ -364,6 +364,7 @@ export const PRO = {
   "Elle ne détecte pas la maladie, mais estime le degré à {a}. Relisez l'image attentivement.": ["It does not detect the disease, but estimates grade {a}. Review the image carefully.", "لا يكشف المرض، لكنه يقدّر الدرجة بـ {a}. راجع الصورة بعناية."],
   "Analyse de l'IA": ["AI analysis", "تحليل الذكاء الاصطناعي"], "degré incertain": ["grade uncertain", "الدرجة غير مؤكدة"],
   "Résultat peu fiable": ["Low reliability", "نتيجة ضعيفة الموثوقية"], "résultat de l'IA peu fiable": ["low reliability of the AI result", "نتيجة الذكاء الاصطناعي ضعيفة الموثوقية"],
+  "Vous avez déjà un rendez-vous avec ce patient : {d}": ["You already have an appointment with this patient: {d}", "لديك موعد مسبق مع هذا المريض: {d}"], "Utiliser la date du rendez-vous": ["Use the appointment date", "استعمال تاريخ الموعد"],
   "Incertain": ["Uncertain", "غير مؤكد"],
   "Fiabilité du résultat": ["Reliability of the result", "موثوقية النتيجة"],
   "L'IA n'a pas hésité, mais elle peut se tromper.": ["The AI did not hesitate, but it can be wrong.", "لم يتردد الذكاء الاصطناعي، لكنه قد يخطئ."],

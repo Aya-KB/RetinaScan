@@ -44,9 +44,12 @@ export function FollowupCard({ pid, version, onChanged, fail }) {
   };
   return (
     <form className="card followup" onSubmit={(e) => { e.preventDefault(); send("PUT", { due_date: date, note }); }}>
-      <div className="sec-row"><h3>Prochain contrôle</h3><StateBadge state={state} /></div>
+      <div className="sec-row"><h3>Prochain contrôle</h3>{state === "none" && data.visit ? <span className="st-badge" style={{ "--s": STATES.planned.color }}>Rendez-vous confirmé</span> : <StateBadge state={state} />}</div>
       {f && <p>Prévu le <b>{dFr(f.due_date)}</b>{f.doctor ? `, fixé par ${f.doctor} le ${dFr(f.created_at)}` : ""}.{state === "received" ? " Un examen a été ajouté depuis : validez-le, puis programmez le contrôle suivant." : ""}</p>}
-      {data.visit && <p>{tr("Rendez-vous confirmé : {d}", { d: whenFr(data.visit) })}</p>}
+      {data.visit && (
+        <div className="notice booked" role="status"><b>{tr("Vous avez déjà un rendez-vous avec ce patient : {d}", { d: whenFr(data.visit) })}</b>
+          {date !== data.visit.slice(0, 10) && <button type="button" className="link" onClick={() => setDate(data.visit.slice(0, 10))}>Utiliser la date du rendez-vous</button>}</div>
+      )}
       {s ? (
         <p className="muted small">
           Proposition : {dFr(s.due_date)} ({s.grade == null ? "rétinopathie de degré non précisé" : `degré ${s.grade}, ${GRADES[s.grade].name.toLowerCase()}`}, {s.eye.toLowerCase()}).

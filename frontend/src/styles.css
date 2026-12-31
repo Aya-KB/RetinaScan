@@ -162,6 +162,7 @@ form label:not(.filepick, .check), .pick, .notes, .cmp-pick label, .patient labe
 .notice.req { display: grid; gap: 2px; justify-items: start; } .notice.accepted { background: #e3f2ec; color: #17523d; } .notice.refused { background: #fbe9e6; color: #7c2418; }
 .notice.pending b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #d9962b; animation: wait 1.4s ease-in-out infinite; } @keyframes wait { 50% { opacity: .25; } } .signup { text-align: center; font-size: .95rem; }
 .notice, .discord { background: #fdf3dc; color: #573a06; padding: 12px 16px; border-radius: 11px; font-size: .93rem; }
+.notice.booked { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 10px 0; }
 .loading { display: flex; align-items: center; gap: 14px; padding: 48px 28px; color: var(--muted); }
 .loading i { width: 26px; height: 26px; border-radius: 50%; border: 8px solid var(--cobalt); background: var(--solid); animation: pulse 1.1s ease-in-out infinite; }
 
