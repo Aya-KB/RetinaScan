@@ -35,7 +35,7 @@ export default function App() {
     if (p === page || moving.current) return;
     const b = e.currentTarget.getBoundingClientRect(), root = document.documentElement.style;
     moving.current = true; await closeAll(); moving.current = false; sessionStorage.setItem("espace", p);
-    const show = () => { flushSync(() => { setPage(p); setVisited({ [p]: true }); setUsers({}); setAccount(null); setTarget(null); setRounds((r) => Object.fromEntries(["patient", "doctor", "admin"].map((k) => [k, (r[k] || 0) + 1]))); }); window.scrollTo(0, 0); };
+    const show = () => { flushSync(() => { setPage(p); setVisited({ [p]: true }); setUsers({ [p]: null }); setAccount(null); setTarget(null); setRounds((r) => Object.fromEntries(["patient", "doctor", "admin"].map((k) => [k, (r[k] || 0) + 1]))); }); window.scrollTo(0, 0); };
     if (!document.startViewTransition || reducedMotion()) return show();
     root.setProperty("--x", `${b.left + b.width / 2}px`); root.setProperty("--y", `${b.top + b.height / 2}px`);
     document.startViewTransition(show);
@@ -48,11 +48,12 @@ export default function App() {
           {LANGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
         <button className="theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} title={theme === "dark" ? "Mode clair" : "Mode sombre"} aria-label={theme === "dark" ? "Mode clair" : "Mode sombre"}><Icon name={theme === "dark" ? "sun" : "moon"} /></button>
-        <div className={`switch at-${page}`}>
+        {/* Choix de l'espace : seulement avant la connexion (null : personne n'est connecté ; false : connecté, mais accord ou mot de passe à compléter ; undefined : pas encore vérifié) */}
+        {me === null && <div className={`switch at-${page}`}>
           {[["patient", "patient"], ["doctor", "médecin"], ["admin", "admin"]].map(([k, label]) => (
             <button key={k} className={page === k ? "active" : ""} aria-pressed={page === k} onClick={(e) => go(k, e)}><span>Espace </span><span>{label}</span></button>
           ))}
-        </div>
+        </div>}
         {me && <AccountMenu key={page + me.id} space={page} user={me} onOpen={setAccount} onLogout={() => logout(page)} />}
       </nav>
       {me && account && <AccountDialog space={page} user={me} tab={account} onTab={setAccount} onClose={() => setAccount(null)} onLogout={() => logout(page)} lang={lang} onLang={changeLang} theme={theme} onTheme={setTheme} />}

@@ -220,7 +220,7 @@ export default function PatientSpace({ onUser, onAccount }) {
   const [tab, setTab] = useState("record");
   const [sent, setSent] = useState(0);           // image envoyée depuis l'assistant : les résultats sont relus
   const [notes, setNotes] = useState(null);      // notifications et rappel de contrôle
-  const load = () => api("/portal/status").then((s) => { setStatus(s); onUser(ready(s.user) ? { ...s.user, id: s.user.username } : null); }).catch(() => setErr("L'espace patient ne répond pas. Relancez l'API."));
+  const load = () => api("/portal/status").then((s) => { setStatus(s); onUser(ready(s.user) ? { ...s.user, id: s.user.username } : s.user ? false : null); }).catch(() => setErr("L'espace patient ne répond pas. Relancez l'API."));
   useEffect(() => { load(); }, []);
   useProfile(load);
   const name = ready(status?.user) ? status.user.username : null;

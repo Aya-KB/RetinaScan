@@ -45,6 +45,7 @@ code { background: var(--tint); padding: 2px 7px; border-radius: 6px; overflow-w
 .logo { display: flex; align-items: center; gap: 12px; font-weight: 660; font-size: 1.16rem; letter-spacing: -.015em; line-height: 1.2; }
 .logo small { display: block; font-weight: 400; font-size: .82rem; letter-spacing: 0; color: var(--on-field); }
 .logo-mark { width: 38px; height: 38px; flex: none; transition: rotate .8s var(--ease); } .logo:hover .logo-mark { rotate: 24deg; }
+.mainnav:not(:has(.switch)) .logo { margin-inline-end: auto; }
 .switch { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--field-2); border-radius: 12px; padding: 4px; }
 .switch::before { content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / 3); background: #fff; border-radius: 9px; transition: translate .45s var(--ease); }
 .switch.at-doctor::before { translate: 100% 0; } .switch.at-admin::before { translate: 200% 0; }
@@ -529,3 +530,4 @@ details > summary { cursor: pointer; } .card details > summary { font-weight: 56
 .notices i { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--tint); color: var(--link); } .notices i .icon { width: 20px; height: 20px; }
 .n-text { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; } .n-text b { font-weight: 600; } .n-text small { color: var(--muted); } .n-go { flex: none; display: inline-flex; align-items: center; gap: 6px; color: var(--link); font-weight: 560; } .n-go .icon { width: 18px; height: 18px; transform: rotate(-90deg); } [dir=rtl] .n-go .icon { transform: rotate(90deg); }
 @media (max-width: 720px) { .notices button { flex-wrap: wrap; gap: 10px 14px; padding: 16px; } .n-text { flex-basis: calc(100% - 60px); } .n-go { margin-inline-start: 54px; } }
+@media (max-width: 720px) { .mainnav:not(:has(.switch)) { gap: 8px; flex-wrap: nowrap; } .mainnav:not(:has(.switch)) .lang { padding-inline: 8px 2px; } }

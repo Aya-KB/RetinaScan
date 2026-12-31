@@ -241,7 +241,7 @@ function AdminWorkspace({ onLogout }) {
 export default function AdminSpace({ active, onUser }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
-  const load = () => api("/auth/status?space=admin").then((s) => { setStatus(s); onUser(s.user && !s.user.must_change ? s.user : null); setError(null); }).catch(() => setError("L'API ne répond pas. Relancez l'application."));
+  const load = () => api("/auth/status?space=admin").then((s) => { setStatus(s); onUser(s.user?.must_change ? false : s.user || null); setError(null); }).catch(() => setError("L'API ne répond pas. Relancez l'application."));
   useEffect(() => { if (active) load(); }, [active]);
   useProfile(load);
   const logout = async (expired) => { if (!expired) await api("/auth/logout?space=admin", { method: "POST" }).catch(() => {}); load(); };

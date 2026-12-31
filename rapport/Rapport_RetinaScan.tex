@@ -439,7 +439,7 @@ Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossi
 \item Les mots de passe sont hachés avec PBKDF2-SHA256, un sel aléatoire et 200~000 itérations.
 \item Les sessions sont conservées côté serveur, avec des cookies inaccessibles au code JavaScript.
 \item Un compte est bloqué une minute après cinq échecs de connexion.
-\item Les comptes médecin et administrateur sont séparés : chacun n'ouvre que son propre espace. Changer d'espace ferme la session et redemande une connexion.
+\item Les comptes médecin et administrateur sont séparés : chacun n'ouvre que son propre espace. Le choix de l'espace n'est affiché qu'avant la connexion : une fois connecté, l'utilisateur ne voit plus que le sien. Pour en changer, il doit se déconnecter.
 \item L'application n'a qu'un seul administrateur, créé au premier lancement. L'API refuse d'en créer un deuxième.
 \item Le médecin et l'administrateur se connectent avec un identifiant en forme d'adresse Gmail. L'application affiche leur nom, jamais cet identifiant, aux patients.
 \item Un compte de médecin demandé depuis l'écran de connexion reste fermé jusqu'à l'accord de l'administrateur.

@@ -460,7 +460,7 @@ export function ExamDetail({ id, onChanged, onUnauthorized }) {
 export default function DoctorSpace({ onUser, target, active }) {      // target : dossier ou examen demandé depuis l'assistant
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
-  const load = () => api("/auth/status?space=doctor").then((s) => { setStatus(s); onUser(s.user && !s.user.must_change ? s.user : null); setError(null); })
+  const load = () => api("/auth/status?space=doctor").then((s) => { setStatus(s); onUser(s.user?.must_change ? false : s.user || null); setError(null); })
     .catch((e) => setError(e.status === 404 ? "L'espace médecin nécessite la mise à jour de l'API (voir les instructions d'installation)." : "L'API ne répond pas. Lancez-la (uvicorn api.main:app --port 8000)."));
   useEffect(() => { if (active) load(); }, [active]);
   useProfile(load);
