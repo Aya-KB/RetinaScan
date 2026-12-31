@@ -72,6 +72,7 @@ export const DARIJA = {
   "Le diabète peut abîmer la rétine sans que la vue baisse. Envoyez une image de fond d'œil : elle est analysée tout de suite, et votre médecin peut vérifier le résultat.": "السكر يقدر يضر الشبكية بلا ما ينقص الشوف. صيفط تصويرة ديال قاع العين: كتتحلل دابا، والطبيب ديالك يقدر يتأكد من النتيجة.",
   "Retrouvez vos images, vos résultats et les avis de votre médecin.": "هنا غادي تلقى التصاور، النتائج ديالك وآراء الطبيب.",
   "1. Envoyez votre image. 2. Le résultat s'affiche. 3. Si vous le voulez, demandez au médecin de le vérifier.": "1. صيفط التصويرة ديالك. 2. النتيجة كتبان. 3. إلا بغيتي، طلب من الطبيب يتأكد منها.",
+  "Votre médecin ne voit pas cette image tant que vous ne demandez pas sa vérification.": "الطبيب ديالك ما كيشوفش هاد الصورة حتى تطلب منو يتحقق منها.",
   "Pas encore vérifié par un médecin": "مازال ما شافها طبيب",
   "Annuler la demande ? Le résultat reste dans votre dossier.": "تلغي الطلب؟ النتيجة غادي تبقى في الدوسي ديالك.",
   "Analyse automatique, pas encore vérifiée par un médecin": "تحليل أوتوماتيكي، مازال ما شافو طبيب",

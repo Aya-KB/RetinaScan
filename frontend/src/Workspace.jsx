@@ -50,7 +50,7 @@ function ExamList({ exams, selected, onOpen, action, empty }) {
 
 // 1. Tableau de bord
 function Dashboard({ user, patients, exams, overdue, alerts, asked, onExam, go }) {
-  const pending = exams.filter((e) => e.status === "pending" && !e.ai_only);
+  const pending = exams.filter((e) => e.status === "pending");
   const reviewed = exams.filter((e) => e.status !== "pending").length, total = reviewed + pending.length;      // sans les images dont la vérification n'est pas demandée
   const rate = total ? Math.round((reviewed / total) * 100) : 0;
   const counts = GRADES.map((_, i) => exams.filter((e) => finalOf(e).grade === i).length);
@@ -202,7 +202,7 @@ function Records({ patients, patientId, setPatientId, version, onExam, onNewExam
 // 4. Examens et validation
 function Validation({ patients, exams, examId, setExamId, patientId, setPatientId, refresh, expired, fail }) {
   const [filter, setFilter] = useState("pending");
-  const list = exams.filter((e) => filter === "all" || (filter === "ai" ? e.ai_only : filter === "pending" ? e.status === "pending" && !e.ai_only : e.status !== "pending"));
+  const list = exams.filter((e) => filter === "all" || (filter === "pending" ? e.status === "pending" : e.status !== "pending"));
   if (filter === "pending") list.sort(byPriority);
   const patient = patients.find((p) => p.id === patientId);
   const archive = async () => {
@@ -220,7 +220,7 @@ function Validation({ patients, exams, examId, setExamId, patientId, setPatientI
       </label>
       {patient && <NewExamForm key={patient.id} patient={patient} onCreated={(ex) => { refresh(); setExamId(ex.id); }} />}
       <div className="tabs-l">
-        {[["pending", "À valider"], ["done", "Validés ou corrigés"], ["ai", "IA seule"], ["all", "Tous"]].map(([k, l]) => <button key={k} className={filter === k ? "active" : ""} onClick={() => setFilter(k)}>{l}</button>)}
+        {[["pending", "À valider"], ["done", "Validés ou corrigés"], ["all", "Tous"]].map(([k, l]) => <button key={k} className={filter === k ? "active" : ""} onClick={() => setFilter(k)}>{l}</button>)}
       </div>
       {filter === "pending" && list.length > 0 && <p className="muted small">Classés par priorité : degré estimé, macula, fiabilité du résultat, aggravation, HbA1c et attente. Cet ordre est une aide, il n'a pas été validé cliniquement.</p>}
       <ExamList exams={list} selected={examId} onOpen={(e) => setExamId(e.id)} action="Examiner" empty="Aucun examen dans cette liste." />
@@ -311,7 +311,7 @@ export default function Workspace({ user, onLogout }) {
   useEffect(refresh, [section]);
   const openRecord = (id) => { setPatientId(id); setSection("records"); };
   const openExam = (e) => { setExamId(e.id); setPatientId(e.patient_id); setSection("exams"); };
-  const pending = exams.filter((e) => e.status === "pending" && !e.ai_only).length;
+  const pending = exams.filter((e) => e.status === "pending").length;
   return (
     <div className="clinic">
       <aside className="plist">

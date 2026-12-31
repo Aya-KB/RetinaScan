@@ -123,7 +123,7 @@ winget install --id Cloudflare.cloudflared      # une seule fois
 ## Fonctions de l'application
 - **Interface** : rétine animée qui illustre les cinq stades, balayage pendant l'analyse, jauge du score, cartes d'explication.
   Les animations se coupent si le système demande moins de mouvement ; la police est incluse, sans connexion nécessaire.
-- **Résultat de l'IA, puis avis du médecin** : le patient envoie une image et reçoit tout de suite le résultat, présenté comme une analyse automatique non vérifiée. S'il le veut, il demande la vérification ; l'examen entre alors dans la file du médecin, qui valide ou corrige. Un examen ajouté par le médecin reste masqué jusqu'à sa validation.
+- **Résultat de l'IA, puis avis du médecin** : le patient envoie une image et reçoit tout de suite le résultat, présenté comme une analyse automatique non vérifiée. S'il le veut, il demande la vérification ; l'examen entre alors dans la file du médecin, qui valide ou corrige. Sans cette demande, le médecin ne voit ni l'image ni le résultat. Un examen ajouté par le médecin reste masqué jusqu'à sa validation.
 - **Archives** : un examen, ou un dossier qui contient des examens ou des mesures, n'est jamais supprimé : il est archivé avec ses images et peut être restauré (par le médecin, ou par l'admin pour un dossier).
 - **Inscription du patient** : nom, année de naissance, diabète, adresse Gmail et mot de passe ; ces informations remplissent son profil. Il les corrige lui-même dans « Mon compte » ; le médecin les voit mais ne les modifie pas.
 - **Numéro de dossier** : l'application l'attribue à l'inscription du patient (P-0001, P-0002…). Il apparaît sur les comptes rendus à la place de l'adresse Gmail.

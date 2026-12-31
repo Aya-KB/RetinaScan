@@ -102,17 +102,22 @@ def test_patient_gets_ai_result_then_may_ask_the_doctor(client):
     sent = p.post("/api/portal/timeline", files=image(), data=dict(eye="Œil droit", exam_date=TODAY.isoformat())).json()
     assert set(sent) == {"id"}
     row = p.get("/api/portal/timeline").json()[0]
-    eid, seen = sent["id"], lambda: next(e for e in client.get("/api/exams").json() if e["id"] == sent["id"])
+    eid, seen = sent["id"], lambda: next((e for e in client.get("/api/exams").json() if e["id"] == sent["id"]), None)
     assert row["status"] == "pending" and not row["asked"] and row["final_detected"] is None
     assert p.get(f"/api/portal/exams/{eid}/gradcam").status_code == 200
-    assert (row["ai_detected"], row["ai_grade"], row["ai_discordant"]) == tuple(seen()[k] for k in ("ai_detected", "ai_grade", "ai_discordant"))
-    waiting = lambda: (sum(x["status"] == "pending" and not x["ai_only"] for x in client.get("/api/exams").json()), next(x for x in client.get("/api/patients").json() if x["name"] == "Patient Test")["pending"])
+    waiting = lambda: (sum(x["status"] == "pending" for x in client.get("/api/exams").json()), next(x for x in client.get("/api/patients").json() if x["name"] == "Patient Test")["pending"])
     before = waiting()
-    assert seen()["ai_only"] and seen()["priority"] is None and before[1] == 0
+    pid = next(x for x in client.get("/api/patients").json() if x["name"] == "Patient Test")["id"]
+    calls = [client.get(f"/api/exams/{eid}"), client.get(f"/api/exams/{eid}/image/original"), client.post(f"/api/exams/{eid}/comments", json=dict(text="x")), client.post(f"/api/exams/{eid}/archive"),
+             client.post(f"/api/exams/{eid}/review", json=dict(action="correct", final_detected=True, final_grade=2, comment="x"))]
+    everywhere = lambda: str([client.get(f"/api/{u}").json() for u in (f"patients/{pid}", "exams", "alerts", "archives")])
+    assert [r.status_code for r in calls] == [404] * 5 and seen() is None and before[1] == 0      # sans demande, le médecin ne voit rien
+    assert client.get(f"/api/patients/{pid}").json()["exams"] == [] and f"'exam_id': {eid}," not in everywhere()
     ask = lambda on, who=p: who.post(f"/api/portal/timeline/{eid}/ask", json=dict(on=on)).status_code
     assert ask(True) == 200 and ask(True) == 409 and p.get("/api/portal/timeline").json()[0]["asked"]
-    assert not seen()["ai_only"] and seen()["priority"] and waiting() == (before[0] + 1, 1)
-    assert ask(False) == 200 and waiting() == before and ask(True) == 200
+    assert seen()["priority"] and client.get(f"/api/exams/{eid}/image/original").status_code == 200
+    assert (row["ai_detected"], row["ai_grade"], row["ai_discordant"]) == tuple(seen()[k] for k in ("ai_detected", "ai_grade", "ai_discordant")) and waiting() == (before[0] + 1, 1)
+    assert ask(False) == 200 and waiting() == before and seen() is None and ask(True) == 200
     other = TestClient(app)
     other.post("/api/portal/register", json=dict(name="Autre Patient", username="attente2@gmail.com", password="motdepasse"))
     agree(other)
@@ -133,7 +138,10 @@ def test_patient_gets_ai_result_then_may_ask_the_doctor(client):
     assert p.post(f"/api/portal/timeline/{sent['id']}/withdraw").status_code == 404 and ask(True) == 409      # déjà validé
     second = p.post("/api/portal/timeline", files=image(), data=dict(eye="Œil droit", exam_date=TODAY.isoformat())).json()["id"]
     assert p.post(f"/api/portal/timeline/{second}/withdraw").status_code == 200 and len(p.get("/api/portal/timeline").json()) == 1
-    assert next(x for x in client.get("/api/archives").json()["exams"] if x["id"] == second)["archived_by"] == "Patient"
+    assert all(x["id"] != second for x in client.get("/api/archives").json()["exams"]) and client.post(f"/api/exams/{second}/restore").status_code == 404
+    third = p.post("/api/portal/timeline", files=image(), data=dict(eye="Œil droit", exam_date=TODAY.isoformat())).json()["id"]
+    assert p.post(f"/api/portal/timeline/{third}/ask", json={}).status_code == 200 and p.post(f"/api/portal/timeline/{third}/withdraw").status_code == 200
+    assert next(x for x in client.get("/api/archives").json()["exams"] if x["id"] == third)["archived_by"] == "Patient"
 
 
 def test_archive_and_restore(client):

@@ -4,7 +4,7 @@ import datetime as dt
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from api.clinic import current_doctor, db, notify, now, schema
+from api.clinic import SHARED, current_doctor, db, notify, now, schema
 
 router = APIRouter(prefix="/api")
 
@@ -39,7 +39,7 @@ def _state(c, pid, f):
     """overdue / soon / planned ; received si un nouvel examen est arrivé depuis ; none si rien n'est programmé."""
     if f is None:
         return "none"
-    if c.execute("SELECT 1 FROM live_exams WHERE patient_id = ? AND id > ? AND exam_date >= ? AND NOT (status = 'pending' AND ai_only = 1)",
+    if c.execute(f"SELECT 1 FROM live_exams WHERE patient_id = ? AND id > ? AND exam_date >= ? AND {SHARED}",
                  (pid, f["last_exam_id"], f["created_at"][:10])).fetchone():
         return "received"
     left = (dt.date.fromisoformat(f["due_date"]) - dt.date.today()).days

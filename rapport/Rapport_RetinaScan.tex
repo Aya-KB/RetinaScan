@@ -396,7 +396,7 @@ Le parcours suit le principe \og human-in-the-loop \fg{} : l'IA propose, le méd
 \node[b,below=of v] (d) {Validation ou correction};\node[b,below=of d] (f) {Résultat vérifié\\ et compte rendu};
 \foreach \x/\y in {a/i,i/r,r/v,v/d,d/f}\draw[f] (\x)--(\y);\draw[f] (r)--(k);\draw[f] (m)|-(d);
 \end{tikzpicture}\caption{Parcours d'une image, du patient au médecin}\end{figure}
-Dans une première version, le patient attendait la validation du médecin avant de voir le moindre résultat. Nous avons changé ce choix : le patient reçoit désormais le résultat de sa propre image dès la fin de l'analyse, avec la mention \og Analyse automatique, pas encore vérifiée par un médecin \fg. Il peut ensuite demander une vérification ; l'examen entre alors dans la liste du médecin.
+Dans une première version, le patient attendait la validation du médecin avant de voir le moindre résultat. Nous avons changé ce choix : le patient reçoit désormais le résultat de sa propre image dès la fin de l'analyse, avec la mention \og Analyse automatique, pas encore vérifiée par un médecin \fg. Il peut ensuite demander une vérification ; l'examen entre alors dans la liste du médecin. Sans cette demande, le médecin ne voit ni l'image ni son résultat.
 
 Ce choix rend l'outil plus utile, mais il crée un risque : un malade non détecté pourrait être rassuré à tort. L'interface le limite sans le supprimer. Elle rappelle que l'analyse peut manquer une maladie, affiche \og Résultat incertain \fg{} lorsque les deux modèles se contredisent et conseille de consulter sans attendre en cas de symptôme. Un examen ajouté par le médecin reste, lui, masqué jusqu'à sa validation. Les corrections peuvent ensuite servir à réentraîner le modèle.
 

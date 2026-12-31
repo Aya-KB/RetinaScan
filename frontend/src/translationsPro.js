@@ -185,8 +185,6 @@ export const PRO = {
   "Bonjour. Je cherche dans les sources cliniques et votre bibliothèque, ou dans les dossiers si vous parlez de patients.": ["Hello. I search the clinical sources and your library, or the records if you ask about patients.", "مرحبا. أبحث في المصادر السريرية ومكتبتك، أو في الملفات إذا سألت عن المرضى."],
   "{a} dossier(s)": ["{a} record(s)", "الملفات: {a}"], "Aucun dossier": ["No record", "لا يوجد ملف"], "Je n'ai rien trouvé dans les sources. Reformulez, ou ajoutez un document dans la bibliothèque.": ["I found nothing in the sources. Rephrase, or add a document to the library.", "لم أجد شيئا في المصادر. أعد الصياغة أو أضف وثيقة إلى المكتبة."], "Connectez-vous à l'espace médecin pour utiliser cet assistant.": ["Log in to the doctor space to use this assistant.", "سجّل الدخول إلى فضاء الطبيب لاستعمال هذا المساعد."],
   "IA seule": ["AI only", "ذكاء اصطناعي فقط"],
-  "Le patient a envoyé cette image et voit le résultat de l'IA. Il n'a pas demandé de vérification, mais vous pouvez donner votre avis.": ["The patient sent this image and sees the AI result. No check was requested, but you can give your opinion.", "أرسل المريض هذه الصورة ويرى نتيجة الذكاء الاصطناعي. لم يطلب التحقق، لكن يمكنك إبداء رأيك."],
-  "Degré élevé, vérification non demandée": ["High grade, check not requested", "درجة عالية، لم يطلب التحقق"],
   "Vérification demandée au médecin": ["Check requested from the doctor", "طلب تحقق من الطبيب"],
   "Demande de vérification annulée": ["Check request cancelled", "تم إلغاء طلب التحقق"],
   // preuves demandées aux médecins

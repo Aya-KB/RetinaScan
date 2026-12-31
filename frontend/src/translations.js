@@ -219,6 +219,7 @@ export const WORDS = {
   "Le diabète peut abîmer la rétine sans que la vue baisse. Envoyez une image de fond d'œil : elle est analysée tout de suite, et votre médecin peut vérifier le résultat.": ["Diabetes can damage the retina without affecting your sight. Send a retinal image: it is analysed straight away, and your doctor can check the result.", "قد يضر السكري بالشبكية دون أن يضعف البصر. أرسل صورة لقاع العين: يتم تحليلها فورا، ويمكن لطبيبك التحقق من النتيجة."],
   "Retrouvez vos images, vos résultats et les avis de votre médecin.": ["Find your images, your results and your doctor's opinions.", "اطلع على صورك ونتائجك وآراء طبيبك."],
   "1. Envoyez votre image. 2. Le résultat s'affiche. 3. Si vous le voulez, demandez au médecin de le vérifier.": ["1. Send your image. 2. The result appears. 3. If you wish, ask the doctor to check it.", "1. أرسل صورتك. 2. تظهر النتيجة. 3. إن أردت، اطلب من الطبيب التحقق منها."],
+  "Votre médecin ne voit pas cette image tant que vous ne demandez pas sa vérification.": ["Your doctor does not see this image until you ask for a check.", "لا يرى طبيبك هذه الصورة ما لم تطلب التحقق منها."],
   "Pas encore vérifié par un médecin": ["Not yet checked by a doctor", "لم يتحقق منه طبيب بعد"],
   "Annuler la demande ? Le résultat reste dans votre dossier.": ["Cancel the request? The result stays in your record.", "إلغاء الطلب؟ تبقى النتيجة في ملفك."],
   "Analyse automatique, pas encore vérifiée par un médecin": ["Automatic analysis, not yet checked by a doctor", "تحليل آلي، لم يتحقق منه طبيب بعد"],

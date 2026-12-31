@@ -10,7 +10,7 @@ import { ExamInsight, LesionTable } from "./Insight.jsx";
 import { locale, tr } from "./lang.js";
 
 const EYES = ["Non précisé", "Œil droit", "Œil gauche"];
-const STATUS = { ai: "IA seule", pending: "À valider", validated: "Validé", corrected: "Corrigé" };
+const STATUS = { pending: "À valider", validated: "Validé", corrected: "Corrigé" };
 const STATUS_COLOR = { ai: "#5a5e7d", pending: "#d9962b", validated: "#2e8b6a", corrected: "#2b3fd6" };
 const EYE_COLOR = { "Œil droit": "#2b3fd6", "Œil gauche": "#a02c86", "Non précisé": "#5a5e7d" };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -42,9 +42,8 @@ export function Warnings({ list }) {
   return list.length > 0 && <ul className="warnings">{list.map((w) => <li key={w}>{w}</li>)}</ul>;
 }
 
-export function StatusBadge({ e }) {      // « IA seule » : image du patient, vérification non demandée
-  const status = e.ai_only ? "ai" : e.status;
-  return <span className="st-badge" style={{ "--s": STATUS_COLOR[status] }}>{STATUS[status]}</span>;
+export function StatusBadge({ e }) {
+  return <span className="st-badge" style={{ "--s": STATUS_COLOR[e.status] }}>{STATUS[e.status]}</span>;
 }
 
 // ------------------------------------------------------------------ connexion / création du premier compte
@@ -413,7 +412,6 @@ export function ExamDetail({ id, onChanged, onUnauthorized }) {
           {kind !== "zones" && <p className="muted small">« Image d'origine » : fichier envoyé, sans traitement. Les cartes montrent ce qui influence le modèle, pas une preuve de lésion.</p>}
         </div>
         <div>
-          {data.ai_only && <p className="notice">Le patient a envoyé cette image et voit le résultat de l'IA. Il n'a pas demandé de vérification, mais vous pouvez donner votre avis.</p>}
           <AiResult ai={ai} s={s} status={data.status} />
           <ExamInsight x={data.insight} onZones={() => setKind("zones")} />
           <Warnings list={ai.quality.warnings} />

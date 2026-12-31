@@ -51,7 +51,7 @@ export function AskDoctor({ e, onChange }) {
       {e.asked ? (
         <><p><Icon name="check" /><b>Demande envoyée au médecin</b></p><p className="muted small">Son avis s'affichera ici dès qu'il aura répondu.</p><button className="link" disabled={busy} onClick={() => send(false)}>Annuler la demande</button></>
       ) : (
-        <button className="primary auto" disabled={busy} onClick={() => send(true)}>Demander la vérification du médecin</button>
+        <><button className="primary auto" disabled={busy} onClick={() => send(true)}>Demander la vérification du médecin</button><p className="muted small">Votre médecin ne voit pas cette image tant que vous ne demandez pas sa vérification.</p></>
       )}
       {err && <p className="error" role="alert">{err}</p>}
     </div>

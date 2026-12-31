@@ -70,16 +70,21 @@ CREATE VIEW IF NOT EXISTS live_exams AS SELECT * FROM exams WHERE archived_at IS
 """
 
 
+# image envoyée par le patient, analysée par l'IA, sans demande de vérification : aucun médecin ne la voit
+SHARED = "NOT (status = 'pending' AND ai_only = 1)"
+
+
 @contextmanager
 def db(doc=None):
-    """doc : médecin connecté. Les vues live_patients et live_exams ne contiennent alors que SES patients, dans toutes les requêtes."""
+    """doc : médecin connecté. Les vues live_patients et live_exams ne contiennent alors que SES patients, dans toutes les requêtes,
+    sans les images dont le patient n'a pas demandé la vérification."""
     BASE.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB, timeout=10)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     if doc is not None and doc["id"] is not None and not doc["is_admin"]:      # une vue temporaire passe avant celle du même nom
         con.execute(f"CREATE TEMP VIEW live_patients AS SELECT * FROM main.patients WHERE archived_at IS NULL AND doctor_id = {int(doc['id'])}")
-        con.execute("CREATE TEMP VIEW live_exams AS SELECT * FROM main.exams WHERE archived_at IS NULL AND patient_id IN (SELECT id FROM temp.live_patients)")
+        con.execute(f"CREATE TEMP VIEW live_exams AS SELECT * FROM main.exams WHERE archived_at IS NULL AND {SHARED} AND patient_id IN (SELECT id FROM temp.live_patients)")
     try:
         yield con
         con.commit()
@@ -431,13 +436,8 @@ def auth_password(body: PasswordIn, response: Response, doc=Depends(session_user
 
 
 # ----------------------------------------------------------------------------- patients
-def not_asked(r):
-    """Image envoyée par le patient, analysée par l'IA, sans demande de vérification : elle reste dans le dossier mais pas dans la file du médecin."""
-    return r["status"] == "pending" and bool(r["ai_only"])
-
-
 def _exam_brief(r):
-    return dict(id=r["id"], patient_id=r["patient_id"], eye=r["eye"], exam_date=r["exam_date"], status=r["status"], ai_only=not_asked(r),
+    return dict(id=r["id"], patient_id=r["patient_id"], eye=r["eye"], exam_date=r["exam_date"], status=r["status"],
                 ai_detected=bool(r["ai_detected"]), ai_probability=r["ai_probability"], ai_grade=r["ai_grade"],
                 ai_discordant=bool(r["ai_discordant"]),
                 final_detected=None if r["final_detected"] is None else bool(r["final_detected"]), final_grade=r["final_grade"])
@@ -446,7 +446,7 @@ def _exam_brief(r):
 @router.get("/patients")
 def list_patients(doc=Depends(current_doctor)):
     with db(doc) as c:
-        rows = c.execute("""SELECT p.*, COUNT(e.id) AS exams_count, COALESCE(SUM(e.status = 'pending' AND e.ai_only = 0), 0) AS pending
+        rows = c.execute("""SELECT p.*, COUNT(e.id) AS exams_count, COALESCE(SUM(e.status = 'pending'), 0) AS pending
                             FROM live_patients p LEFT JOIN live_exams e ON e.patient_id = p.id GROUP BY p.id ORDER BY p.code""").fetchall()
         out = []
         for r in rows:
@@ -478,10 +478,10 @@ def get_patient(pid: int, doc=Depends(current_doctor)):
 @router.get("/archives")
 def archives(doc=Depends(current_doctor)):
     with db(doc) as c:
-        p = c.execute("SELECT p.id, p.code, p.name, p.archived_at, p.archived_by, (SELECT COUNT(*) FROM exams e WHERE e.patient_id = p.id) AS exams_count "
-                      "FROM patients p WHERE p.archived_at IS NOT NULL AND p.doctor_id = ? ORDER BY p.archived_at DESC, p.id DESC", (doc["id"],)).fetchall()
+        p = c.execute("SELECT p.id, p.code, p.name, p.archived_at, p.archived_by, "
+                      f"(SELECT COUNT(*) FROM exams WHERE patient_id = p.id AND {SHARED}) AS exams_count FROM patients p WHERE p.archived_at IS NOT NULL AND p.doctor_id = ? ORDER BY p.archived_at DESC, p.id DESC", (doc["id"],)).fetchall()
         e = c.execute("SELECT e.id, e.exam_date, e.eye, e.archived_at, e.archived_by, p.code, p.name FROM exams e JOIN live_patients p ON p.id = e.patient_id "
-                      "WHERE e.archived_at IS NOT NULL ORDER BY e.archived_at DESC, e.id DESC").fetchall()
+                      f"WHERE e.archived_at IS NOT NULL AND {SHARED} ORDER BY e.archived_at DESC, e.id DESC").fetchall()
     return dict(patients=[dict(x) for x in p], exams=[dict(x) for x in e])
 
 
@@ -522,7 +522,7 @@ def archive_exam(eid: int, doc=Depends(current_doctor)):
 @router.post("/exams/{eid}/restore")
 def restore_exam(eid: int, doc=Depends(current_doctor)):
     with db(doc) as c:
-        if c.execute("UPDATE exams SET archived_at = NULL, archived_by = NULL WHERE id = ? AND archived_at IS NOT NULL AND patient_id IN (SELECT id FROM live_patients)", (eid,)).rowcount == 0:
+        if c.execute(f"UPDATE exams SET archived_at = NULL, archived_by = NULL WHERE id = ? AND archived_at IS NOT NULL AND {SHARED} AND patient_id IN (SELECT id FROM live_patients)", (eid,)).rowcount == 0:
             raise HTTPException(404, "Examen archivé introuvable.")
         log(c, doc["name"], "Examen restauré", f"Examen n° {eid}")
     return dict(ok=True)
