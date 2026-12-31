@@ -1,29 +1,21 @@
-"""Assistant (deux modes), recherche dans les dossiers, alertes, données cliniques, notifications, export des corrections.
-
-RAG : les passages les plus proches de la question sont retrouvés (TF-IDF, sur cet ordinateur) et affichés avec leur source.
-Sans modèle de langage, la réponse EST le passage retrouvé. Si l'administrateur indique un modèle Ollama installé sur ce PC, il
-reformule ces passages et rien d'autre. Aucune question ni donnée de patient ne sort de l'ordinateur."""
+"""Recherche dans les dossiers, alertes, données cliniques, notifications, export des corrections."""
 import csv
 import datetime as dt
 import io
 import json
-import os
 import re
 import unicodedata
-import urllib.request
 import zipfile
-from functools import lru_cache
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, model_validator
 
 from api import insight
-from api.clinic import FILES, current_doctor, db, log, now, settings
-from api.corpus import FICHES
+from api.clinic import FILES, current_doctor, db, log, now
 from api.followup import _state, patient_followup
 from api.appointments import next_visit
-from api.portal import current_patient, ready_patient
+from api.portal import ready_patient
 
 router = APIRouter(prefix="/api")
 
@@ -244,108 +236,6 @@ def search_route(q: str, doc=Depends(current_doctor)):
     if r is None:
         raise HTTPException(422, "Demande non comprise. Exemple : « patients de type 2 avec HbA1c supérieure à 8 et un contrôle en retard ».")
     return r
-
-
-# ------------------------------------------------------------------ assistant : retrouver les passages
-class Index:
-    def __init__(self, items):
-        from sklearn.feature_extraction.text import TfidfVectorizer
-        self.items = items
-        self.vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True, preprocessor=fold)
-        self.mat = self.vec.fit_transform([i["index"] for i in items])
-
-    def find(self, q, n):
-        s = (self.mat @ self.vec.transform([q]).T).toarray().ravel()
-        return [(float(s[k]), self.items[k]) for k in s.argsort()[::-1][:n]]
-
-
-STOP = re.compile(r"\b(quels?|quelles?|est|sont|ce|que|qu|qui|les?|la|l|des?|du|d|une?|un|et|a|au|aux|en|je|mon|ma|mes|il|elle|on|pour|par|sur|dans|faut|comment|quand|"
-                  r"pourquoi|the|is|are|what|how|do|does|i|my|of|to|a|an|in|and|when|why|should)\b")
-clean = lambda q: " ".join(STOP.sub(" ", fold(q)).replace("'", " ").replace("?", " ").split())
-
-
-@lru_cache(maxsize=None)
-def _index(role, lang):
-    items = []
-    for f in FICHES:
-        if role == "doctor" or f.get("on") != "doctor":
-            title, text = f.get(lang) or f["fr"]
-            items.append(dict(id=f["id"], title=title, text=text, short=(f.get("short") or {}).get(lang), check=bool(f.get("check")), sources=[dict(name=n, url=u) for n, u in f["sources"]],
-                              index=" ".join([clean(title)] * 2 + [clean(f["q"])] * 2 + [clean(text)])))
-    return Index(items)
-
-
-MIN_SCORE = 0.13
-OLLAMA = os.getenv("PFA_OLLAMA_URL", "http://127.0.0.1:11434")
-LANGS = dict(fr="français", en="anglais", ar="arabe", ma="darija marocaine, écrite en arabe,")
-
-
-def rewrite(question, parts, role, lang):
-    """Reformulation par un modèle local (Ollama), à partir des seuls passages. None si absent ou en échec : on montre alors les passages."""
-    model = settings()["llm_model"]
-    if not model:
-        return None
-    ctx = "\n".join(f"[{i + 1}] {p['title']} : {p['text']}" for i, p in enumerate(parts))
-    who = "un médecin, avec un vocabulaire précis" if role == "doctor" else "un patient, avec des mots simples et sans poser de diagnostic"
-    prompt = (f"Réponds en {LANGS[lang]} pour {who}, en 5 phrases maximum. Utilise UNIQUEMENT les passages ci-dessous et cite leur numéro entre crochets. "
-              f"Si la réponse n'y est pas, dis-le.\n\n{ctx}\n\nQuestion : {question}")
-    try:
-        req = urllib.request.Request(f"{OLLAMA}/api/generate", json.dumps(dict(model=model, prompt=prompt, stream=False, options=dict(temperature=0))).encode(),
-                                     {"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=90) as r:
-            text = json.loads(r.read())["response"].strip()
-    except Exception as e:
-        print("[assistant] modèle local indisponible :", e)
-        return None
-    return text if text and re.search(r"\[\d\]", text) else None        # pas de citation : on ne l'affiche pas
-
-
-def sources_for(role, q, lang, only=None):
-    """Passages trouvés pour une question (ou une fiche précise) et reformulation éventuelle. Les fiches en darija n'existent pas : on lit l'arabe."""
-    ix = _index(role, "ar" if lang == "ma" else lang)
-    if only:
-        found = [(1.0, next(i for i in ix.items if i["id"] == only))]
-    else:
-        found = ix.find(clean(q), 4 if role == "doctor" else 2)
-    parts = [i for s, i in found if s >= MIN_SCORE and s >= 0.6 * found[0][0]]
-    text = rewrite(q, parts, role, lang) if parts and not only else None
-    return [{k: p[k] for k in ("id", "title", "text", "short", "check", "sources")} for p in parts], text
-
-
-class AskIn(BaseModel):
-    question: str = Field(min_length=2, max_length=500)
-    mode: str = Field(pattern="^(patient|doctor)$")
-    lang: str = Field(default="fr", pattern="^(fr|en|ar)$")
-
-
-URGENT = re.compile(r"\bmal (aux yeux|a l'oeil|a mon oeil|dans l'oeil|a un oeil)|(yeux|oeil) (me |m')?(font|fait) (tres )?mal|douleurs?\b.*\b(oeil|yeux|oculaire)|(oeil|yeux) .*douleur|eye pain|eyes? (hurts?|is hurting|are hurting)|عيني.*(كيضر|كتضر|تولم|يولم)|الم في (عين|العين)|brusque|soudain|tout a coup|d'un coup|eclairs|voile noir|rideau|perdu la vue|ne vois plus|sudden|flashes|curtain|can't see|cannot see|فجاه|فجأة|ومضات|لا ارى|لا أرى|ما ?بقيتش كنشوف|ما كنشوفش|على غفلة")
-RECORDS = re.compile(r"\bpatients\b|\bdossiers\b|\bqui a\b|\blesquels\b|\brecords\b|\bwho has\b|مرضى|المرضى|ملفات")
-MINE = re.compile(r"mon resultat|mes resultats|mon degre|mon dernier|mon examen|my result|my grade|my last|my exam|نتيجتي|نتائجي|فحصي|درجتي")
-
-
-@router.post("/assistant")
-def assistant(body: AskIn, request: Request):
-    """Mode médecin : session médecin obligatoire. Mode patient : ouvert à tous, mais le résultat personnel demande la session du patient."""
-    role, q = body.mode, body.question.strip()
-    if role == "doctor":
-        doc = current_doctor(request)
-        if RECORDS.search(fold(q)):
-            r = search(q, doc)
-            if r:
-                return dict(kind="records", **r)
-    out = dict(kind="answer", urgent=role == "patient" and bool(URGENT.search(fold(q)) or URGENT.search(q)), result=None)
-    if role == "patient" and (MINE.search(fold(q)) or MINE.search(q)):
-        try:
-            a = ready_patient(current_patient(request))
-        except HTTPException:
-            a = None
-        if a:
-            with db() as c:
-                e = c.execute("SELECT * FROM live_exams WHERE patient_id = ? AND status != 'pending' ORDER BY exam_date DESC, id DESC LIMIT 1", (a["patient_id"],)).fetchone()
-                waiting = c.execute("SELECT COUNT(*) FROM live_exams WHERE patient_id = ? AND status = 'pending'", (a["patient_id"],)).fetchone()[0]
-            out["result"] = dict(grade=insight.grade_of(e), detected=bool(e["final_detected"]), day=e["exam_date"], eye=e["eye"]) if e else dict(none=True, waiting=waiting)
-    parts, text = sources_for(role, q, body.lang, "urgent" if out["urgent"] else "stages" if out["result"] and "grade" in out["result"] else None)
-    return dict(out, kind="answer" if parts or out["result"] else "unknown", parts=parts, text=text)
 
 
 # ------------------------------------------------------------------ apprentissage à partir des corrections

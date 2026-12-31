@@ -366,3 +366,14 @@ def withdraw_exam(eid: int, a=Depends(ready_patient)):
     if not done:
         raise HTTPException(404, "Examen introuvable ou déjà validé.")
     return dict(ok=True)
+
+
+@router.get("/portal/exams/{eid}/gradcam")
+def gradcam(eid: int, a=Depends(ready_patient)):
+    """Zones qui ont influencé le modèle, pour un examen dont le patient connaît le résultat."""
+    with db() as c:
+        ok = c.execute(f"SELECT 1 FROM live_exams WHERE id = ? AND patient_id = ? AND {VISIBLE}", (eid, a["patient_id"])).fetchone()
+    found = list((FILES / str(eid)).glob("gradcam.*")) if ok else []
+    if not found:
+        raise HTTPException(404, "Image introuvable.")
+    return FileResponse(found[0], headers={"Cache-Control": "no-store"})

@@ -293,7 +293,7 @@ function Archives({ fail }) {
   );
 }
 
-export default function Workspace({ user, target, onLogout }) {
+export default function Workspace({ user, onLogout }) {
   const [section, setSection] = useState("dashboard");
   const [patients, setPatients] = useState([]);
   const [exams, setExams] = useState([]);
@@ -311,7 +311,6 @@ export default function Workspace({ user, target, onLogout }) {
   useEffect(refresh, [section]);
   const openRecord = (id) => { setPatientId(id); setSection("records"); };
   const openExam = (e) => { setExamId(e.id); setPatientId(e.patient_id); setSection("exams"); };
-  useEffect(() => { if (target?.exam) { openExam({ id: target.exam, patient_id: target.id }); refresh(); } else if (target) openRecord(target.id); }, [target]);
   const pending = exams.filter((e) => e.status === "pending" && !e.ai_only).length;
   return (
     <div className="clinic">

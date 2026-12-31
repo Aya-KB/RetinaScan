@@ -144,7 +144,7 @@ AUTHOR = """(role, person) = (SELECT role, id FROM (
   UNION ALL SELECT 'patient', patient_id, 0 FROM patient_accounts WHERE username = journal.actor
   UNION ALL SELECT 'patient', id, 1 FROM patients WHERE code = journal.actor) ORDER BY old LIMIT 1)"""
 VIEWED = "Dossier consulté"
-CHAT = ("Conversation commencée", "Conversation supprimée", "Réponse de l'assistant aimée", "Réponse de l'assistant pas aimée")
+OLD_CHAT = ("Conversation commencée", "Conversation supprimée", "Réponse de l'assistant aimée", "Réponse de l'assistant pas aimée")      # lignes d'une fonction retirée, encore dans d'anciennes bases
 
 
 def log_view(c, doc, pid):
@@ -155,7 +155,7 @@ def log_view(c, doc, pid):
                   (now(), doc["name"], VIEWED, "admin" if doc["is_admin"] else "doctor", doc["id"], pid))
 
 
-SETTINGS = dict(clinic_name="", session_hours=SESSION_HOURS, allow_register=True, llm_model="")
+SETTINGS = dict(clinic_name="", session_hours=SESSION_HOURS, allow_register=True)
 
 
 def settings():
@@ -755,7 +755,9 @@ from api.portal import router as portal_router       # noqa: E402
 from api.admin import router as admin_router         # noqa: E402
 from api.accounts import router as accounts_router   # noqa: E402
 from api.smart import router as smart_router         # noqa: E402
-from api.chat import router as chat_router           # noqa: E402
 from api.signature import router as signature_router # noqa: E402
 from api.appointments import router as visit_router    # noqa: E402
-router.routes.extend(portal_router.routes + followup_router.routes + admin_router.routes + accounts_router.routes + smart_router.routes + chat_router.routes + signature_router.routes + visit_router.routes)
+router.routes.extend(portal_router.routes + followup_router.routes + admin_router.routes + accounts_router.routes + smart_router.routes + signature_router.routes + visit_router.routes)
+# une seule fois par base : auteur des lignes du journal écrites avant l'historique par personne
+schema(f"""UPDATE journal SET {AUTHOR} WHERE role IS NULL AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'journal_author');
+INSERT OR IGNORE INTO settings VALUES ('journal_author', 'true');""")

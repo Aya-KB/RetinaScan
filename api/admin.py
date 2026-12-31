@@ -19,7 +19,7 @@ from starlette.background import BackgroundTask
 
 from api import vault
 from api.accounts import delete_doctor, delete_patient, erase_proof
-from api.clinic import BASE, CHAT, DB, FILES, PROOFS, VIEWED, _by_name, _hash, apply_schemas, close_request, current_admin, db, log, login_of, now, settings
+from api.clinic import BASE, OLD_CHAT, DB, FILES, PROOFS, VIEWED, _by_name, _hash, apply_schemas, close_request, current_admin, db, log, login_of, now, settings
 from api.portal import create_access
 from api.proof import TYPES
 
@@ -220,29 +220,16 @@ def restore(pid: int, doc=Depends(current_admin)):
 
 # ----------------------------------------------------------------------------- journal et sauvegarde
 @router.get("/journal")
-def journal(role: Optional[Literal["patient", "doctor", "admin"]] = None, person: Optional[int] = None, topic: Optional[Literal["chat"]] = None, doc=Depends(current_admin)):
-    """300 dernières lignes de chaque sorte (actions, dossiers consultés, assistant), pour que les plus nombreuses ne cachent pas les autres.
+def journal(role: Optional[Literal["patient", "doctor", "admin"]] = None, person: Optional[int] = None, doc=Depends(current_admin)):
+    """300 dernières lignes de chaque sorte (actions, dossiers consultés), pour que les plus nombreuses ne cachent pas les autres.
     role et person : opérations d'un type de compte ou d'une seule personne."""
-    chat = f"action IN ({', '.join('?' * len(CHAT))})"
-    groups = [(chat, CHAT)] if topic else [(f"action != ? AND NOT {chat}", (VIEWED, *CHAT)), ("action = ?", (VIEWED,)), (chat, CHAT)]
+    hidden = (VIEWED, *OLD_CHAT)
+    groups = [(f"action NOT IN ({', '.join('?' * len(hidden))})", hidden), ("action = ?", (VIEWED,))]
     who = " AND ".join(["1"] + ["role = ?"] * bool(role) + ["person = ?"] * (person is not None))
     keys = [x for x in (role, person) if x is not None]
     with db() as c:
         rows = [dict(r) for g, v in groups for r in c.execute(f"SELECT id, at, actor, action, detail, alert, role FROM journal WHERE {g} AND {who} ORDER BY id DESC LIMIT 300", (*v, *keys))]
     return sorted(rows, key=lambda r: -r["id"])
-
-
-@router.get("/assistant")
-def assistant_use(doc=Depends(current_admin)):
-    """Usage de l'assistant par personne : des nombres seulement. Les titres et les textes des conversations ne sont jamais envoyés ici."""
-    def count(role, chats, messages, owner, people, name, code):
-        return [dict(r, role=role) for r in c.execute(
-            f"SELECT o.id, {name} AS name, {code} AS code, COUNT(DISTINCT k.id) AS chats, COALESCE(SUM(m.me), 0) AS questions, COALESCE(SUM(m.vote = 1), 0) AS likes, "
-            f"COALESCE(SUM(m.vote = -1), 0) AS dislikes, MAX(k.updated_at) AS last FROM {people} o JOIN {chats} k ON k.{owner} = o.id LEFT JOIN {messages} m ON m.chat_id = k.id "
-            f"GROUP BY o.id ORDER BY chats DESC, last DESC")]
-    with db() as c:
-        return (count("patient", "chats", "chat_messages", "patient_id", "live_patients", "COALESCE(o.name, o.code)", "o.code")
-                + count("doctor", "doctor_chats", "doctor_chat_messages", "doctor_id", "doctors", "o.name", "NULL"))
 
 
 class BackupIn(BaseModel):
@@ -388,7 +375,6 @@ class SettingsIn(BaseModel):
     clinic_name: str = Field(max_length=80)
     session_hours: int = Field(ge=1, le=24)
     allow_register: bool
-    llm_model: str = Field(default="", max_length=80, pattern=r"^[A-Za-z0-9_.:/-]*$")
 
 
 @router.get("/settings")

@@ -457,7 +457,7 @@ export function ExamDetail({ id, onChanged, onUnauthorized }) {
   );
 }
 
-export default function DoctorSpace({ onUser, target, active }) {      // target : dossier ou examen demandé depuis l'assistant
+export default function DoctorSpace({ onUser, active }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
   const load = () => api("/auth/status?space=doctor").then((s) => { setStatus(s); onUser(s.user?.must_change ? false : s.user || null); setError(null); })
@@ -469,5 +469,5 @@ export default function DoctorSpace({ onUser, target, active }) {      // target
   if (!status) return <Loading />;
   if (!status.user) return <AuthForm status={status} onDone={load} active={active} />;
   if (status.user.must_change) return <div className="gate"><div className="mini-form"><DoctorPassword forced onDone={load} onCancel={() => logout(false)} /></div></div>;
-  return <Workspace key={status.user.id} user={status.user} target={target} onLogout={logout} />;
+  return <Workspace key={status.user.id} user={status.user} onLogout={logout} />;
 }

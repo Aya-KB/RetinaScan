@@ -70,12 +70,6 @@ def test_lists_only_show_own_patients(client, second, case):
     assert client.get("/api/patients").json() and client.get("/api/exams").json() and client.get("/api/alerts").json()
     q = "patients avec HbA1c supérieure à 8"
     assert client.get("/api/search", params=dict(q=q)).json()["rows"] and second.get("/api/search", params=dict(q=q)).json()["rows"] == []
-    for c, some in ((client, True), (second, False)):
-        assert bool(c.post("/api/assistant", json=dict(question=q, mode="doctor")).json()["rows"]) == some
-        chat = c.post("/api/chats", json=dict(text=q)).json()
-        assert bool(chat["messages"][1]["data"]["rows"]) == some
-        assert bool(c.get(f"/api/chats/{chat['chat']['id']}").json()["messages"][1]["data"]["rows"]) == some
-    assert second.post("/api/chats", json=dict(text="", exam=case["eid"])).status_code == 404
     assert second.get("/api/appointments").json()["items"] == [] and second.get("/api/learning").json()["total"] == 0
     client.post(f"/api/patients/{case['pid']}/archive")
     assert second.get("/api/archives").json() == dict(patients=[], exams=[]) and second.post(f"/api/patients/{case['pid']}/restore").status_code == 404
@@ -91,7 +85,7 @@ def test_consent_comes_first_and_can_be_withdrawn(client):
     user = lambda: p.get("/api/portal/status").json()["user"]
     send = lambda: p.post("/api/portal/timeline", files=image(), data=dict(eye="Œil droit")).status_code
     assert user()["consent_at"] is None and user()["choose"]
-    assert send() == 403 and p.get("/api/portal/record").status_code == 403 and p.post("/api/portal/chats", json=dict(text="bonjour")).status_code == 403
+    assert send() == 403 and p.get("/api/portal/record").status_code == 403
     assert p.post("/api/portal/consent", json=dict(accept=True)).status_code == 400      # il choisit aussi son médecin
     assert p.post("/api/portal/consent", json=dict(accept=True, doctor_id=99999)).status_code == 400
     agree(p)

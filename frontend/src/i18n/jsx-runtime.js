@@ -1,7 +1,7 @@
 // Traduit les textes fixes au moment où React crée les éléments : inutile d'appeler tr() partout dans les écrans.
 // translate="no" protège ce qu'une personne a écrit (commentaires, consignes, titres de documents).
 import * as React from "react/jsx-runtime";
-import { getLang, keepLang, tr } from "../lang.js";
+import { getLang, tr } from "../lang.js";
 
 const ATTRIBUTES = ["placeholder", "title", "aria-label", "alt", "data-l"];
 function translate(type, props) {
@@ -14,6 +14,6 @@ function translate(type, props) {
   return p;
 }
 export const Fragment = React.Fragment;
-export const jsx = (type, props, key) => React.jsx(keepLang(type), translate(type, props), key);
-export const jsxs = (type, props, key) => React.jsxs(keepLang(type), translate(type, props), key);
+export const jsx = (type, props, key) => React.jsx(type, translate(type, props), key);
+export const jsxs = (type, props, key) => React.jsxs(type, translate(type, props), key);
 export const jsxDEV = (type, props, key, many) => (many ? jsxs : jsx)(type, props, key);

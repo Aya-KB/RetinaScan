@@ -53,6 +53,12 @@ def edit_doctor(c, row, body: Identity, actor):
     return again
 
 
+def drop_old_chats(c, table, owner, who):
+    """Conversations de l'ancien assistant : la fonction est retirée, mais une ancienne base peut encore en contenir."""
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone():
+        c.execute(f"DELETE FROM {table} WHERE {owner} = ?", (who,))
+
+
 def delete_doctor(c, row, actor):
     """Retourne le justificatif à effacer du disque une fois la base enregistrée."""
     did = row["id"]
@@ -70,7 +76,7 @@ def delete_doctor(c, row, actor):
                      "OR EXISTS(SELECT 1 FROM appointments WHERE doctor_id = :d)", dict(d=did)).fetchone()[0]
     if used:
         c.execute(f"DELETE FROM signatures WHERE doctor_id = ? AND id NOT IN ({KEEP})", (did,))
-        c.execute("DELETE FROM doctor_chats WHERE doctor_id = ?", (did,))
+        drop_old_chats(c, "doctor_chats", "doctor_id", did)
         c.execute("UPDATE doctors SET active = 0, pending = 0, closed_at = ?, username = ?, salt = ?, pw_hash = '', order_number = NULL, workplace = NULL, city = NULL, "
                   "contact = NULL, proof = NULL, agenda = NULL, last_login = NULL WHERE id = ?", (now(), f"#ferme-{did}", secrets.token_bytes(16), did))
     else:
@@ -109,8 +115,9 @@ def delete_patient(c, pid, actor=None):
         raise HTTPException(404, "Patient introuvable.")
     full = c.execute("SELECT EXISTS(SELECT 1 FROM exams WHERE patient_id = :p) OR EXISTS(SELECT 1 FROM measures WHERE patient_id = :p)", dict(p=pid)).fetchone()[0]
     if full:
-        for table in ("patient_accounts", "chats", "notifications"):      # patient_accounts ferme aussi ses sessions
+        for table in ("patient_accounts", "notifications"):      # patient_accounts ferme aussi ses sessions
             c.execute(f"DELETE FROM {table} WHERE patient_id = ?", (pid,))
+        drop_old_chats(c, "chats", "patient_id", pid)
         c.execute("UPDATE appointments SET state = 'cancelled', answer = 'Compte supprimé', answered_at = ? WHERE patient_id = ? AND state IN ('asked', 'confirmed') AND at > ?", (now(), pid, now()[:16]))
         c.execute("UPDATE patients SET archived_at = ?, archived_by = ?, consent_at = NULL WHERE id = ?", (now(), actor or "Patient", pid))
     else:

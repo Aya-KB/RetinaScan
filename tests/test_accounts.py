@@ -136,7 +136,6 @@ def test_patient_edits_and_leaves(client):
     assert p.put("/api/portal/profile", json=body).json() == dict(name="Nouveau Nom", username="nouvelle@gmail.com")
     assert p.get("/api/portal/record").json()["patient"]["birth_year"] == 1970
     assert browser().post("/api/portal/login", json=dict(username="nouvelle@gmail.com", password=PW)).status_code == 200
-    p.post("/api/portal/chats", json={})
     assert p.post("/api/portal/delete", json=dict(password="faux")).status_code == 400
     assert p.post("/api/portal/delete", json=dict(password=PW)).json() == dict(archived=False)      # dossier vide : effacé
     assert not rows("SELECT 1 FROM patients WHERE id = ?", pid) and p.get("/api/portal/record").status_code == 401
@@ -186,36 +185,29 @@ def test_doctor_only_reads_the_identity(client):
     assert client.get(f"/api/patients/{pid}").json()["patient"]["name"] == "Patient Test" and p.get("/api/portal/record").status_code == 200
 
 
-def test_assistant_use_and_history(client):
-    """L'administrateur voit combien de conversations et d'avis, et les opérations de chaque personne, jamais les textes."""
+def test_history_of_one_person(client):
+    """L'administrateur voit les opérations de chaque personne, même si elle change de nom."""
     p, pid = patient("avis@gmail.com", "Dr Test")
     d, did = staff(client, "Dr Avis", "AVI-100")
-    secret = "Ma question très personnelle"
-    first = p.post("/api/portal/chats", json=dict(text=secret)).json()
-    question, answer = [m["id"] for m in first["messages"]]
-    p.post("/api/portal/chats", json=dict(text="Comment protéger mes yeux ?", chat=first["chat"]["id"]))
-    vote = lambda who, url, v: who.put(url, json=dict(vote=v)).status_code
-    mine = f"/api/portal/chats/messages/{answer}/vote"
-    assert [vote(p, mine, 1), vote(p, mine, 1), vote(p, mine, 2), vote(p, f"/api/portal/chats/messages/{question}/vote", 1)] == [200, 200, 422, 404]
-    other, _ = patient("avis.autre@gmail.com", "Dr Test")
-    assert vote(other, mine, -1) == 404 and vote(browser(), mine, -1) == 401
-    assert p.get(f"/api/portal/chats/{first['chat']['id']}").json()["messages"][1]["vote"] == 1
-    said = d.post("/api/chats", json=dict(text="Quelles sont les limites du modèle ?")).json()
-    assert vote(d, f"/api/chats/messages/{said['messages'][1]['id']}/vote", -1) == 200
-    r = client.get("/api/admin/assistant")
-    use = {(x["role"], x["id"]): (x["chats"], x["questions"], x["likes"], x["dislikes"]) for x in r.json()}
-    assert use["patient", pid] == (1, 2, 1, 0) and use["doctor", did] == (1, 1, 0, 1) and "personnelle" not in r.text
-    lines = lambda **k: client.get("/api/admin/journal", params=k)
-    did_what = [x["action"] for x in lines(role="patient", person=pid).json()]
-    assert did_what.count("Réponse de l'assistant aimée") == 1 and "Conversation commencée" in did_what and "personnelle" not in lines().text
-    assert {x["actor"] for x in lines(role="doctor", person=did).json()} == {"Dr Avis"} and all(x["role"] == "patient" for x in lines(role="patient").json())
-    assert {x["action"] for x in lines(topic="chat").json()} <= {"Conversation commencée", "Conversation supprimée", "Réponse de l'assistant aimée", "Réponse de l'assistant pas aimée"}
-    for url in ("/api/admin/assistant", "/api/admin/journal"):
-        assert d.get(url).status_code == 401 and p.get(url).status_code == 401
-    assert p.delete(f"/api/portal/chats/{first['chat']['id']}").status_code == 200
-    assert ("patient", pid) not in {(x["role"], x["id"]) for x in client.get("/api/admin/assistant").json()}
-    d.put("/api/auth/profile", json=dict(PRO, name="Dr Avis Neuf", order_number="AVI-100"))      # l'historique suit la personne qui change de nom
-    assert {"Dr Avis", "Dr Avis Neuf"} == {x["actor"] for x in lines(role="doctor", person=did).json()}
+    assert client.get("/api/admin/assistant").status_code == p.post("/api/portal/chats", json=dict(text="bonjour")).status_code == d.get("/api/chats").status_code == 404      # assistant retiré
+    lines = lambda **k: client.get("/api/admin/journal", params=k).json()
+    assert lines(role="patient", person=pid) and all(x["role"] == "patient" for x in lines(role="patient"))
+    assert {x["actor"] for x in lines(role="doctor", person=did)} == {"Dr Avis"}
+    assert d.get("/api/admin/journal").status_code == 401 and p.get("/api/admin/journal").status_code == 401
+    d.put("/api/auth/profile", json=dict(PRO, name="Dr Avis Neuf", order_number="AVI-100"))
+    assert {"Dr Avis", "Dr Avis Neuf"} == {x["actor"] for x in lines(role="doctor", person=did)}
+
+
+def test_old_conversations_leave_with_the_account(client):
+    """Ancienne base : les conversations de l'assistant retiré sont effacées avec le compte."""
+    from api.clinic import db
+    p, pid = patient("ancien@gmail.com", "Dr Test")
+    p.post("/api/portal/measures", json=dict(day="2026-01-05", glycemia=1.2))      # dossier non vide : il est archivé
+    with db() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, patient_id INTEGER)")
+        c.execute("INSERT INTO chats(patient_id) VALUES (?)", (pid,))
+    assert p.post("/api/portal/delete", json=dict(password=PW)).json() == dict(archived=True)
+    assert not rows("SELECT 1 FROM chats WHERE patient_id = ?", pid)
 
 
 def test_record_number_is_automatic(client):

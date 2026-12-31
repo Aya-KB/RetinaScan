@@ -28,11 +28,8 @@ api/main.py            API FastAPI (prédiction + explications)                 
 api/accounts.py        modifier et supprimer un compte (patient, médecin, admin)
 api/admin.py           espace admin : comptes, journal, sauvegarde et restauration
 api/insight.py         règles lisibles : incertitude, priorité, macula, évolution, facteurs
-api/smart.py           assistant, recherche, alertes, mesures, notifications
+api/smart.py           recherche, alertes, mesures, notifications
 api/vault.py           chiffrement des sauvegardes (AES-256-GCM)
-api/chat.py            conversations de l'assistant (patient et médecin)
-api/smalltalk.py       politesse, résumé court, questions hors du domaine
-api/corpus.py          fiches de l'assistant, avec leurs sources (fr, en, ar)
 src/feedback.py        réentraînement à partir des corrections des médecins
 api/followup.py        prochains contrôles
 api/appointments.py    horaires du médecin et rendez-vous
@@ -142,20 +139,13 @@ winget install --id Cloudflare.cloudflared      # une seule fois
 - **Données cliniques** : HbA1c, glycémie, tension et durée du diabète dans le temps, réunies avec le degré de l'image.
 - **Alertes** : aggravation, degré élevé, HbA1c en hausse. Elles s'affichent dans l'application (ni SMS ni courriel).
 - **Recherche en langage naturel** : « patients avec aggravation et sans rendez-vous ». Les critères compris sont toujours affichés.
-- **Un seul assistant pour le patient et le médecin** : un bouton ouvre la même fenêtre dans les deux espaces. Conversations enregistrées, à chercher, épingler, renommer ou supprimer ;
-  import par bouton, glisser-déposer ou coller ; question écrite ou dictée ; réponse à copier ou à écouter ; grand écran ; page « À propos ».
-  Patient : résultat, Grad-CAM, comparaison, évolution, résumé et rapport PDF. Médecin : recherche dans les dossiers, sources cliniques, analyse d'une image.
-  Les questions sont reconnues par des mots-clés, et les passages retrouvés affichent leur source.
 - **Apprentissage des corrections** : export sans identité à l'adresse `/api/learning/export.zip` (médecin connecté), puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
-- **Mon compte** (trois espaces) : menu en haut à droite avec profil, paramètres (langue, mode sombre, assistant), changement de mot de passe et déconnexion.
-- **Langues** : français, anglais ou arabe dans les trois espaces (patient, médecin, admin) ; darija dans l'espace patient (ailleurs, l'arabe la remplace). RetinaIA répond dans la langue de chaque message, quelle que soit celle de l'interface ; « réponds en anglais » redonne la dernière réponse dans cette langue (`api/language.py`). Ses fiches médicales n'existent pas en darija : elle les donne en arabe.
-- **Voix** : question dictée (le navigateur envoie alors la voix à son service, après accord) et réponse lue par une voix installée sur l'appareil.
+- **Mon compte** (trois espaces) : menu en haut à droite avec profil, paramètres (langue, mode sombre), changement de mot de passe et déconnexion.
+- **Langues** : français, anglais ou arabe dans les trois espaces (patient, médecin, admin) ; darija dans l'espace patient (ailleurs, l'arabe la remplace).
 - **Mode clair ou sombre** dans les trois espaces.
 - **Un patient, un médecin** : un médecin ne voit que les patients qui l'ont choisi (listes, recherche, alertes, statistiques, exports, archives). Le patient crée lui-même son compte, choisit son médecin et peut en changer. Le médecin n'ajoute pas de patient et ne touche ni à son identité ni à son mot de passe : un mot de passe oublié est remplacé par l'admin.
 - **Accord du patient** : demandé à la première connexion, avant toute analyse, et retirable. « Vos données » explique leur usage et montre quels médecins ont ouvert le dossier.
 - **Suivi du patient** : rappels, notifications, fichier d'agenda, mesures, évolution, comptes rendus.
-- **Conversation simple** : l'assistant répond à « salut, ça va ? », raccourcit sa réponse (« résume-moi ça »), dit quand il n'a pas l'information et rappelle sa spécialité si la question est hors du domaine ;
-- **Suivi de l'assistant** : chaque réponse peut recevoir « J'aime » ou « Je n'aime pas ». L'admin voit le nombre de conversations, de questions et d'avis par patient et par médecin, jamais leur contenu.
 - **Historique des opérations** : qui a fait quoi et quand, filtrable par type de compte ou par personne.
 - **Espace admin** : comptes des médecins et des patients, suivi des examens, version des modèles, notifications, journal,
   sauvegarde chiffrée par mot de passe et restauration. Un médecin n'est accepté que sur preuves : spécialité, numéro d'Ordre, lieu d'exercice, contact et justificatif (photo ou PDF), avec trois points à contrôler ; un refus est motivé et le demandeur lit le motif. L'application ne confirme pas elle-même le numéro auprès de l'Ordre. Il gère l'identité et les accès, jamais les données médicales. Connexion par identifiant (adresse Gmail) et mot de passe ; un ancien compte sans identifiant garde son nom pour se connecter. Chaque notification s'ouvre d'un clic sur la page concernée. Comptes médecin et administrateur séparés : chacun n'ouvre que son espace. Il n'y a qu'un seul administrateur : le premier compte créé. Il examine ensuite les demandes faites avec « Créer un compte » sur l'écran de connexion médecin ; la réponse s'affiche sur l'écran de connexion du navigateur qui a fait la demande. Seuls des totaux anonymes y figurent.

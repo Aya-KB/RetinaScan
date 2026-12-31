@@ -176,7 +176,7 @@ export function Accounts({ fail, go, person }) {
       )}
       {sheet?.[0] === "delete" && <DeleteSheet title={tr("Supprimer le patient {a} ?", { a: sheet[1].name || sheet[1].code })} fail={fail} onClose={close} send={() => api(`/admin/patients/${sheet[1].id}`, { method: "DELETE" })}
         onDone={(r) => { close(); setSecret(null); setNote(r.archived ? "Compte supprimé. Le dossier médical est dans « Archivés »." : "Compte supprimé. Le dossier était vide, il est effacé."); load(); }}
-        lines={["Le patient ne pourra plus se connecter ; ses conversations et ses rendez-vous à venir sont supprimés.", "S'il a des examens ou des mesures, son dossier médical part dans les archives et peut être restauré.", "Si son dossier est vide, il est effacé."]} />}
+        lines={["Le patient ne pourra plus se connecter ; ses rendez-vous à venir sont supprimés.", "S'il a des examens ou des mesures, son dossier médical part dans les archives et peut être restauré.", "Si son dossier est vide, il est effacé."]} />}
     </>
   );
 }

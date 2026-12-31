@@ -104,6 +104,7 @@ def test_patient_gets_ai_result_then_may_ask_the_doctor(client):
     row = p.get("/api/portal/timeline").json()[0]
     eid, seen = sent["id"], lambda: next(e for e in client.get("/api/exams").json() if e["id"] == sent["id"])
     assert row["status"] == "pending" and not row["asked"] and row["final_detected"] is None
+    assert p.get(f"/api/portal/exams/{eid}/gradcam").status_code == 200
     assert (row["ai_detected"], row["ai_grade"], row["ai_discordant"]) == tuple(seen()[k] for k in ("ai_detected", "ai_grade", "ai_discordant"))
     waiting = lambda: (sum(x["status"] == "pending" and not x["ai_only"] for x in client.get("/api/exams").json()), next(x for x in client.get("/api/patients").json() if x["name"] == "Patient Test")["pending"])
     before = waiting()

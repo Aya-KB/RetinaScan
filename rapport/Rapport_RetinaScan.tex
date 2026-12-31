@@ -102,10 +102,8 @@ ICO & \textit{International Council of Ophthalmology}\\
 OCT & \textit{Optical Coherence Tomography} (tomographie par cohérence optique)\\
 PFA & Projet de fin d'année\\
 QWK & \textit{Quadratic Weighted Kappa} (kappa quadratique)\\
-RAG & \textit{Retrieval-Augmented Generation}\\
 RD & Rétinopathie diabétique\\
 ROC & \textit{Receiver Operating Characteristic}\\
-TF-IDF & \textit{Term Frequency -- Inverse Document Frequency}\\
 XAI & \textit{Explainable Artificial Intelligence} (IA explicable)\\
 \end{tabular}
 
@@ -232,18 +230,15 @@ Deux méthodes complémentaires produisent une carte des zones importantes :
 \end{itemize}
 Une carte convaincante n'est pas forcément fidèle. Nous la testons donc par suppression et insertion de pixels~\cite{rise}, et par comparaison avec un modèle non entraîné~\cite{sanity}. Même fidèle, une carte montre où le modèle regarde ; elle ne prouve pas qu'une lésion s'y trouve.
 
-\section{Recherche documentaire et assistant}
-L'approche RAG~\cite{rag} consiste à retrouver des passages dans une base de documents avant de répondre. Dans RetinaScan, les passages sont retrouvés par TF-IDF, sur l'ordinateur local, et affichés avec leur source. La réponse est le passage lui-même, sans modèle de langage, ce qui évite les réponses inventées. Les demandes liées au dossier, comme « explique mon résultat » ou « compare mes examens », sont reconnues par des mots-clés : la réponse est alors construite à partir des examens enregistrés.
-
 \section{Technologies de développement}
 \subsection{PyTorch, OpenCV et scikit-learn}
-PyTorch et torchvision servent à entraîner et à exécuter les réseaux. OpenCV assure le recadrage, l'amélioration du contraste et le contrôle de qualité des images. scikit-learn fournit le découpage stratifié, les mesures et la recherche TF-IDF.
+PyTorch et torchvision servent à entraîner et à exécuter les réseaux. OpenCV assure le recadrage, l'amélioration du contraste et le contrôle de qualité des images. scikit-learn fournit le découpage stratifié et les mesures.
 \subsection{FastAPI et SQLite}
 FastAPI expose les modèles et les données sous forme d'une API REST en Python. SQLite conserve les comptes, les dossiers et les examens dans un simple fichier local.
 \subsection{React et Vite}
 React, associé à l'outil Vite, permet de construire les trois espaces de l'application avec des composants réutilisables.
 \subsection{Kaggle, Git et tests automatisés}
-Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 93 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
+Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 68 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
 
 \section*{Conclusion}
 Ce chapitre a présenté les notions et les outils à la base de RetinaScan. Le chapitre suivant précise les besoins auxquels la solution doit répondre.
@@ -255,7 +250,7 @@ Une aide au dépistage s'adresse à des personnes dont les attentes sont très d
 
 \section{Identification des parties prenantes}
 \subsection{Patient}
-Le patient choisit son médecin, envoie une image et reçoit aussitôt le résultat de l'analyse automatique. S'il le souhaite, il demande au médecin de le vérifier. Il consulte son dossier médical et ses comptes rendus, demande un rendez-vous, suit ses mesures et pose des questions à un assistant. Il a besoin d'un langage simple, dans sa langue, et doit savoir qui a ouvert son dossier.
+Le patient choisit son médecin, envoie une image et reçoit aussitôt le résultat de l'analyse automatique. S'il le souhaite, il demande au médecin de le vérifier. Il consulte son dossier médical et ses comptes rendus, demande un rendez-vous et suit ses mesures. Il a besoin d'un langage simple, dans sa langue, et doit savoir qui a ouvert son dossier.
 \subsection{Médecin}
 Le médecin suit uniquement les patients qui l'ont choisi. Il consulte leurs dossiers, gère les archives, ajoute des images, relit la proposition de l'IA, puis la valide ou la corrige. Il fixe ses horaires et répond aux demandes de rendez-vous. Il a besoin de comprendre la décision du modèle et de repérer rapidement les cas prioritaires. Sa décision remplace toujours celle de l'IA.
 \subsection{Administrateur}
@@ -283,10 +278,8 @@ L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur com
 \item Permettre au patient de demander un rendez-vous sur un créneau libre, que le médecin confirme ou refuse.
 \item Réunir le dossier médical du patient sur une page qu'il peut lire et imprimer.
 \item Donner au patient un accès personnel à ses résultats et à ses rappels.
-\item Proposer au patient et au médecin un assistant qui conserve leurs conversations.
 \item Permettre à un médecin de demander un compte, ouvert seulement après l'accord de l'administrateur et sur justificatif.
 \item Permettre à chaque personne de modifier ses informations et de supprimer son compte. L'administrateur peut voir et supprimer les comptes, sans les modifier.
-\item Montrer à l'administrateur le nombre de conversations et d'avis par patient et par médecin, sans le contenu des échanges.
 \item Fournir à l'administrateur les comptes, l'historique des opérations, la sauvegarde chiffrée et la restauration.
 \end{itemize}
 
@@ -296,7 +289,7 @@ L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur com
 \item \textbf{Transparence :} chaque décision est accompagnée d'une explication, et chaque aide calculée affiche ses raisons.
 \item \textbf{Sécurité et confidentialité :} mots de passe hachés, sessions gérées côté serveur, blocage après cinq échecs, espaces séparés, un médecin par patient, accord du patient, suivi des consultations, sauvegardes chiffrées.
 \item \textbf{Prudence :} aucun résultat n'est présenté comme un diagnostic.
-\item \textbf{Facilité d'utilisation :} interface claire, adaptée au téléphone, en mode clair ou sombre, disponible en français, en anglais et en arabe, ainsi qu'en darija pour le patient. L'assistant RetinaIA reconnaît la langue de chaque message (français, anglais, arabe ou darija) et répond dans cette langue.
+\item \textbf{Facilité d'utilisation :} interface claire, adaptée au téléphone, en mode clair ou sombre, disponible en français, en anglais et en arabe, ainsi qu'en darija pour le patient.
 \item \textbf{Reproductibilité :} graine fixée à 42, découpage enregistré et configuration de chaque entraînement conservée.
 \item \textbf{Maintenabilité :} code modulaire et couvert par des tests automatisés.
 \end{itemize}
@@ -420,20 +413,6 @@ Le dossier réunit le degré lu sur l'image et les données cliniques : durée d
 \subsection{Rendez-vous}
 Le médecin indique ses jours, ses heures, la durée d'un rendez-vous et ses absences. L'application en déduit les créneaux libres des 60 prochains jours. Le patient en choisit un et donne un motif ; le créneau est réservé dès la demande, ce qui empêche deux patients de prendre le même. Le médecin confirme, ou refuse en expliquant pourquoi, et le patient reçoit une notification dans l'application. Un patient ne peut avoir qu'un seul rendez-vous à venir. S'il change de médecin, ce rendez-vous est annulé.
 
-\subsection{Assistant}
-\begin{figure}[H]\centering\begin{tikzpicture}[node distance=0.55cm and 1cm]
-\node[b] (q) {Question écrite ou dictée};\node[b,below=of q] (u) {Signes d'urgence ?};\node[b,right=of u] (c) {Consulter immédiatement};
-\node[b,below=of u] (n) {Demande sur le dossier ?};\node[b,right=of n] (e) {Réponse tirée des examens :\\ résultat, comparaison, résumé};
-\node[b,below=of n] (r) {Recherche TF-IDF locale};\node[b,right=of r] (f1) {Fiches avec leurs sources};
-\node[b,below=of r] (p) {Passages et sources affichés};\node[b,below=of p] (o) {Reformulation locale (facultative)};
-\draw[f] (q)--(u);\draw[f] (u)--node[above,font=\footnotesize]{oui}(c);\draw[f] (u)--node[right,font=\footnotesize]{non}(n);\draw[f] (n)--node[above,font=\footnotesize]{oui}(e);\draw[f] (n)--node[right,font=\footnotesize]{non}(r);\draw[f] (f1)--(r);\draw[f] (r)--(p);\draw[f] (p)--(o);
-\end{tikzpicture}\caption{Fonctionnement de l'assistant (espace patient)}\end{figure}
-Un bouton ouvre le même assistant, nommé RetinaIA, dans l'espace patient et dans l'espace médecin. Les conversations sont enregistrées : on peut les rechercher, les épingler, les renommer ou les supprimer. L'utilisateur écrit ou dicte sa question, importe une image et peut écouter la réponse. Il peut aussi l'évaluer avec \og J'aime \fg{} ou \og Je n'aime pas \fg{}.
-
-L'assistant répond aussi aux phrases de politesse et peut raccourcir sa réponse précédente si on le lui demande. Il indique qu'il n'a pas l'information lorsqu'aucune fiche ne traite le sujet, et rappelle sa spécialité lorsque la question sort du domaine. Ces cas sont reconnus par des règles écrites : aucune réponse n'est inventée.
-
-Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossier, et les signes d'urgence sont recherchés avant toute réponse. Le médecin recherche parmi ses patients, consulte les sources cliniques ou lance l'analyse d'une image. La dictée utilise le service vocal du navigateur, qui peut transmettre la voix à l'extérieur : l'application demande donc un accord avant la première utilisation.
-
 \section{Sécurité et gestion des comptes}
 \begin{itemize}
 \item Les mots de passe sont hachés avec PBKDF2-SHA256, un sel aléatoire et 200~000 itérations.
@@ -457,7 +436,7 @@ Le contenu s'adapte au rôle. Le patient ne peut interroger que son propre dossi
 Un nom ne suffit pas pour ouvrir des dossiers médicaux. Le médecin qui demande un compte indique donc sa spécialité, son numéro d'Ordre, son lieu d'exercice et un contact, puis joint un justificatif (photo ou PDF). L'administrateur doit confirmer trois points avant d'accepter : le nom, le numéro d'Ordre et la validité du document. Un refus est motivé, et le demandeur peut lire ce motif. L'application ne contrôle pas elle-même le numéro auprès de l'Ordre des médecins : cette vérification reste humaine.
 
 \subsection*{Un patient, un médecin}
-Chaque patient est rattaché à un seul médecin. Les autres ne voient ni son dossier ni ses images, y compris dans la recherche, les alertes, l'assistant, les statistiques, les exports et les archives. La restriction est appliquée par l'API et non par la seule interface. Le patient choisit son médecin et peut en changer.
+Chaque patient est rattaché à un seul médecin. Les autres ne voient ni son dossier ni ses images, y compris dans la recherche, les alertes, les statistiques, les exports et les archives. La restriction est appliquée par l'API et non par la seule interface. Le patient choisit son médecin et peut en changer.
 
 \subsection*{Accord du patient et suivi des consultations}
 À la première connexion, le patient lit ce qui est enregistré, qui peut le voir et à quoi cela sert. Sans son accord, aucune image n'est analysée. Il peut le retirer à tout moment ; son dossier médical reste alors conservé par son médecin. Chaque ouverture d'un dossier par un médecin est enregistrée, au plus une fois par heure, et le patient en voit la liste.
@@ -483,8 +462,6 @@ Le patient retrouve sur une seule page ses informations, son suivi, l'état de c
 Seuls les créneaux libres sont proposés. Un message rappelle de ne pas attendre un rendez-vous en cas d'urgence.
 \renewcommand{\hautcap}{0.42}\capture{ui_patient.png}{Suivi de l'évolution par le patient}
 L'évolution est tracée œil par œil. Un point plein correspond à un résultat vérifié par un médecin, un point creux à un résultat non vérifié.
-\renewcommand{\hautcap}{0.42}\capture{ui_assistant.png}{Assistant de l'espace patient}
-L'assistant s'ouvre par-dessus la page. À gauche se trouvent les conversations enregistrées ; à droite, la réponse reprend le résultat du dossier avec les mêmes précautions.
 \renewcommand{\hautcap}{0.42}\capture[0.75]{ui_donnees.png}{Page \og Vos données \fg{} du menu Mon compte}
 Le menu \og Mon compte \fg{} regroupe, dans les trois espaces, le profil, les paramètres, la sécurité et la déconnexion. Le patient y trouve en plus ses données : il peut changer de médecin, voir qui a ouvert son dossier et retirer son accord.
 
@@ -513,8 +490,6 @@ L'administrateur peut voir et supprimer un compte, mais pas l'ajouter ni le modi
 L'administrateur ouvre cette demande depuis sa notification, puis compare le document aux informations déclarées. Le bouton d'acceptation reste inactif tant que les trois points ne sont pas cochés. Le document affiché ici est fictif.
 \renewcommand{\hautcap}{0.3}\capture{ui_acces.png}{Comptes des patients}
 L'administrateur voit et supprime les comptes des patients, et peut restaurer un dossier archivé. Il ne voit ni les images ni les résultats.
-\renewcommand{\hautcap}{0.28}\capture{ui_usage.png}{Utilisation de l'assistant}
-L'administrateur suit le nombre de conversations, de questions et d'avis de chaque personne. Il ne peut pas lire les échanges.
 \renewcommand{\hautcap}{0.42}\capture{ui_journal.png}{Historique des opérations}
 L'historique indique qui a fait quoi et quand, y compris les consultations de dossiers. L'administrateur peut afficher les opérations d'une seule personne.
 \renewcommand{\hautcap}{0.4}\capture{ui_admin.png}{Modèles en service et sauvegarde}
@@ -684,7 +659,6 @@ Plusieurs perspectives se dessinent. La première est un test externe, sans rée
 \bibitem{occlusion} Matthew D. Zeiler and Rob Fergus. Visualizing and understanding convolutional networks. \textit{ECCV}, 2014.
 \bibitem{rise} Vitali Petsiuk, Abir Das and Kate Saenko. RISE: randomized input sampling for explanation of black-box models. \textit{BMVC}, 2018.
 \bibitem{sanity} Julius Adebayo et al. Sanity checks for saliency maps. \textit{NeurIPS}, 2018.
-\bibitem{rag} Patrick Lewis et al. Retrieval-augmented generation for knowledge-intensive NLP tasks. \textit{NeurIPS}, 2020.
 \bibitem{ico} International Council of Ophthalmology. ICO guidelines for diabetic eye care. 2017.
 \end{thebibliography}
 
@@ -722,8 +696,6 @@ pfa-retinopathie/
 \item \textbf{main.py :} chargement des modèles et analyse d'une image.
 \item \textbf{clinic.py :} comptes, patients, examens, relectures et archives.
 \item \textbf{portal.py :} espace patient, accord, choix du médecin et demande de vérification.
-\item \textbf{chat.py :} conversations avec l'assistant.
-\item \textbf{smalltalk.py :} politesse, résumé court et limites de l'assistant.
 \item \textbf{proof.py :} contrôle des informations et du justificatif d'un médecin.
 \item \textbf{signature.py :} signature et cachet du médecin.
 \item \textbf{accounts.py :} modification et suppression des comptes.
@@ -732,7 +704,7 @@ pfa-retinopathie/
 \item \textbf{insight.py et lesions.py :} incertitude, priorité, facteurs cliniques, taches et macula.
 \item \textbf{followup.py :} contrôles à venir.
 \item \textbf{appointments.py :} horaires et rendez-vous.
-\item \textbf{smart.py et corpus.py :} recherche dans les dossiers et les documents, alertes et fiches sourcées.
+\item \textbf{smart.py :} recherche dans les dossiers, alertes, mesures et notifications.
 \end{itemize}
 
 \clearpage\renewcommand{\entete}{Annexe B}

@@ -82,7 +82,7 @@ function EditProfile({ space, user, record, onEnd }) {
 }
 
 const LEAVE = {
-  patient: ["Vous ne pourrez plus vous connecter ; vos conversations et vos rendez-vous à venir sont supprimés.", "Si vous avez des examens ou des mesures, votre dossier médical reste archivé. Sinon, il est effacé."],
+  patient: ["Vous ne pourrez plus vous connecter ; vos rendez-vous à venir sont supprimés.", "Si vous avez des examens ou des mesures, votre dossier médical reste archivé. Sinon, il est effacé."],
   doctor: ["Vous ne pourrez plus vous connecter ; vos rendez-vous à venir sont annulés et les patients sont prévenus.", "Vos patients devront choisir un autre médecin.", "Les comptes rendus que vous avez signés gardent votre nom."],
 };
 function DeleteAccount({ space, onEnd, onGone }) {
@@ -132,23 +132,13 @@ function Profile({ space, user, onGone }) {
 function Choice({ label, value, options, onPick }) {
   return <div className="choice" role="group" aria-label={label}>{options.map(([k, l, icon]) => <button key={k} aria-pressed={value === k} onClick={() => onPick(k)}>{icon && <Icon name={icon} />}{l}</button>)}</div>;
 }
-function Toggle({ name, title, text }) {      // réglage gardé dans ce navigateur, relu par l'assistant à son ouverture
-  const [on, setOn] = useState(() => localStorage.getItem(name) === "1");
-  return <label className="toggle"><span><b>{title}</b>{text}</span><input type="checkbox" role="switch" checked={on} onChange={(e) => { setOn(e.target.checked); localStorage.setItem(name, e.target.checked ? "1" : "0"); }} /></label>;
-}
-function Preferences({ space, lang, onLang, theme, onTheme }) {
+function Preferences({ lang, onLang, theme, onTheme }) {
   return (
     <>
       <h3>Langue</h3>
       <Choice label="Langue" value={lang} onPick={onLang} options={LANGS} />
       <h3>Apparence</h3>
       <Choice label="Apparence" value={theme} onPick={onTheme} options={[["light", "Mode clair", "sun"], ["dark", "Mode sombre", "moon"]]} />
-      {space !== "admin" && (
-        <>
-          <h3>RetinaIA</h3>
-          <Toggle name="assistant-grand" title="Ouvrir en grand écran" text="RetinaIA occupe toute la fenêtre." />
-        </>
-      )}
       <p className="muted small">Ces choix sont gardés dans ce navigateur.</p>
     </>
   );

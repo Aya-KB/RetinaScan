@@ -1,10 +1,7 @@
-"""Aide au médecin et au patient : règles, alertes, recherche, assistant, mesures, notifications, corrections, restauration."""
+"""Aide au médecin et au patient : règles, alertes, recherche, mesures, notifications, corrections, restauration."""
 import datetime as dt
 import io
-import json
-import threading
 import zipfile
-from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import cv2
 import numpy as np
@@ -86,39 +83,23 @@ def test_alerts(client, case):
     assert client.post("/api/alerts/ack", json=dict(key="worse:999999")).status_code == 404
 
 
-def test_search_and_doctor_assistant(client, case):
-    ask = lambda q, mode="doctor", **k: client.post("/api/assistant", json=dict(question=q, mode=mode, **k)).json()
-    r = ask("Quels patients présentent une aggravation depuis leur dernier examen ?")
-    assert r["kind"] == "records" and "SMART-1" in [x["code"] for x in r["rows"]]
+def test_search_in_records(client, case):
     hit = lambda q: "SMART-1" in [x["code"] for x in client.get("/api/search", params=dict(q=q)).json()["rows"]]
+    assert hit("Quels patients présentent une aggravation depuis leur dernier examen ?")
     assert hit("HbA1c supérieure à 9 et contrôle en retard") and not hit("HbA1c supérieure à 9,5")
     assert hit("degré 3 ou plus") and not hit("degré 2") and hit("tension > 140") and hit("diabète depuis plus de 20 ans")
     for q in ("type 2 avec HbA1c supérieure à 8", "type 1 au moins degré 2", "type 2 sans rétinopathie"):      # critères combinés
         assert client.get("/api/search", params=dict(q=q)).status_code == 200
     assert client.get("/api/search", params=dict(q="bonjour")).status_code == 422
-    r = ask("intervalle de contrôle pour une forme sévère")
-    assert r["parts"][0]["id"].startswith("followup") and r["parts"][0]["sources"][0]["name"]
-    assert ask("quelle est la capitale de l'Australie")["kind"] == "unknown"
 
 
-def test_patient_assistant(client, case):
+def test_patient_notifications_and_measures(client, case):
     from api.main import app
     p = TestClient(app)
-    ask = lambda q, **k: p.post("/api/assistant", json=dict(dict(question=q, mode="patient"), **k)).json()
-    assert p.post("/api/assistant", json=dict(question="aggravation", mode="doctor")).status_code == 401
-    assert ask("Comment protéger mes yeux ?")["parts"][0]["id"] == "prevention"
-    assert ask("how often should I get checked", lang="en")["parts"][0]["title"].startswith("How often")
-    assert ask("ما هي الأعراض", lang="ar")["parts"][0]["id"] == "symptoms"
-    r = ask("ma vue a baissé soudainement")
-    assert r["urgent"] and r["parts"][0]["id"] == "urgent"
-    assert ask("fénofibrate")["kind"] == "unknown"                            # fiche réservée aux médecins
-    assert ask("explique mon résultat")["result"] is None                     # pas connecté : rien de personnel
     access = give_access(case)
     p.post("/api/portal/login", json=access)
     p.post("/api/portal/password", json=dict(current=access["password"], new="nouveaumotdepasse"))
     agree(p)
-    r = ask("explique mon résultat")
-    assert r["result"]["grade"] == 3 and r["parts"][0]["id"] == "stages"
     n = p.get("/api/portal/notifications").json()
     assert n["reminder"]["kind"] == "late" and {"review", "followup"} <= {x["kind"] for x in n["items"]} and n["unread"] >= 3
     p.post("/api/portal/notifications/read")
@@ -131,35 +112,6 @@ def test_patient_assistant(client, case):
     assert len(p.delete(f"/api/portal/measures/{rows[-1]['id']}").json()) == len(rows) - 1
     for url in ("/api/alerts", f"/api/patients/{case}/clinical", "/api/learning"):
         assert p.get(url).status_code == 401
-
-
-def test_local_model_must_cite(client, monkeypatch):
-    """Faux serveur Ollama : la reformulation n'est affichée que si elle cite un passage."""
-    from api import smart
-    seen, reply = [], ["Contrôlez votre sucre [1]."]
-
-    class H(BaseHTTPRequestHandler):
-        def do_POST(self):
-            seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(json.dumps(dict(response=reply[0])).encode())
-
-        def log_message(self, *a):
-            pass
-
-    s = HTTPServer(("127.0.0.1", 0), H)
-    threading.Thread(target=s.serve_forever, daemon=True).start()
-    monkeypatch.setattr(smart, "OLLAMA", f"http://127.0.0.1:{s.server_port}")
-    base = dict(clinic_name="Test", session_hours=8, allow_register=True)
-    assert client.put("/api/admin/settings", json=dict(base, llm_model="modele-local")).status_code == 200
-    ask = lambda: client.post("/api/assistant", json=dict(question="Comment protéger mes yeux ?", mode="patient")).json()
-    assert ask()["text"] == reply[0] and "équilibrer son diabète" in seen[0]["prompt"]
-    reply[0] = "Réponse sans source."
-    r = ask()
-    assert r["text"] is None and r["parts"]
-    s.shutdown()
-    client.put("/api/admin/settings", json=dict(base, llm_model=""))
 
 
 def test_learning_from_corrections(client, case, dataset, models, tmp_path, monkeypatch, capsys):
@@ -279,8 +231,3 @@ def test_search_understands_three_languages():
     for group in same:
         fr, en, ar = ([label for label, _ in parse_query(q)] for q in group)
         assert len(fr) == 2 and fr == en == ar
-
-
-def test_every_doctor_sheet_is_translated():
-    from api.corpus import FICHES
-    assert all(len(f[lang]) == 2 for f in FICHES for lang in ("fr", "en", "ar"))

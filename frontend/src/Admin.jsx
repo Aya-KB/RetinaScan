@@ -2,12 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { GRADES, api, pct } from "./shared.js";
 import { AuthForm, DoctorPassword, dFr, dtFr } from "./Doctor.jsx";
-import { Accounts, Doctors, Filters, Head, Person, OFF, OK, State, WAIT, has, json } from "./AdminPeople.jsx";
+import { Accounts, Doctors, Head, OFF, OK, State, WAIT, has, json } from "./AdminPeople.jsx";
 import { CountUp, Icon, Loading, useProfile } from "./ui.jsx";
 import { tr } from "./lang.js";
 
 const SECTIONS = [["overview", "Vue d'ensemble", "dashboard"], ["doctors", "Médecins", "patients"], ["accounts", "Patients", "user"],
-  ["use", "RetinaIA", "chat"], ["alerts", "Notifications", "alerts"], ["journal", "Historique", "reports"], ["system", "Système et sauvegarde", "system"]];
+  ["alerts", "Notifications", "alerts"], ["journal", "Historique", "reports"], ["system", "Système et sauvegarde", "system"]];
 const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} Go` : `${(n / 1e6).toFixed(1)} Mo`).replace(".", ",");
 
 function Lines({ rows }) {
@@ -60,56 +60,23 @@ function Overview({ go, fail }) {
   );
 }
 
-const LISTS = [["", "Tout"], ["patient", "Patients"], ["doctor", "Médecins"], ["admin", "Administrateur"], ["chat", "RetinaIA"]];
+const LISTS = [["", "Tout"], ["patient", "Patients"], ["doctor", "Médecins"], ["admin", "Administrateur"]];
 function Journal({ fail, person: from, go }) {      // from : { role, id, name }, opérations d'une seule personne, ou { q }, texte à rechercher
   const person = from?.id ? from : null;
   const [rows, setRows] = useState(null);
   const [list, setList] = useState("");
   const [q, setQ] = useState(from?.q || "");
-  const key = person ? `role=${person.role}&person=${person.id}` : list === "chat" ? "topic=chat" : list ? `role=${list}` : "";
+  const key = person ? `role=${person.role}&person=${person.id}` : list ? `role=${list}` : "";
   useEffect(() => { let live = true; setRows(null); api(`/admin/journal?${key}`).then((r) => live && setRows(r)).catch(fail); return () => { live = false; }; }, [key]);
   return (
     <>
-      <Head title="Historique des opérations" text="Qui a fait quoi, et quand. Les 300 dernières actions, les 300 derniers dossiers consultés et les 300 dernières opérations de RetinaIA." />
+      <Head title="Historique des opérations" text="Qui a fait quoi, et quand. Les 300 dernières actions et les 300 derniers dossiers consultés." />
       <div className="people-bar">
         {person ? <p className="one-person"><span>{tr("Opérations de {a}", { a: person.name })}</span><button className="link" onClick={() => go("journal")}>Voir tout le monde</button></p>
           : <div className="tabs-l" role="group" aria-label="Afficher">{LISTS.map(([k, label]) => <button key={k} className={list === k ? "active" : ""} aria-pressed={list === k} onClick={() => setList(k)}>{label}</button>)}</div>}
         <input className="wide" placeholder="Filtrer par action, personne ou détail" aria-label="Filtrer le journal" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {rows ? <Lines rows={rows.filter((r) => has(q, r.action, r.actor, r.detail, tr(r.action), tr(r.detail)))} /> : <Loading />}
-    </>
-  );
-}
-
-// Usage de l'assistant : des nombres seulement, le contenu des conversations n'arrive jamais ici
-function Use({ fail, go }) {
-  const [list, setList] = useState(null);
-  const [tab, setTab] = useState("patient");
-  const [q, setQ] = useState("");
-  useEffect(() => { api("/admin/assistant").then(setList).catch(fail); }, []);
-  if (!list) return <Loading />;
-  const sum = (k) => list.reduce((s, x) => s + x[k], 0), of = (r) => list.filter((x) => x.role === r), all = of(tab), rows = all.filter((x) => has(q, x.name, x.code));
-  return (
-    <>
-      <Head title="Utilisation de RetinaIA" text="Nombre de conversations et avis, par patient et par médecin. Le contenu des conversations reste privé." />
-      <div className="kpis four">{[["Conversations", "chats"], ["Questions posées", "questions"], ["J'aime", "likes"], ["Je n'aime pas", "dislikes"]].map(([label, k]) => <button key={k} disabled><b><CountUp value={sum(k)} /></b><span>{label}</span></button>)}</div>
-      <Filters value={tab} onPick={setTab} q={q} onSearch={setQ} placeholder="Rechercher un nom" options={[["patient", "Patients", of("patient").length], ["doctor", "Médecins", of("doctor").length]]} />
-      {!rows.length ? <p className="empty-state">{all.length ? "Aucun compte ne correspond." : "Personne n'a encore utilisé RetinaIA ici."}</p> : (
-        <div className="tablewrap">
-          <table className="etable flat people">
-            <thead><tr><th>Nom</th><th>Conversations</th><th>Questions</th><th>J'aime</th><th>Je n'aime pas</th><th>Dernière utilisation</th><th>Actions</th></tr></thead>
-            <tbody>{rows.map((x) => (
-              <tr key={x.id}>
-                <td><Person name={x.name} sub={x.code !== x.name && x.code} /></td>
-                {[["chats", "Conversations"], ["questions", "Questions"], ["likes", "J'aime"], ["dislikes", "Je n'aime pas"]].map(([k, label]) => <td key={k} className="num" data-l={tr(label)}>{x[k]}</td>)}
-                <td className="opt">{dFr(x.last)}</td>
-                <td><button className="act keep" onClick={() => go("journal", { role: x.role, id: x.id, name: x.name })}><Icon name="reports" />Historique</button></td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-      )}
-      <p className="muted small">Une conversation supprimée par son auteur n'est plus comptée ici, mais l'opération reste dans l'historique.</p>
     </>
   );
 }
@@ -222,7 +189,7 @@ function AdminWorkspace({ onLogout }) {
   useEffect(() => { api("/admin/alerts").then((r) => setCount(r.length)).catch(() => {}); }, [section]);
   const [person, setPerson] = useState(null);      // personne, dossier ou recherche à ouvrir dans la page
   const go = (k, who = null) => { setErr(null); setPerson(who); setSection(k); };
-  const View = { overview: Overview, doctors: Doctors, accounts: Accounts, use: Use, alerts: Notices, journal: Journal, system: System }[section];
+  const View = { overview: Overview, doctors: Doctors, accounts: Accounts, alerts: Notices, journal: Journal, system: System }[section];
   return (
     <div className="clinic">
       <aside className="plist">

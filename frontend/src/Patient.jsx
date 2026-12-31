@@ -6,7 +6,6 @@ import { buildReport, downloadReport } from "./report.js";
 import Measures from "./Measures.jsx";
 import Notifications, { Reminder } from "./Notifications.jsx";
 import { tr } from "./lang.js";
-import Assistant from "./Assistant.jsx";
 import PatientEvolution, { AddImage } from "./PatientEvolution.jsx";
 import { Loading, useProfile } from "./ui.jsx";
 import { ConsentGate } from "./Privacy.jsx";
@@ -214,11 +213,10 @@ const TABS = [["record", "Mes résultats"], ["dossier", "Mon dossier médical"],
 
 const ready = (u) => !!u && !u.must_change && !!u.consent_at && !u.choose;      // mot de passe choisi, accord donné, médecin connu
 
-export default function PatientSpace({ onUser, onAccount }) {
+export default function PatientSpace({ onUser }) {
   const [status, setStatus] = useState(null);
   const [err, setErr] = useState(null);
   const [tab, setTab] = useState("record");
-  const [sent, setSent] = useState(0);           // image envoyée depuis l'assistant : les résultats sont relus
   const [notes, setNotes] = useState(null);      // notifications et rappel de contrôle
   const load = () => api("/portal/status").then((s) => { setStatus(s); onUser(ready(s.user) ? { ...s.user, id: s.user.username } : s.user ? false : null); }).catch(() => setErr("L'espace patient ne répond pas. Relancez l'API."));
   useEffect(() => { load(); }, []);
@@ -251,8 +249,7 @@ export default function PatientSpace({ onUser, onAccount }) {
       {tab === "notes" && notes && <div className="screen-only"><Notifications data={notes} onRead={loadNotes} go={setTab} /></div>}
       {tab === "dossier" && <div className="screen-only"><Dossier user={status.user} go={setTab} onLogout={logout} /></div>}
       {tab === "visits" && <div className="screen-only"><PatientVisits onLogout={logout} /></div>}
-      {tab === "record" && <div className="screen-only"><Record key={sent} go={setTab} onLogout={logout} /></div>}
-      <Assistant key={name} mode="patient" onLogout={logout} onAccount={onAccount} onSent={() => setSent((n) => n + 1)} />
+      {tab === "record" && <div className="screen-only"><Record go={setTab} onLogout={logout} /></div>}
     </>
   );
 }
