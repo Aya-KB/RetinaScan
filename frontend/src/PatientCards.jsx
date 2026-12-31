@@ -88,7 +88,6 @@ export function ExamCard({ id, data, onChange }) {
             {f.grade != null && <p>{ai && f.grade === 0 ? "Aucun signe de la maladie n'a été détecté sur cette image." : MEANING[f.grade]} {NEXT[f.grade]}</p>}
             {f.grade == null && !ai && <p>Demandez à votre médecin d'expliquer ce résultat.</p>}
             {unsure && <p className="xwarn">Cette image est difficile à analyser. Demandez la vérification du médecin.</p>}
-            {ai && e.bad_photo && <p className="xwarn">La photo semble de mauvaise qualité : le résultat est moins fiable. Essayez avec une photo plus nette.</p>}
             {ai && !unsure && <p className="muted small">L'analyse peut se tromper et manquer une maladie. Ce résultat n'est pas un diagnostic.</p>}
             <DoctorNotes list={e.messages} />
             <AskDoctor e={e} onChange={onChange} />

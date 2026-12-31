@@ -306,7 +306,7 @@ def timeline(a=Depends(ready_patient)):
         if mine and not done:                      # résultat de l'IA, présenté comme non vérifié
             ai = json.loads(r["ai_json"])
             x.update(ai_detected=bool(r["ai_detected"]), ai_grade=r["ai_grade"], ai_discordant=bool(r["ai_discordant"]),
-                     unsure=insight.uncertainty(ai)["level"] == "élevée", bad_photo=bool((ai.get("quality") or {}).get("warnings")))
+                     unsure=insight.uncertainty(ai)["level"] == "élevée")
         out.append(x)
     return out
 

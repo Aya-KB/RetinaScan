@@ -53,7 +53,6 @@ export const DARIJA = {
   "Résultat incertain": "نتيجة ماشي مأكدة",
   "Résultat de l'IA": "نتيجة الذكاء الاصطناعي",
   "Corrigé par {n}": "صححها {n}",
-  "La photo semble de mauvaise qualité : le résultat est moins fiable. Essayez avec une photo plus nette.": "التصويرة ما واضحاش مزيان، داكشي علاش النتيجة أقل ثقة. جرب تصويرة أوضح.",
   "Demander la vérification du médecin": "طلب من الطبيب يتأكد",
   "Demande envoyée au médecin": "الطلب مشى عند الطبيب",
   "Son avis s'affichera ici dès qu'il aura répondu.": "الرأي ديالو غادي يبان هنا ملي يجاوب.",

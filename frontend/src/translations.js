@@ -200,7 +200,6 @@ export const WORDS = {
   "Résultat incertain": ["Uncertain result", "نتيجة غير مؤكدة"],
   "Résultat de l'IA": ["AI result", "نتيجة الذكاء الاصطناعي"],
   "Corrigé par {n}": ["Corrected by {n}", "صححه {n}"],
-  "La photo semble de mauvaise qualité : le résultat est moins fiable. Essayez avec une photo plus nette.": ["The photo seems to be of poor quality, so the result is less reliable. Try a sharper photo.", "تبدو جودة الصورة ضعيفة، لذلك النتيجة أقل موثوقية. جرب صورة أوضح."],
   "Demander la vérification du médecin": ["Ask the doctor to check", "اطلب تحقق الطبيب"],
   "Demande envoyée au médecin": ["Request sent to the doctor", "تم إرسال الطلب إلى الطبيب"],
   "Son avis s'affichera ici dès qu'il aura répondu.": ["The doctor's opinion will appear here once given.", "سيظهر رأيه هنا فور رده."],

@@ -58,8 +58,7 @@ export async function buildReport(e, forPatient = false) {
   const advice = vague ? "Faites vérifier cette image par un médecin." : g == null ? "Demandez à votre médecin d'expliquer ce résultat." : NEXT[g];
   const spots = (s) => `${s.count} (${num(s.area)} %)`;
   // Le patient lit une phrase simple si le résultat est peu fiable ; les mesures de l'analyse sont réservées au médecin
-  const cautions = f.reviewed ? [] : [!vague && u.level === "élevée" && "Cette image est difficile à analyser. Demandez la vérification du médecin.",
-    warnings.length > 0 && "La photo semble de mauvaise qualité : le résultat est moins fiable. Essayez avec une photo plus nette."].filter(Boolean);
+  const cautions = f.reviewed ? [] : [!vague && u.level === "élevée" && "Cette image est difficile à analyser. Demandez la vérification du médecin."].filter(Boolean);
   const analysis = forPatient ? "" : `${h2("Analyse de l'IA")}<div class="keep"><table>
 ${row("Proposition de l'IA", `${tr(e.ai_detected ? "Rétinopathie présente" : "Pas de rétinopathie")}, ${e.ai_discordant ? tr("degré incertain") : degree(e.ai_grade)}`)}${row("Fiabilité du résultat", RELIABILITY[u.level])}
 ${x.lesions ? row("Taches claires (part de l'image)", spots(x.lesions.bright)) + row("Taches sombres (part de l'image)", spots(x.lesions.dark)) : ""}
