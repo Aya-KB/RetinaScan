@@ -243,7 +243,7 @@ FastAPI expose les modèles et les données sous forme d'une API REST en Python.
 \subsection{React et Vite}
 React, associé à l'outil Vite, permet de construire les trois espaces de l'application avec des composants réutilisables.
 \subsection{Kaggle, Git et tests automatisés}
-Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 92 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
+Les entraînements ont été exécutés sur un GPU Tesla T4 fourni par Kaggle. Le code est versionné avec Git et vérifié par 93 tests automatisés, qui utilisent des images synthétiques et ne mesurent donc que le bon fonctionnement du code.
 
 \section*{Conclusion}
 Ce chapitre a présenté les notions et les outils à la base de RetinaScan. Le chapitre suivant précise les besoins auxquels la solution doit répondre.
@@ -296,7 +296,7 @@ L'administrateur contrôle le justificatif des médecins avant d'ouvrir leur com
 \item \textbf{Transparence :} chaque décision est accompagnée d'une explication, et chaque aide calculée affiche ses raisons.
 \item \textbf{Sécurité et confidentialité :} mots de passe hachés, sessions gérées côté serveur, blocage après cinq échecs, espaces séparés, un médecin par patient, accord du patient, suivi des consultations, sauvegardes chiffrées.
 \item \textbf{Prudence :} aucun résultat n'est présenté comme un diagnostic.
-\item \textbf{Facilité d'utilisation :} interface claire, adaptée au téléphone, en mode clair ou sombre, disponible en français, en anglais et en arabe, ainsi qu'en darija pour le patient.
+\item \textbf{Facilité d'utilisation :} interface claire, adaptée au téléphone, en mode clair ou sombre, disponible en français, en anglais et en arabe, ainsi qu'en darija pour le patient. L'assistant RetinaIA reconnaît la langue de chaque message (français, anglais, arabe ou darija) et répond dans cette langue.
 \item \textbf{Reproductibilité :} graine fixée à 42, découpage enregistré et configuration de chaque entraînement conservée.
 \item \textbf{Maintenabilité :} code modulaire et couvert par des tests automatisés.
 \end{itemize}

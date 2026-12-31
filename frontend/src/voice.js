@@ -19,8 +19,8 @@ export function listen({ onText, onEnd, onError }) {
 }
 
 // Seulement une voix installée sur l'ordinateur : le texte médical n'est pas envoyé à un service de lecture en ligne
-export function speak(text, onEnd) {
-  const base = CODES[getLang()].slice(0, 2), voice = speechSynthesis.getVoices().find((v) => v.localService && v.lang.toLowerCase().startsWith(base));
+export function speak(text, onEnd, lang = getLang()) {
+  const base = CODES[lang].slice(0, 2), voice = speechSynthesis.getVoices().find((v) => v.localService && v.lang.toLowerCase().startsWith(base));
   speechSynthesis.cancel();
   if (!voice) return false;
   const u = new SpeechSynthesisUtterance(text);

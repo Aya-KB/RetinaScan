@@ -53,11 +53,11 @@ def test_conversation_shows_ai_result_then_doctor_result(client):
     first = send_image(p, 3, DAY - dt.timedelta(60))
     r = say(p, "", exam=first)
     cid = r["chat"]["id"]
-    assert r["messages"][1]["kind"] == "sent" and r["messages"][1]["data"] == dict(exam=first)      # le résultat vient du dossier, pas du message
-    assert say(p, "Explique-moi mon résultat", chat=cid)["messages"][1]["data"] == dict(exam=first)
+    assert r["messages"][1]["kind"] == "sent" and r["messages"][1]["data"] == dict(exam=first, lang="fr")      # le résultat vient du dossier, pas du message
+    assert say(p, "Explique-moi mon résultat", chat=cid)["messages"][1]["data"] == dict(exam=first, lang="fr")
     assert p.get(f"/api/portal/exams/{first}/gradcam").status_code == 200
     validate(client, first, 1)
-    assert say(p, "Explique-moi mon résultat", chat=cid)["messages"][1]["data"] == dict(exam=first)
+    assert say(p, "Explique-moi mon résultat", chat=cid)["messages"][1]["data"] == dict(exam=first, lang="fr")
     assert p.get(f"/api/portal/exams/{first}/gradcam").status_code == 200
     assert say(p, "Est-ce que ma situation s'est aggravée ?", chat=cid)["messages"][1]["kind"] == "nocompare"
     second = send_image(p, 4, DAY)
@@ -127,9 +127,9 @@ def test_limits_and_short_answers(client):
     last = lambda r: (r["messages"][1]["kind"], r["messages"][1]["data"])
     assert last(say(p, "résume-moi ça"))[0] == "nobrief"
     for q in ("Quelle est la capitale de la France ?", "Donne-moi une recette de tajine", "Combien font 12 fois 8 ?", "Comment soigner une grippe ?"):
-        assert last(say(p, q)) == ("off", {})
+        assert last(say(p, q)) == ("off", {"lang": "fr"})
     for q in ("C'est quoi le glaucome ?", "Quel est le prix du laser ?", "C'est héréditaire ?"):
-        assert last(say(p, q)) == ("unknown", {})
+        assert last(say(p, q)) == ("unknown", {"lang": "fr"})
     r = say(p, "Quels sont les traitements ?")
     cid, full = r["chat"]["id"], r["messages"][1]["data"]
     say(p, "merci", chat=cid)                                                                      # la politesse ne compte pas comme réponse
@@ -165,3 +165,25 @@ def test_quick_writing_and_no_forced_answer(client):
                            ("كيفاش نحمي عينيا؟", "ma", "prevention"), ("واش كاين دوا لهاد المرض", "ma", "treatment")):
         kind, data = look("patient", q, lang)
         assert kind == "answer" and data["parts"][0]["id"] == fiche, q
+
+
+def test_answers_in_the_language_of_the_message(client):
+    from api.language import detect, wanted
+    p = account(client, "ChatLangue")
+    r = say(p, "what is diabetic retinopathy?")            # interface en français, question en anglais
+    cid, bot = r["chat"]["id"], r["messages"][1]
+    assert bot["data"]["lang"] == "en" and bot["data"]["parts"][0]["title"] == "What is diabetic retinopathy?"
+    ask = lambda q, lang="fr": say(p, q, chat=cid, lang=lang)["messages"][1]
+    first = lambda m: (m["data"]["lang"], m["data"]["parts"][0]["id"], m["data"]["parts"][0]["title"][:2])
+    assert first(ask("réponds en arabe")) == ("ar", "definition", "ما")                     # même réponse, autre langue
+    assert first(ask("résume-moi ça")) == ("fr", "definition", "Qu")
+    assert first(ask("chno hiya retinopathie")) == ("ma", "definition", "ما")               # darija en lettres latines
+    assert first(ask("كيفاش نحمي عينيا؟"))[:2] == ("ma", "prevention")
+    assert ask("ok", "en")["data"]["lang"] == "en"                                          # trop court : langue de la conversation
+    for q in ("hola", "was ist diabetische retinopathie", "привет", "tu parles quelles langues ?"):
+        assert ask(q)["kind"] == "languages", q
+    for q, lang in (("slt", "fr"), ("thank you", "en"), ("شكرا", "ar"), ("واش كاين دوا", "ma"), ("labas", "ma"), ("HbA1c", "fr"), ("Je vois flou", "fr")):
+        assert detect(q) == lang, q
+    assert [wanted(q) for q in ("translate to French please", "بالدارجة", "le risque en anglais c'est quoi", "bonjour")] == ["fr", "ma", None, None]
+    d = client.post("/api/chats", json=dict(text="what are the limits of the model?")).json()["messages"][1]
+    assert d["data"]["lang"] == "en" and d["kind"] == "answer"

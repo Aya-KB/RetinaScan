@@ -57,7 +57,10 @@ SHORT = rx(r"\b(resum\w*|en bref|brievement|en court|courte?|en (une|deux|1|2|qu
 
 # Écriture rapide des messages (« slt », « c koi », « mrc ») ramenée au français courant
 SLANG = [(rx(a), b) for a, b in [(r"\bslt\b", "salut"), (r"\bbjr\b", "bonjour"), (r"\bbsr\b", "bonsoir"), (r"\bcc\b", "coucou"), (r"\b(mrc|mrci|mci|mersi)\b", "merci"), (r"\b(sava|cava|cv|sa va)\b", "ca va"), (r"\btu va\b", "tu vas"), (r"\b(t|te|tes) (?=(qui|ki|quoi|koi)\b)", "t'es "),
-    (r"\b(koi|qoi|kwa)\b", "quoi"), (r"\b(c|cest|s'est|ces) (?=quoi|qui|grave|normal)", "c'est "), (r"\b(pk|pq|pkoi|prq)\b", "pourquoi"), (r"\b(cmt|cmnt|coment)\b", "comment"), (r"\b(wach|wesh) (?=labas)", ""), (r"\bbcp\b", "beaucoup")]]
+    (r"\b(koi|qoi|kwa)\b", "quoi"), (r"\b(c|cest|s'est|ces) (?=quoi|qui|grave|normal)", "c'est "), (r"\b(pk|pq|pkoi|prq)\b", "pourquoi"), (r"\b(cmt|cmnt|coment)\b", "comment"), (r"\b(wach|wesh) (?=labas)", ""), (r"\bbcp\b", "beaucoup"),
+    # darija en lettres latines : les mots utiles à la recherche
+    (r"\b(a?chno|chnou|chnu|chnowa|chnahiya|chnahowa)( (hiya|howa|huwa|hia))?\b", "c'est quoi"), (r"\b(kifach|kifash)\b", "comment"), (r"\b(3lach|3lash)\b", "pourquoi"), (r"\b(l?3in(ia|iya|ya|i|in|iyya)?|l?3aynin)\b", "yeux"),
+    (r"\bl?ma?rd\b", "maladie"), (r"\b(l?dwa|l?3ilaj)\b", "traitement"), (r"\b(n|t|k)?7mi\b", "proteger"), (r"\b(l|t)?tbib\b", "medecin"), (r"\b(l|s)?(sokar|soukar|sokkar|skar)\b", "sucre diabete"), (r"\b(dyali|dyawli)\b", "dyali"), (r"\bl?a3rad\b", "symptomes"), (r"\bkhatira?\b", "grave"), (r"\b(m?dabab|mdebbeb|mdbab)\b", "flou"), (r"\b(kan|n)ch(ou|o)f\b", "vois"), (r"\b(smitk|smitek)\b", "ton nom"), (r"\b(wach|wash|kayna?|dyal|had|hadchi) (?!labas)", "")]]
 
 
 def norm(q):

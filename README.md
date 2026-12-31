@@ -148,7 +148,7 @@ winget install --id Cloudflare.cloudflared      # une seule fois
   Les questions sont reconnues par des mots-clés, et les passages retrouvés affichent leur source.
 - **Apprentissage des corrections** : export sans identité à l'adresse `/api/learning/export.zip` (médecin connecté), puis `python -m src.feedback --zip corrections.zip --run <run>` là où sont les images APTOS.
 - **Mon compte** (trois espaces) : menu en haut à droite avec profil, paramètres (langue, mode sombre, assistant), changement de mot de passe et déconnexion.
-- **Langues** : français, anglais ou arabe dans les trois espaces (patient, médecin, admin) ; darija dans l'espace patient (ailleurs, l'arabe la remplace).
+- **Langues** : français, anglais ou arabe dans les trois espaces (patient, médecin, admin) ; darija dans l'espace patient (ailleurs, l'arabe la remplace). RetinaIA répond dans la langue de chaque message, quelle que soit celle de l'interface ; « réponds en anglais » redonne la dernière réponse dans cette langue (`api/language.py`). Ses fiches médicales n'existent pas en darija : elle les donne en arabe.
 - **Voix** : question dictée (le navigateur envoie alors la voix à son service, après accord) et réponse lue par une voix installée sur l'appareil.
 - **Mode clair ou sombre** dans les trois espaces.
 - **Un patient, un médecin** : un médecin ne voit que les patients qui l'ont choisi (listes, recherche, alertes, statistiques, exports, archives). Le patient crée lui-même son compte, choisit son médecin et peut en changer. Le médecin n'ajoute pas de patient et ne touche ni à son identité ni à son mot de passe : un mot de passe oublié est remplacé par l'admin.

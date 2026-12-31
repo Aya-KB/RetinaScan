@@ -5,8 +5,21 @@ import { PRO } from "./translationsPro.js";
 import { DARIJA } from "./translationsDarija.js";
 
 export const LANGS = [["fr", "Français"], ["en", "English"], ["ar", "العربية"], ["ma", "الدارجة"]];
-let lang = "fr";
-export const setLang = (l) => { lang = l; };
+let lang = "fr", chosen = "fr";      // lang : langue du texte en cours d'affichage ; chosen : celle de l'interface
+export const setLang = (l) => { lang = chosen = l; };
+// Affiche une partie de l'écran dans une autre langue (réponse de RetinaIA). Les composants créés dedans la gardent quand ils se redessinent.
+export function withLang(l, draw) {
+  const before = lang;
+  lang = l || lang;
+  try { return draw(); } finally { lang = before; }
+}
+const wrapped = new WeakMap();
+export function keepLang(type) {
+  if (lang === chosen || typeof type !== "function" || type.prototype?.isReactComponent) return type;
+  if (!wrapped.has(type)) wrapped.set(type, {});
+  const l = lang;
+  return (wrapped.get(type)[l] ||= (props) => withLang(l, () => type(props)));
+}
 export const getLang = () => lang;
 export const dir = () => (lang === "ar" || lang === "ma" ? "rtl" : "ltr");
 export const htmlLang = () => (lang === "ma" ? "ar-MA" : lang);

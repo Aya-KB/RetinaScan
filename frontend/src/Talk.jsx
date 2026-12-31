@@ -1,7 +1,7 @@
 // Conversation : questions écrites ou dictées, image ou document importé, réponses à copier ou à écouter.
 import { useEffect, useRef, useState } from "react";
 import { api } from "./shared.js";
-import { ask, getLang, tr } from "./lang.js";
+import { ask, dir, getLang, htmlLang, tr, withLang } from "./lang.js";
 import { AddImage } from "./PatientEvolution.jsx";
 import Reply from "./Replies.jsx";
 import Retina from "./Retina.jsx";
@@ -24,6 +24,7 @@ const FOOT = {
   patient: "RetinaIA est une IA et peut se tromper. Vérifiez les informations importantes auprès de votre médecin.",
   doctor: "Chaque réponse cite sa source : vérifiez-la avant toute décision.",
 };
+const HINT = "Écrivez en français, en anglais, en arabe ou en darija : je réponds dans votre langue.";
 const today = () => new Date().toLocaleDateString("sv-SE");      // AAAA-MM-JJ
 const json = (body) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -65,6 +66,7 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
   const [mic, setMic] = useState(null);
   const [reading, setReading] = useState(null);
   const [copied, setCopied] = useState(null);
+  const spoken = msgs?.filter((m) => !m.me && m.data?.lang).at(-1)?.data.lang;      // langue de la conversation
   const cid = useRef(chat), log = useRef(null), picker = useRef(null), field = useRef(null), alive = useRef(true);
   const fail = (e) => (e.status === 401 && onLogout ? onLogout() : setErr(e.message));
 
@@ -78,12 +80,12 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
   useEffect(() => () => mic?.(), [mic]);
   useEffect(() => { const f = field.current; if (f) { f.style.height = "auto"; f.style.height = `${Math.min(f.scrollHeight, 150)}px`; } }, [text, msgs]);
 
-  const aloud = (id) => {
+  const aloud = ({ id, data: d }) => {
     if (reading === id) { hush(); return setReading(null); }
     const el = document.getElementById(`${mode}${id}`);
     if (!el) return;
     setErr(null);
-    if (speak(el.innerText, () => setReading((r) => (r === id ? null : r)))) setReading(id);
+    if (speak(el.innerText, () => setReading((r) => (r === id ? null : r)), d.lang)) setReading(id);
     else setErr("Aucune voix n'est installée sur cet appareil pour cette langue.");
   };
   const copy = async (id) => {
@@ -99,7 +101,7 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
     setErr(null); setBusy(true); setText("");
     setMsgs((l) => [...l, { id: "temp", me: true, text: q, kind: exam ? "image" : null, data: { exam } }]);
     try {
-      const r = await api(base, json({ chat: cid.current, text: q, exam, lang: getLang() }));
+      const r = await api(base, json({ chat: cid.current, text: q, exam, lang: spoken || getLang() }));
       if (alive.current) setMsgs((l) => [...l.filter((m) => m.id !== "temp"), ...r.messages]);
       cid.current = r.chat.id; onChat(r.chat, alive.current);
     } catch (e) {
@@ -132,26 +134,26 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
   const last = msgs[msgs.length - 1], empty = !msgs.length, picture = (id) => (doctor ? `/api/exams/${id}/image/original` : `/api/portal/timeline/${id}/image`);
   const chips = empty ? QUICK[mode] : !busy && last && !last.me && mode === "patient" ? AFTER[last.kind] || P.slice(0, 3) : [];
   const suggestions = file === undefined && chips.length > 0 && (
-    <div className={empty ? "ideas" : "chips-q"}>{chips.map((s, i) => <button key={s} onClick={() => send(tr(s))}>{empty && <Icon name={PICTO[mode][i]} />}<span>{s}</span></button>)}</div>
+    <div className={empty ? "ideas" : "chips-q"}>{chips.map((s, i) => { const q = withLang(spoken, () => tr(s)); return <button key={s} onClick={() => send(q)}>{empty && <Icon name={PICTO[mode][i]} />}<span translate="no" dir="auto">{q}</span></button>; })}</div>
   );
   return (
     <div className={`talk ${empty ? "empty" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }} onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files[0]); }}>
       <div className="talk-log" ref={log} aria-live="polite">
-        {empty && <div className="talk-hello"><div><h2>{data.name ? tr("Bonjour {n}", { n: data.name }) : "Bonjour"}</h2><p>{INTRO[mode]}</p></div><div className="eye"><Retina /></div></div>}
+        {empty && <div className="talk-hello"><div><h2>{data.name ? tr("Bonjour {n}", { n: data.name }) : "Bonjour"}</h2><p>{INTRO[mode]}</p><p>{HINT}</p></div><div className="eye"><Retina /></div></div>}
         {msgs.map((m) => m.me ? (
           <div key={m.id} className="turn me">
             {m.kind === "image" && <img src={picture(m.data.exam)} alt={tr("Image envoyée")} />}
-            {m.text && <p translate="no">{m.text}</p>}
+            {m.text && <p translate="no" dir="auto">{m.text}</p>}
           </div>
         ) : (
           <div key={m.id} className={`turn bot ${m.kind === "urgent" ? "urgent" : ""}`}>
             <Logo />
             <div>
               <b className="who">RetinaIA</b>
-              <div id={`${mode}${m.id}`} className="turn-body"><Reply m={m} mode={mode} data={data} onAttach={attach} onOpen={onOpen} onChange={onData} /></div>
+              {withLang(m.data.lang, () => <div id={`${mode}${m.id}`} className="turn-body" lang={htmlLang()} dir={dir()}><Reply m={m} mode={mode} data={data} onAttach={attach} onOpen={onOpen} onChange={onData} /></div>)}
               <div className="turn-tools">
                 <button className="tool" onClick={() => copy(m.id)}><Icon name={copied === m.id ? "check" : "copy"} />{copied === m.id ? "Copié" : "Copier"}</button>
-                {canSpeak && <button className="tool" onClick={() => aloud(m.id)} aria-pressed={reading === m.id}><Icon name={reading === m.id ? "stop" : "sound"} />{reading === m.id ? "Arrêter" : "Écouter"}</button>}
+                {canSpeak && <button className="tool" onClick={() => aloud(m)} aria-pressed={reading === m.id}><Icon name={reading === m.id ? "stop" : "sound"} />{reading === m.id ? "Arrêter" : "Écouter"}</button>}
                 <button className="tool liked" onClick={() => vote(m, 1)} aria-pressed={m.vote === 1} title="J'aime" aria-label="J'aime"><Icon name="like" /></button>
                 <button className="tool disliked" onClick={() => vote(m, -1)} aria-pressed={m.vote === -1} title="Je n'aime pas" aria-label="Je n'aime pas"><Icon name="dislike" /></button>
               </div>
@@ -170,7 +172,7 @@ export default function Talk({ mode, base, chat, data, onChat, onData, onLogout,
           </div>
         )}
         <form className="composer" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-          <textarea ref={field} rows="1" value={text} maxLength="500" onChange={(e) => setText(e.target.value)} placeholder={mic ? "Parlez maintenant…" : "Posez votre question…"} aria-label="Votre question"
+          <textarea ref={field} rows="1" dir={text ? "auto" : undefined} value={text} maxLength="500" onChange={(e) => setText(e.target.value)} placeholder={mic ? "Parlez maintenant…" : "Posez votre question…"} aria-label="Votre question"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} onPaste={(e) => { const f = e.clipboardData.files[0]; if (f) { e.preventDefault(); take(f); } }} />
           <div className="composer-row">
             <input ref={picker} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { take(e.target.files[0]); e.target.value = ""; }} />

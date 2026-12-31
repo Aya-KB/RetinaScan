@@ -130,6 +130,7 @@ export default function Reply({ m, mode, data, onAttach, onOpen, onChange }) {
   const d = m.data, parts = d.parts || [];
   if (Object.hasOwn(SMALL, m.kind)) return <p>{SMALL[m.kind]}</p>;
   switch (m.kind) {
+    case "languages": return ["Je comprends quatre langues : français, anglais, arabe et darija. Posez votre question dans l'une d'elles.", "I understand four languages: French, English, Arabic and Darija. Ask your question in one of them.", "أفهم أربع لغات: الفرنسية والإنجليزية والعربية والدارجة. اطرح سؤالك بإحداها."].map((x) => <p key={x} translate="no" dir="auto">{x}</p>);
     case "hello": return <p>{HELLO[mode]}</p>;
     case "bad": return <p>{BAD[mode]}</p>;
     case "who": return <p>{WHO[mode]}</p>;

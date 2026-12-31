@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from api.clinic import AUTHOR, CHAT, FILES, current_doctor, db, log, now, schema
+from api.language import ARABIC, detect, wanted
 from api.portal import VISIBLE, ready_patient
 from api.smalltalk import BRIEF, SHORT, bare, limit, norm, polite
 from api.smart import RECORDS, URGENT, fold, search, sources_for
@@ -44,7 +45,7 @@ INTENTS = [(kind, re.compile(fold(rx)), mine) for kind, rx, mine in [
     ("send", r"(analys|examin|envo|import|regard|verifi|check|send|upload|look at)\w*.*(image|photo|retin|oeil|yeux|fond|eye|picture|scan)|حلل|تحليل صورة|صيفط|شوف.*(تصويرة|صورة)|ارسل.*صورة", False),
     ("result", r"resultat|degre|dernier examen|grad-?cam|\bresult|\bgrade\b|last exam|نتيج|نتائج|درجت|فحصي|natija", True),
 ]]
-TALK = ("hello", "how", "good", "bad", "thanks", "bye", "who", "ai", "ok", "ask", "nobrief", "off", "unknown")      # réponses sans contenu à résumer
+TALK = ("hello", "how", "good", "bad", "thanks", "bye", "who", "ai", "ok", "ask", "nobrief", "off", "unknown", "languages")      # réponses sans contenu à résumer
 SELF = re.compile(r"\b(mon|ma|mes|my)\b|ي\b|ديالي|dyali")
 SUMUP = re.compile(fold(r"resum|summar|لخص"))
 RECORD = re.compile(fold(r"dossier|record|\bfile\b|ملف|دوسي"))
@@ -81,12 +82,39 @@ def brief(c, messages, cid):
     return "brief", dict(data, of=last["kind"], n=1 if data.get("short") else 2)
 
 
+def relocate(role, data, lang):
+    """Les mêmes fiches, relues dans une autre langue."""
+    if not data.get("parts") or data.get("lang") == lang:
+        return data
+    return dict(data, parts=[p for old in data["parts"] for p in sources_for(role, "", lang, only=old["id"])[0]], text=None)
+
+
+def speak(c, role, messages, cid, text, lang, answer):
+    """Réponse dans la langue du message. « Réponds en anglais » redonne la dernière réponse dans cette langue."""
+    ask = wanted(text)
+    lang = ask or detect(text, lang)
+    if lang == "other":
+        return "languages", {}
+    if ask:
+        last = c.execute(f"SELECT kind, data FROM {messages} WHERE chat_id = ? AND me = 0 AND kind != 'languages' ORDER BY id DESC LIMIT 1", (cid,)).fetchone() if cid else None
+        kind, data = (last["kind"], relocate(role, json.loads(last["data"] or "{}"), lang)) if last else ("hello", {})
+    else:
+        kind, data = answer(lang)
+        if kind == "brief":
+            data = relocate(role, data, lang)
+    return kind, dict(data, lang=lang)
+
+
 def look(role, q, lang):
     """Fiches trouvées, ou la raison de ne pas répondre : hors du domaine, ou information absente."""
     stop = limit(q, role)
     if stop:
         return stop, {}
-    parts, text = sources_for(role, bare(q), lang)
+    if lang in ("ar", "ma") and not ARABIC.search(q):      # darija en lettres latines : cherchée avec les mots français, lue en arabe
+        found = dict(parts=sources_for(role, bare(q), "fr")[0], lang="fr")
+        parts, text = relocate(role, found, lang)["parts"], None
+    else:
+        parts, text = sources_for(role, bare(q), lang)
     return ("answer", dict(parts=parts, text=text, short=bool(SHORT.search(fold(q))))) if parts else ("unknown", {})
 
 
@@ -150,7 +178,7 @@ class MessageIn(BaseModel):
     chat: Optional[int] = None                       # absent : nouvelle conversation
     text: str = Field(default="", max_length=500)
     exam: Optional[int] = None                       # image qui vient d'être envoyée ou analysée
-    lang: Literal["fr", "en", "ar", "ma"] = "fr"
+    lang: Literal["fr", "en", "ar", "ma"] = "fr"       # langue de la conversation, utilisée si celle du message n'est pas reconnue
 
 
 class Space:
@@ -275,9 +303,9 @@ def patient_message(body: MessageIn, a=Depends(ready_patient)):
         if body.exam is not None:
             if not c.execute("SELECT 1 FROM live_exams WHERE id = ? AND patient_id = ?", (body.exam, pid)).fetchone():
                 raise HTTPException(404, "Examen introuvable.")
-            kind, data = "sent", dict(exam=body.exam)
+            kind, data = "sent", dict(exam=body.exam, lang=body.lang)
         else:
-            kind, data = reply(c, pid, text, body.lang, body.chat)
+            kind, data = speak(c, "patient", "chat_messages", body.chat, text, body.lang, lambda lang: reply(c, pid, text, lang, body.chat))
     return PATIENT.add(body.chat, pid, a["username"], text, dict(exam=body.exam) if body.exam is not None else None, kind, data)
 
 
@@ -317,7 +345,7 @@ def doctor_message(body: MessageIn, doc=Depends(current_doctor)):
             if not c.execute("SELECT 1 FROM live_exams WHERE id = ?", (body.exam,)).fetchone():
                 raise HTTPException(404, "Examen introuvable.")
             sent = dict(exam=body.exam)
-        kind, data = ("exam", sent) if body.exam is not None else reply_doctor(c, text, body.lang, doc, body.chat)
+        kind, data = ("exam", dict(sent, lang=body.lang)) if sent else speak(c, "doctor", "doctor_chat_messages", body.chat, text, body.lang, lambda lang: reply_doctor(c, text, lang, doc, body.chat))
     return DOCTOR.add(body.chat, doc["id"], doc["name"], text, sent, kind, data)
 
 
