@@ -133,7 +133,7 @@ winget install --id Cloudflare.cloudflared      # une seule fois
 - **Un seul espace connecté** : passer du patient au médecin ou à l'admin ferme la session et redemande une connexion.
 - **Suivi des contrôles** : date proposée selon le degré validé (ICO 2017), patients en retard, rappel dans l'espace patient.
 - **Rendez-vous** : le médecin fixe ses horaires et ses absences ; le patient demande un créneau libre (60 jours), réservé dès la demande ; le médecin confirme ou refuse avec un message. Notifications dans l'application et fichier d'agenda.
-- **Mon dossier médical** : le patient lit et imprime sur une page ses informations, son suivi, l'état de ses yeux, ses examens, ses mesures et les avis du médecin.
+- **Mon dossier médical** : le patient lit et imprime sur une page ses informations, son suivi, l'état de ses yeux et les avis du médecin.
 - **Aide à la relecture** : examens classés par priorité avec les raisons, niveau d'incertitude, taches claires et sombres contournées et mesurées,
   doute sur la macula, comparaison avec l'examen précédent.
 - **Données cliniques** : HbA1c, glycémie, tension et durée du diabète dans le temps, réunies avec le degré de l'image.
