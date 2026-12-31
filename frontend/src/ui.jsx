@@ -1,7 +1,6 @@
-// Petits éléments communs : icônes, compteurs animés, jauge, anneau, choix de fichier, balayage pendant l'analyse
+// Petits éléments communs : icônes, compteurs animés, anneau, choix de fichier, balayage pendant l'analyse
 import { useEffect, useRef, useState } from "react";
-import { GRADES, pct, reducedMotion } from "./shared.js";
-import { tr } from "./lang.js";
+import { GRADES, reducedMotion } from "./shared.js";
 
 const ICONS = {
   dashboard: "M4 13h6V4H4zM14 20h6V4h-6zM4 20h6v-3H4z",
@@ -105,28 +104,12 @@ export function CountUp({ value, format = (v) => Math.round(v) }) {
   return <>{format(v)}</>;
 }
 
-// Score du modèle (arc) face au seuil de décision (repère)
-export function Gauge({ value, threshold, color }) {
-  const a = Math.PI * (1 - threshold), at = (r) => [100 + Math.cos(a) * r, 100 - Math.sin(a) * r];
-  const [x1, y1] = at(72), [x2, y2] = at(98);
-  return (
-    <div className="gauge" style={{ "--c": color }}>
-      <svg viewBox="0 0 200 106" role="img" aria-label={tr("Score du modèle : {a}, seuil de décision : {b}", { a: pct(value), b: pct(threshold, 0) })}>
-        <path d="M15 100A85 85 0 0 1 185 100" className="g-track" />
-        <path d="M15 100A85 85 0 0 1 185 100" pathLength="100" className="g-value" style={{ strokeDasharray: `${value * 100} 200` }} />
-        <line x1={x1} y1={y1} x2={x2} y2={y2} className="g-mark" />
-      </svg>
-      <p><b><CountUp value={value} format={(v) => pct(v)} /></b><span>{tr("score du modèle, seuil à {p}", { p: pct(threshold, 0) })}</span></p>
-    </div>
-  );
-}
-
-export function Severity({ idx, probs }) {
+export function Severity({ idx }) {
   return (
     <ol className="scale" aria-label="Échelle de gravité de 0 à 4">
       {GRADES.map((g, i) => (
         <li key={g.name} className={i === idx ? "on" : ""} aria-current={i === idx ? "true" : undefined} style={{ "--g": g.color }}>
-          <b>{i}</b><span>{probs ? pct(probs[i], 0) : g.name.replace("Pas de rétinopathie", "Aucune")}</span>
+          <b>{i}</b><span>{g.name.replace("Pas de rétinopathie", "Aucune")}</span>
         </li>
       ))}
     </ol>

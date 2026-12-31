@@ -106,8 +106,6 @@ export const WORDS = {
   "Résultat": ["Result", "النتيجة"], "Priorité : {p}": ["Priority: {p}", "الأولوية: {p}"], "Signes de rétinopathie détectés": ["Signs of retinopathy detected", "تم رصد علامات اعتلال الشبكية"], "Pas de rétinopathie détectée": ["No retinopathy detected", "لم يُرصد اعتلال في الشبكية"],
   "Score du modèle : {a}, seuil de décision : {b}": ["Model score: {a}, decision threshold: {b}", "نتيجة النموذج: {a}، عتبة القرار: {b}"], "score du modèle, seuil à {p}": ["model score, threshold {p}", "نتيجة النموذج، العتبة {p}"],
   "Degré": ["Grade", "الدرجة"],
-  "Résultat instable : en tournant l'image, la décision reste la même dans {a} cas sur {n} (score de {min} à {max}).": ["Unstable result: when the image is rotated, the decision stays the same in {a} of {n} cases (score from {min} to {max}).", "نتيجة غير مستقرة: عند تدوير الصورة يبقى القرار نفسه في {a} من {n} حالات (من {min} إلى {max})."],
-  "Score très proche du seuil de décision : cas limite.": ["Score very close to the threshold: borderline case.", "النتيجة قريبة جدا من العتبة: حالة حدية."],
   "Les couleurs de cette image ne ressemblent pas à celles d'un fond d'œil habituel : vérifiez la photo. Si ce n'est pas un fond d'œil, le résultat n'a aucun sens.": ["The colours of this image do not look like a usual retinal photo: check it. If it is not a retinal image, the result is meaningless.", "ألوان هذه الصورة لا تشبه صورة قاع العين المعتادة: تحقق منها. إن لم تكن صورة لقاع العين فلا معنى للنتيجة."],
   "Image possiblement floue : la prédiction peut être peu fiable.": ["The image may be blurred: the result may be unreliable.", "قد تكون الصورة غير واضحة: قد لا تكون النتيجة موثوقة."], "Image très sombre : la prédiction peut être peu fiable.": ["Very dark image: the result may be unreliable.", "الصورة مظلمة جدا: قد لا تكون النتيجة موثوقة."], "Image surexposée : la prédiction peut être peu fiable.": ["Overexposed image: the result may be unreliable.", "الصورة ساطعة جدا: قد لا تكون النتيجة موثوقة."],
   // visionneuse
@@ -322,7 +320,6 @@ export const WORDS = {
   "Votre médecin voit ces informations. Vous pourrez les corriger dans « Mon compte ».": ["Your doctor can see this information. You can correct it later in “My account”.", "يرى طبيبك هذه المعلومات. يمكنك تصحيحها لاحقا في «حسابي»."],
   "Votre identifiant sert à vous connecter. Votre médecin voit vos informations de santé.": ["Your username is used to log in. Your doctor can see your health information.", "يُستعمل اسم المستخدم لتسجيل الدخول. يرى طبيبك معلوماتك الصحية."],
   "Une information personnelle est fausse ? Corrigez-la dans « Mon compte ». Pour un résultat, demandez à votre médecin. Ce dossier ne remplace pas celui de l'hôpital ou du cabinet.": ["Is some personal information wrong? Correct it in “My account”. For a result, ask your doctor. This record does not replace the one kept by the hospital or practice.", "هل توجد معلومة شخصية خاطئة؟ صححها في «حسابي». بالنسبة لنتيجة، اسأل طبيبك. هذا الملف لا يعوض ملف المستشفى أو العيادة."],
-
 
 
 

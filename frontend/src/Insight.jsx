@@ -7,7 +7,7 @@ import Measures from "./Measures.jsx";
 import { ask, getLang, tr } from "./lang.js";
 
 const PRIORITY = { Urgent: "#b3342a", Prioritaire: "#d1642f", "À surveiller": "#d9962b", Routine: "#2e8b6a" };
-const LEVEL = { faible: "#2e8b6a", moyenne: "#d9962b", élevée: "#b3342a" };
+const LEVEL = { faible: ["Bonne", "#2e8b6a"], moyenne: ["Moyenne", "#d9962b"], élevée: ["Faible", "#b3342a"] };      // incertitude mesurée : fiabilité affichée
 const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const num = (v) => (getLang() === "fr" ? String(v).replace(".", ",") : String(v));
 
@@ -25,7 +25,7 @@ export function ExamInsight({ x, onZones }) {
   return (
     <div className="insight">
       <dl>
-        <div><dt>Incertitude</dt><dd><span className="st-badge" style={{ "--s": LEVEL[u.level] }}>{u.level}</span>{u.reasons.length ? <ul>{u.reasons.map((r) => <li key={r}>{r}</li>)}</ul> : <p>Les signaux mesurés sont concordants.</p>}</dd></div>
+        <div><dt>Fiabilité du résultat</dt><dd><span className="st-badge" style={{ "--s": LEVEL[u.level][1] }}>{LEVEL[u.level][0]}</span>{u.reasons.length ? <ul>{u.reasons.map((r) => <li key={r}>{r}</li>)}</ul> : <p>L'IA n'a pas hésité, mais elle peut se tromper.</p>}</dd></div>
         {p && <div><dt>Priorité</dt><dd><PriorityBadge p={p} /> <small>{p.score} points sur 100</small>{p.reasons.length > 0 && <ul>{p.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}</dd></div>}
         {g && <div><dt>Depuis le {dFr(g.old_date)}</dt><dd><b className={g.change > 0 ? "worse" : ""}>{change(g.change)}</b> <small>{g.old_grade} puis {g.new_grade}, en {g.days} jour(s){g.reviewed ? "" : ", avec un résultat non validé"}</small>
           {g.lesions && <p>Taches claires : {spots("bright")}. Taches sombres : {spots("dark")}.</p>}</dd></div>}

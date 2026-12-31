@@ -26,16 +26,16 @@ def uncertainty(ai):
         top, idx = max(probs), probs.index(max(probs))
         entropy = -sum(p * math.log(p) for p in probs if p > 0) / math.log(len(probs))
         if (ai["dr_detected"] and idx == 0) or (not ai["dr_detected"] and idx > 0):
-            high.append("Les deux modèles se contredisent")
+            high.append("Les deux analyses de l'IA se contredisent")
         if top < 0.5:
-            high.append(f"Aucun degré ne se détache ({100 * top:.0f} % pour le premier)")
+            high.append("L'IA hésite entre plusieurs degrés")
         elif top < 0.7:
-            mid.append(f"Degré peu tranché ({100 * top:.0f} % pour le premier)")
+            mid.append("L'IA hésite un peu sur le degré")
     s = ai.get("stability")
     if s and s["agree"] < s["n"]:
-        high.append(f"La décision change quand on tourne l'image ({s['agree']} fois sur {s['n']})")
+        high.append("Le résultat change quand on tourne l'image")
     if abs(ai["probability"] - ai["threshold"]) < 0.05:
-        mid.append("Score très proche du seuil de décision")
+        mid.append("Cas limite : l'IA était proche de la réponse inverse")
     if ai.get("quality", {}).get("warnings"):
         mid.append("Qualité d'image à vérifier")
     return dict(level="élevée" if high else "moyenne" if mid else "faible", reasons=high + mid, entropy=None if entropy is None else round(entropy, 3))

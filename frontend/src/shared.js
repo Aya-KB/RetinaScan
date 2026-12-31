@@ -1,4 +1,4 @@
-import { getLang, tr } from "./lang.js";
+import { getLang } from "./lang.js";
 
 // Échelle de gravité (0 à 4) et orientation indicative associée à chaque degré
 export const GRADES = [
@@ -39,16 +39,7 @@ export function summarize(res) {
   const idx = probs ? probs.indexOf(Math.max(...probs)) : null;
   const top = probs ? probs[idx] : null;
   const discordant = probs != null && ((detected && idx === 0) || (!detected && idx > 0));
-  const conf = top == null ? null : top >= 0.7 ? "élevée" : top >= 0.5 ? "moyenne" : "faible";
-  return { thr, detected, probs, idx, top, discordant, conf };
-}
-
-// Signaux d'incertitude à montrer avec le résultat (champs absents des anciens examens : ignorés)
-export function cautionsOf(res) {
-  const out = [], s = res.stability;
-  if (s && s.agree < s.n) out.push(tr("Résultat instable : en tournant l'image, la décision reste la même dans {a} cas sur {n} (score de {min} à {max}).", { a: s.agree, n: s.n, min: pct(s.min, 0), max: pct(s.max, 0) }));
-  if (Math.abs(res.probability - res.threshold) < 0.05) out.push("Score très proche du seuil de décision : cas limite.");
-  return out;
+  return { thr, detected, probs, idx, top, discordant };
 }
 
 // Appel de l'API (même origine : le cookie de session est envoyé automatiquement)

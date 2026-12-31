@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { NEED_GMAIL, isGmail, GRADES, pct, summarize, cautionsOf, api } from "./shared.js";
+import { NEED_GMAIL, isGmail, GRADES, pct, summarize, api } from "./shared.js";
 import { LesionsImage, LesionsControls } from "./Lesions.jsx";
 import { FollowupCard } from "./Followup.jsx";
-import { Gauge, Severity, Loading, FilePick, Grade, EyeThumb, useProfile } from "./ui.jsx";
+import { Severity, Loading, FilePick, Grade, EyeThumb, useProfile } from "./ui.jsx";
 import { RetinaStages } from "./Retina.jsx";
 import { NO_PRO, ProFields, proError, proOf } from "./Credentials.jsx";
 import Workspace from "./Workspace.jsx";
@@ -324,7 +324,7 @@ export function ReviewForm({ exam, onDone }) {
   return (
     <div className="review">
       <h3>Validation médicale</h3>
-      <p className="muted small">L'IA propose : {exam.ai_detected ? "rétinopathie détectée" : "pas de rétinopathie"}, degré {gradeLabel(exam.ai_grade, exam.ai_discordant)}.{exam.ai_discordant ? " Les deux modèles divergent : précisez le degré." : ""}</p>
+      <p className="muted small">L'IA propose : {exam.ai_detected ? "rétinopathie détectée" : "pas de rétinopathie"}, degré {gradeLabel(exam.ai_grade, exam.ai_discordant)}.{exam.ai_discordant ? " L'IA donne deux réponses différentes : précisez le degré." : ""}</p>
       <div className="row2">
         <label>Détection
           <select value={det ? "oui" : "non"} onChange={(e) => { const v = e.target.value === "oui"; setDet(v); if (!v && grade !== "") setGrade("0"); if (v && grade === "0") setGrade(""); }}>
@@ -352,7 +352,7 @@ export function ReviewForm({ exam, onDone }) {
   );
 }
 
-// Résultat IA : verdict, score face au seuil, échelle de gravité et étape de validation
+// Résultat de l'IA en mots simples : verdict, degré et étape de validation. La fiabilité et ses raisons suivent dans ExamInsight
 function AiResult({ ai, s, status }) {
   const grade = s.probs && !s.discordant ? s.idx : null;
   const steps = [["Image reçue", true], ["Analyse IA", true], ["Validation médicale", status !== "pending"]];
@@ -361,14 +361,12 @@ function AiResult({ ai, s, status }) {
       <ol className="steps">{steps.map(([l, ok]) => <li key={l} className={ok ? "ok" : ""}>{l}</li>)}</ol>
       <div className={`verdict ${ai.dr_detected ? "pos" : "neg"}`}>
         <p><small>Proposition de l'IA</small><b>{ai.dr_detected ? "Signes de rétinopathie détectés" : "Pas de rétinopathie détectée"}</b></p>
-        <Gauge value={ai.probability} threshold={ai.threshold} color={ai.dr_detected ? "var(--alert)" : "var(--clear)"} />
       </div>
-      {s.discordant && <p className="discord"><b>À vérifier : les deux modèles se contredisent.</b> Le modèle de gravité estime « {s.idx} · {GRADES[s.idx].name} » ({pct(s.top, 0)}). Relisez l'image attentivement.</p>}
-      <p className="muted small">Le repère indique le seuil de décision.{ai.probability_calibrated != null && ` Probabilité calibrée : ${pct(ai.probability_calibrated, 0)}.`}{ai.stability && ` Décision identique pour ${ai.stability.agree} orientations de l'image sur ${ai.stability.n}.`}</p>
+      {s.discordant && <p className="discord"><b>À vérifier : l'IA donne deux réponses différentes.</b> {tr(s.detected ? "Elle voit des signes de rétinopathie, mais estime le degré à {a}. Relisez l'image attentivement." : "Elle ne détecte pas la maladie, mais estime le degré à {a}. Relisez l'image attentivement.", { a: `${s.idx} · ${tr(GRADES[s.idx].name)}` })}</p>}
       {s.probs && (
         <>
-          <p className="row"><span>Degré estimé · fiabilité {s.conf}</span><b>{grade == null ? "Modèles discordants" : `${grade} · ${GRADES[grade].name}`}</b></p>
-          <Severity idx={grade} probs={s.probs} />
+          <p className="row"><span>Degré estimé</span><b>{grade == null ? "Incertain" : `${grade} · ${GRADES[grade].name}`}</b></p>
+          <Severity idx={grade} />
         </>
       )}
     </div>
@@ -419,7 +417,7 @@ export function ExamDetail({ id, onChanged, onUnauthorized }) {
           {data.ai_only && <p className="notice">Le patient a envoyé cette image et voit le résultat de l'IA. Il n'a pas demandé de vérification, mais vous pouvez donner votre avis.</p>}
           <AiResult ai={ai} s={s} status={data.status} />
           <ExamInsight x={data.insight} onZones={() => setKind("zones")} />
-          <Warnings list={[...ai.quality.warnings, ...cautionsOf(ai)]} />
+          <Warnings list={ai.quality.warnings} />
           {data.status !== "pending" && (
             <div className="final">
               <b>Résultat retenu par le médecin :</b> {data.final_detected ? "rétinopathie" : "pas de rétinopathie"}, degré {data.final_grade ?? "non précisé"}<br />
