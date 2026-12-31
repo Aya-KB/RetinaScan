@@ -38,8 +38,8 @@ ul{margin:4px 0;padding-inline-start:20px}.note{padding:11px 15px;border-radius:
 export async function buildReport(e, forPatient = false) {
   const base = forPatient ? `/api/portal/exams/${e.id}` : `/api/exams/${e.id}/image`;
   const [orig, cam, detail] = await Promise.all([dataUrl(forPatient ? `/api/portal/timeline/${e.id}/image` : `${base}/original`), dataUrl(`${base}/gradcam`),
-    forPatient ? api(`/portal/exams/${e.id}/report`) : { ai: e.ai, uncertainty: e.insight.uncertainty, signature: e.signature, stamp: e.stamp }]);
-  const { ai, uncertainty: u } = detail, p = e.patient, x = e.insight, f = finalOf(e), g = f.grade, vague = !f.reviewed && e.ai_discordant;
+    forPatient ? api(`/portal/exams/${e.id}/report`) : { uncertainty: e.insight.uncertainty, signature: e.signature, stamp: e.stamp }]);
+  const { uncertainty: u } = detail, p = e.patient, x = e.insight, f = finalOf(e), g = f.grade, vague = !f.reviewed && e.ai_discordant;
   const num = (v) => (getLang() === "fr" ? String(v).replace(".", ",") : String(v));
   const name = (i) => tr(i ? GRADES[i].name : "Aucune"), degree = (i) => (i == null ? tr("non précisé") : `${i} / 4 · ${tr(GRADES[i].name)}`);
   const row = (k, v) => (v == null || v === "" ? "" : `<tr><th>${tr(k)}</th><td>${esc(typeof v === "string" ? tr(v) : v)}</td></tr>`);
@@ -53,7 +53,6 @@ export async function buildReport(e, forPatient = false) {
     if (at > 0) before = { date: same[at - 1].exam_date, grade: finalOf(same[at - 1]).grade };
   } else if (x.progression) before = { date: x.progression.old_date, grade: x.progression.old_grade };
   const trend = before && g != null && (g > before.grade ? "Degré plus élevé qu'à l'examen précédent" : g < before.grade ? "Degré plus bas qu'à l'examen précédent" : "Degré stable");
-  const warnings = ai.quality?.warnings || [];
   const meaning = vague ? "L'analyse n'a pas donné de degré fiable pour cette image." : g == null ? "Le degré n'a pas été précisé." : g === 0 ? "Aucun signe de la maladie n'a été détecté sur cette image." : MEANING[g];
   const advice = vague ? "Faites vérifier cette image par un médecin." : g == null ? "Demandez à votre médecin d'expliquer ce résultat." : NEXT[g];
   const spots = (s) => `${s.count} (${num(s.area)} %)`;
@@ -64,7 +63,7 @@ ${row("Proposition de l'IA", `${tr(e.ai_detected ? "Rétinopathie présente" : "
 ${x.lesions ? row("Taches claires (part de l'image)", spots(x.lesions.bright)) + row("Taches sombres (part de l'image)", spots(x.lesions.dark)) : ""}
 ${x.macula?.suspected ? row("Macula", "Taches claires proches du centre : à vérifier par un examen spécialisé (OCT)") : ""}</table>
 <p class="muted">${e.status === "corrected" ? `<b>${tr("Le médecin a corrigé l'analyse automatique : c'est sa conclusion qui compte.")}</b> ` : ""}${x.lesions ? tr("Le comptage des taches est expérimental et n'a pas de valeur clinique établie.") : ""}</p></div>
-${u.reasons.length || warnings.length ? `<div class="note"><b>${tr("Points à vérifier")}</b><ul>${[...u.reasons, ...warnings].map((r) => `<li>${esc(tr(r))}</li>`).join("")}</ul></div>` : ""}`;
+${u.reasons.length ? `<div class="note"><b>${tr("Points à vérifier")}</b><ul>${u.reasons.map((r) => `<li>${esc(tr(r))}</li>`).join("")}</ul></div>` : ""}`;
   return `<!doctype html><html lang="${htmlLang()}" dir="${dir()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${tr("Compte rendu")} ${esc(p.code)} ${esc(e.exam_date)}</title><style>${CSS}</style></head><body><table class="page"><thead><tr><td></td></tr></thead><tbody><tr><td>
 <div class="head">${LOGO}<div><b>${esc(e.clinic || "RetinaScan")}</b><small>${tr("Dépistage de la rétinopathie diabétique")}</small></div><div class="ref"><small>${tr("Compte rendu n°")} <span dir="ltr">RS-${String(e.id).padStart(5, "0")}</span><br>${tr("Édité le")} ${esc(new Date().toLocaleDateString(locale()))}</small></div></div>
 <h1>${tr("Compte rendu d'examen du fond d'œil")}</h1>
